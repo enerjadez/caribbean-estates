@@ -1110,7 +1110,7 @@ function openCrest(teamId) {
   if (line) line.textContent = hero.line;
   if (names) names.textContent = team.players.map((player) => player.name).join("  ");
   dialog.style.setProperty("--c", team.colour);
-  dialog.classList.remove("is-plain", "is-live");
+  dialog.classList.remove("is-plain", "is-live", "is-held");
   dialog.classList.toggle("is-live", !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   if (fallback) {
     fallback.hidden = true;
@@ -1119,36 +1119,70 @@ function openCrest(teamId) {
   const stills = document.querySelector("#gift-stills");
   const stillA = document.querySelector("#gift-still-a");
   const stillB = document.querySelector("#gift-still-b");
+  const film = document.querySelector("#gift-film");
   dialog.showModal();
   const showCrest = () => {
     if (!dialog.open || !fallback) return;
-    fallback.src = team.crest;
+    fallback.src = `assets/gifts/${team.id}-poster.jpg?v=2`;
     fallback.alt = `${team.name} ${hero.title}`;
     fallback.hidden = false;
+    fallback.onerror = () => {
+      fallback.onerror = null;
+      fallback.src = team.crest;
+    };
     dialog.classList.add("is-plain");
   };
-  const motion = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (stills && stillA && stillB && motion) {
+  const showStills = () => {
+    if (!stills || !stillA || !stillB) return showCrest();
     stillA.src = `assets/gifts/${team.id}-a.jpg?v=1`;
     stillB.src = `assets/gifts/${team.id}-b.jpg?v=1`;
     stillA.alt = "";
     stillB.alt = `${team.name} ${hero.title}`;
     stills.hidden = false;
+    canvas.hidden = false;
     playGift(team, canvas, true);
+  };
+  const motion = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (film && motion) {
+    if (stills) stills.hidden = true;
+    canvas.hidden = true;
+    film.hidden = false;
+    film.muted = true;
+    film.playsInline = true;
+    film.poster = `assets/gifts/${team.id}-poster.jpg?v=2`;
+    film.src = `assets/gifts/${team.id}.mp4?v=3`;
+    film.currentTime = 0;
+    const started = film.play();
+    if (started && started.catch) {
+      started.catch(() => {
+        film.hidden = true;
+        film.removeAttribute("src");
+        showStills();
+      });
+    }
     return;
   }
   if (stills) stills.hidden = true;
-  playGift(team, canvas).then((played) => {
-    if (!dialog.open) return;
-    if (!played) showCrest();
-  });
+  if (film) film.hidden = true;
+  showCrest();
 }
 
 document.querySelector("#gift-dialog")?.addEventListener("close", () => {
   stopGift();
   const stills = document.querySelector("#gift-stills");
+  const film = document.querySelector("#gift-film");
   if (stills) stills.hidden = true;
-  document.querySelector("#gift-dialog")?.classList.remove("is-plain", "is-live");
+  if (film) {
+    film.pause();
+    film.hidden = true;
+    film.removeAttribute("src");
+    film.load();
+  }
+  document.querySelector("#gift-dialog")?.classList.remove("is-plain", "is-live", "is-held");
+});
+
+document.querySelector("#gift-film")?.addEventListener("ended", () => {
+  document.querySelector("#gift-dialog")?.classList.add("is-held");
 });
 
 if (!("closedBy" in HTMLDialogElement.prototype)) {
