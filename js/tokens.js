@@ -1,5 +1,5 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
-import { stopBetsTable } from "./cards.js?v=1";
+import { stopBetsTable } from "./cards.js?v=2";
 
 const HOUSES = [
   { id: "jamaica", color: 0xe2b43a, crest: "assets/jamaica.jpg" },
@@ -584,42 +584,60 @@ export function mountTokens(canvas) {
     return group;
   });
 
-  // Interactive smooth drag-to-turn the sculpted gold cup 360° under the gallery lights
+  // Interactive smooth 120Hz drag-to-turn with weighted flick-spin inertia on the sculpted gold cup
   let dragging = false;
   let lastX = 0;
+  let lastDragTime = 0;
   let userYaw = 0;
   let targetYaw = 0;
+  let spinVel = 0;
   const onDown = (e) => {
     dragging = true;
     lastX = e.clientX;
+    lastDragTime = performance.now();
+    spinVel = 0;
     canvas.setPointerCapture?.(e.pointerId);
   };
   const onMove = (e) => {
     if (!dragging) return;
+    const now = performance.now();
     const dx = e.clientX - lastX;
+    const moveDt = Math.max(0.004, (now - lastDragTime) * 0.001);
     lastX = e.clientX;
-    targetYaw += dx * 0.011;
+    lastDragTime = now;
+    const deltaYaw = dx * 0.011;
+    targetYaw += deltaYaw;
+    spinVel = Math.max(-7, Math.min(7, deltaYaw / moveDt));
   };
   const onUp = () => {
     dragging = false;
   };
   canvas.addEventListener("pointerdown", onDown);
-  canvas.addEventListener("pointermove", onMove);
+  canvas.addEventListener("pointermove", onMove, { passive: true });
   canvas.addEventListener("pointerup", onUp);
   canvas.addEventListener("pointercancel", onUp);
 
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const clock = new THREE.Clock();
   const watch = new ResizeObserver(() => fit(renderer, camera, canvas, tanHalfFov));
   watch.observe(canvas);
   fit(renderer, camera, canvas, tanHalfFov);
 
+  let lastNow = 0;
+  let elapsed = 0;
   let paused = document.hidden;
-  const tick = () => {
+  const tick = (now) => {
     if (!hall || paused) return;
     hall.frame = requestAnimationFrame(tick);
-    const t = clock.getElapsedTime();
-    userYaw += (targetYaw - userYaw) * 0.12;
+    const dt = lastNow ? Math.min(0.05, Math.max(0.001, (now - lastNow) * 0.001)) : 0.00833;
+    lastNow = now;
+    elapsed += dt;
+    const t = elapsed;
+
+    if (!dragging && Math.abs(spinVel) > 0.005) {
+      targetYaw += spinVel * dt;
+      spinVel *= Math.exp(-3.4 * dt);
+    }
+    userYaw += (targetYaw - userYaw) * (1 - Math.exp(-12 * dt));
     const idleTurn = reduce ? 0 : Math.sin(t * 0.28) * 0.20;
     // Steady vertical axis turn only — ZERO bobbing!
     cup.rotation.y = userYaw + idleTurn;
@@ -635,7 +653,7 @@ export function mountTokens(canvas) {
   const onVis = () => {
     paused = document.hidden;
     if (!paused && hall) {
-      clock.getDelta();
+      lastNow = 0;
       hall.frame = requestAnimationFrame(tick);
     } else if (hall) {
       cancelAnimationFrame(hall.frame);
@@ -656,7 +674,7 @@ export function mountTokens(canvas) {
       canvas.removeEventListener("pointercancel", onUp);
     }
   };
-  if (!paused) tick();
+  if (!paused) hall.frame = requestAnimationFrame(tick);
 }
 
 export function stopPack() {

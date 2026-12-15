@@ -151,17 +151,23 @@ export function mountStage(canvas) {
   teal.material.opacity = 0.45;
   scene.add(gold, teal);
   let frame = 0;
+  let lastNow = 0;
   let stopped = false;
   const loop = (now) => {
     if (stopped) return;
     frame = requestAnimationFrame(loop);
-    if (stagePaused || document.hidden) return;
+    if (stagePaused || document.hidden) {
+      lastNow = now;
+      return;
+    }
+    const dt = lastNow ? Math.min(0.05, Math.max(0.001, (now - lastNow) * 0.001)) : 0.016;
+    lastNow = now;
     const t = now * 0.001;
     const pos = geometry.attributes.position.array;
     const alt = tealGeo.attributes.position.array;
     for (let i = 0; i < count; i += 1) {
-      pos[i * 3 + 1] += speeds[i] * 0.016;
-      alt[i * 3 + 1] += speeds[i] * 0.012;
+      pos[i * 3 + 1] += speeds[i] * dt;
+      alt[i * 3 + 1] += speeds[i] * dt * 0.75;
       if (pos[i * 3 + 1] > 3.2) pos[i * 3 + 1] = -3.2;
       if (alt[i * 3 + 1] > 3.2) alt[i * 3 + 1] = -3.2;
     }
@@ -312,40 +318,46 @@ export async function playGift(team, canvas, sparksOnly = false) {
   }
   scene.add(glow, ...rays, ring, ringTwo, goldPoints, points, crest);
   const started = performance.now();
+  let lastNow = started;
   let frame = 0;
   let stopped = false;
-  const stepCloud = (pos, vel, lift) => {
+  const stepCloud = (pos, vel, lift, dt) => {
+    const scale60 = dt * 60;
+    const drag = Math.pow(0.988, scale60);
+    const dragY = Math.pow(0.99, scale60);
     for (let i = 0; i < count; i += 1) {
       const o = i * 3;
-      vel[o] *= 0.988;
-      vel[o + 1] = vel[o + 1] * 0.99 + lift;
-      vel[o + 2] *= 0.988;
-      pos[o] += vel[o] * 0.016;
-      pos[o + 1] += vel[o + 1] * 0.016;
-      pos[o + 2] += vel[o + 2] * 0.016;
+      vel[o] *= drag;
+      vel[o + 1] = vel[o + 1] * dragY + lift * scale60;
+      vel[o + 2] *= drag;
+      pos[o] += vel[o] * dt;
+      pos[o + 1] += vel[o + 1] * dt;
+      pos[o + 2] += vel[o + 2] * dt;
       if (team.id === "jamaica") {
-        const spin = 0.012;
+        const spin = 0.012 * scale60;
         const x = pos[o];
         const z = pos[o + 2];
         pos[o] = x - z * spin;
         pos[o + 2] = z + x * spin;
       } else if (team.id === "bahamas") {
-        pos[o] += Math.sin(pos[o + 1] * 3 + i) * 0.004;
+        pos[o] += Math.sin(pos[o + 1] * 3 + i) * 0.004 * scale60;
       }
       const x = pos[o];
       const y = pos[o + 1] - 0.28;
       const z = pos[o + 2];
       const radius = Math.hypot(x, y, z);
       if (radius > 3.1) {
-        vel[o] -= x * 0.012;
-        vel[o + 1] -= y * 0.012;
-        vel[o + 2] -= z * 0.012;
+        vel[o] -= x * 0.012 * scale60;
+        vel[o + 1] -= y * 0.012 * scale60;
+        vel[o + 2] -= z * 0.012 * scale60;
       }
     }
   };
   const loop = (now) => {
     if (stopped) return;
     frame = requestAnimationFrame(loop);
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) * 0.001));
+    lastNow = now;
     const t = (now - started) / 1000;
     const k = Math.min(1, t / 1.05);
     const ease = 1 - (1 - k) ** 3;
@@ -366,10 +378,10 @@ export async function playGift(team, canvas, sparksOnly = false) {
     rayMaterial.opacity = rayBloom * 0.42 + (arrived ? 0.1 : 0);
     for (let i = 0; i < rays.length; i += 1) {
       rays[i].scale.set(1, 0.25 + Math.min(1, t / 0.95) * (1.15 + (i % 3) * 0.12), 1);
-      rays[i].rotation.z += 0.0015;
+      rays[i].rotation.z += 0.09 * dt;
     }
-    stepCloud(positions, velocities, team.id === "bahamas" ? 0.006 : 0.002);
-    stepCloud(goldPositions, goldVelocities, 0.003);
+    stepCloud(positions, velocities, team.id === "bahamas" ? 0.006 : 0.002, dt);
+    stepCloud(goldPositions, goldVelocities, 0.003, dt);
     sparks.attributes.position.needsUpdate = true;
     goldSparks.attributes.position.needsUpdate = true;
     points.material.opacity = t < 1.6 ? 1 : 0.72;

@@ -1,6 +1,6 @@
-import { players, teamById } from "./house.js?v=14";
+import { players, teamById } from "./house.js?v=15";
 import { finds } from "./finds.js?v=1";
-import { cleanGallery } from "./store.js?v=17";
+import { cleanGallery } from "./store.js?v=18";
 import { savePhoto, loadPhoto } from "./cloud.js?v=2";
 
 const SHOOTER = "ce-shooter";
@@ -302,7 +302,7 @@ export function installWall(getState, hooks) {
     });
   }
 
-  function paintEffect(source, mirror) {
+  function paintEffect(source, mirror, dt = 0.016) {
     const width = stage.width;
     const height = stage.height;
     if (effect === "dusk") {
@@ -319,8 +319,9 @@ export function installWall(getState, hooks) {
         }));
       }
       if (!reduce) {
+        const step = dt * 0.24;
         for (const flake of flakes) {
-          flake.y += flake.s * 0.004;
+          flake.y += flake.s * step;
           if (flake.y > 1) flake.y = 0;
         }
       }
@@ -370,13 +371,16 @@ export function installWall(getState, hooks) {
     detecting = false;
   }
 
-  function tick() {
+  let lastCamNow = 0;
+  function tick(now) {
     loop = requestAnimationFrame(tick);
+    const dt = lastCamNow ? Math.min(0.05, Math.max(0.001, (now - lastCamNow) * 0.001)) : 0.016;
+    lastCamNow = now;
     if (review && !review.hidden) return;
     fit();
     const mirror = facing === "user";
     if (!drawSource(video, mirror)) return;
-    paintEffect(video, mirror);
+    paintEffect(video, mirror, dt);
     frame += 1;
     if (frame % 8 === 0) detect(video);
   }
@@ -401,7 +405,8 @@ export function installWall(getState, hooks) {
     video.muted = true;
     video.playsInline = true;
     try { await video.play(); } catch { /* the canvas waits for a frame */ }
-    tick();
+    lastCamNow = 0;
+    loop = requestAnimationFrame(tick);
   }
 
   function showReview() {
