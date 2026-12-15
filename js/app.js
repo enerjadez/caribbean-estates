@@ -1,14 +1,14 @@
-import { teams, poses, bounties, games, groups, players, teamById, gameById } from "./house.js?v=14";
+import { teams, poses, bounties, games, groups, players, teamById, gameById } from "./house.js?v=15";
 import { wordForDate } from "./words.js";
 import { rankEntries, formatPoints } from "./score.js";
-import { loadState, saveState, emptyState, sharedBoard, applyShared, mergeBoards } from "./store.js?v=17";
+import { loadState, saveState, emptyState, sharedBoard, applyShared, mergeBoards } from "./store.js?v=18";
 import { pullBoard, pushBoard } from "./cloud.js?v=2";
-import { wallHtml, bindWall, installWall, wallSpice } from "./gallery.js?v=4";
-import { mountStage, stopStage, toggleStage, stageIsPaused, playGift, stopGift, heroOf } from "./show.js?v=4";
-import { betsHtml, bindBets, finaleHtml } from "./bets.js?v=8";
-import { mountTokens, stopTokens, stopPack } from "./tokens.js?v=15";
-import { mountCurtainCloth, stopCurtain } from "./curtain.js?v=1";
-import { isLocked } from "./league.js?v=2";
+import { wallHtml, bindWall, installWall, wallSpice } from "./gallery.js?v=5";
+import { mountStage, stopStage, toggleStage, stageIsPaused, playGift, stopGift, heroOf } from "./show.js?v=5";
+import { betsHtml, bindBets, finaleHtml } from "./bets.js?v=9";
+import { mountTokens, stopTokens, stopPack } from "./tokens.js?v=16";
+import { mountCurtainCloth, stopCurtain } from "./curtain.js?v=2";
+import { isLocked } from "./league.js?v=3";
 
 const PIN = "0000";
 const view = { page: "home", gameId: null, group: "All", query: "", voter: null, reading: null, poster: "", letterDraft: "", letterStatus: "", dropping: false };
@@ -461,37 +461,80 @@ function gamesHtml() {
 }
 
 function previewText(game, draft) {
+  let line = "";
   if (game.entry === "points") {
-    return teams.map((team) => {
+    line = teams.map((team) => {
       const raw = draft[team.id];
       return `${team.name} ${raw === "" || raw == null ? "—" : formatPoints(Number(raw))}`;
     }).join(" · ");
+  } else {
+    const ranked = rankEntries(teams.map((team) => ({ teamId: team.id, raw: draft[team.id] })), game.higher !== false);
+    line = teams.map((team) => {
+      const info = ranked[team.id];
+      if (!info) return `${team.name} —`;
+      const tie = info.tied ? ", tied" : "";
+      return `${team.name} ${info.place}${tie} (${formatPoints(info.points)})`;
+    }).join(" · ");
   }
-  const ranked = rankEntries(teams.map((team) => ({ teamId: team.id, raw: draft[team.id] })), game.higher !== false);
-  return teams.map((team) => {
-    const info = ranked[team.id];
-    if (!info) return `${team.name} —`;
-    const tie = info.tied ? ", tied" : "";
-    return `${team.name} ${info.place}${tie} (${formatPoints(info.points)})`;
-  }).join(" · ");
+  const who = Array.isArray(draft.who) ? draft.who : [];
+  if (who.length) {
+    const all = players();
+    const names = who.map((pid) => all.find((p) => p.id === pid)?.name).filter(Boolean);
+    if (names.length) line += ` · Bonus: ${names.join(", ")}`;
+  }
+  return line;
 }
 
 function gameHtml(id) {
   const game = gameById(id);
   if (!game) return `<p>That game is not in the library.</p>`;
-  if (!drafts.games[id]) drafts.games[id] = { ...(state.games[id] || {}) };
+  if (!drafts.games[id]) {
+    const saved = state.games[id] || {};
+    drafts.games[id] = { ...saved, ...(Array.isArray(saved.who) ? { who: [...saved.who] } : {}) };
+  }
   const draft = drafts.games[id];
-  const sense = game.entry === "points" ? "Type the cup points." : game.higher === false ? "Lower wins. Places pay 4, 3, 2, 1. A tie splits." : "Higher wins. Places pay 4, 3, 2, 1. A tie splits.";
+  const whoSet = new Set(Array.isArray(draft.who) ? draft.who : []);
+  const sense = game.entry === "points"
+    ? "Type the cup points."
+    : game.higher === false
+      ? "Lower wins. Places pay 4, 3, 2, 1. A tie splits."
+      : "Higher wins. Places pay 4, 3, 2, 1. A tie splits.";
+  const bonusNote = game.pick
+    ? " Tap who played from each house for bonus points — winning-house teammates still auto-get 1."
+    : "";
+
+  const pillsFor = (team) => `
+    <div class="who-pills" role="group" aria-label="${esc(team.name)} participants">
+      ${team.players.map((p) => {
+        const on = whoSet.has(p.id);
+        return `<button type="button" class="who-pill${on ? " is-on" : ""}" data-who="${p.id}" aria-pressed="${on ? "true" : "false"}" style="--c:${team.colour};--ink:${team.ink}">${esc(p.name)}</button>`;
+      }).join("")}
+    </div>`;
+
+  const foldPicker = !game.pick ? `
+    <details class="who-fold"${whoSet.size ? " open" : ""}>
+      <summary>Who played? (optional bonus for specific players)</summary>
+      <p class="hint">Leave clear if the whole team played. Pick players here if only certain people competed — they earn the bonus and winning-house teammates still auto-get 1.</p>
+      <div class="who-fold-grid">
+        ${teams.map((team) => `<div><p class="who-team-name"><i class="swatch" style="background:${team.colour}"></i>${esc(team.name)}</p>${pillsFor(team)}</div>`).join("")}
+      </div>
+    </details>` : "";
+
   return `
     <button class="ghost back" type="button" data-tab="games">All games</button>
     <h2 id="game-title">${esc(game.name)}</h2>
     <p class="lede">${esc(game.about || game.blurb)}</p>
     <p class="rules">${esc(game.how)}</p>
-    <p class="hint">${esc(sense)}</p>
+    <p class="hint">${esc(sense + bonusNote)}</p>
     <form id="score-form" aria-labelledby="game-title">
       <div class="team-grid">
-        ${teams.map((team) => `<div class="field"><label for="raw-${team.id}"><i class="swatch" style="background:${team.colour}"></i>${esc(team.name)}, ${esc(game.unit.toLowerCase())}</label><input id="raw-${team.id}" name="${team.id}" inputmode="decimal" data-raw="${team.id}" value="${esc(draft[team.id] ?? "")}"></div>`).join("")}
+        ${teams.map((team) => `<div class="field">
+          <label for="raw-${team.id}"><i class="swatch" style="background:${team.colour}"></i>${esc(team.name)}, ${esc(game.unit.toLowerCase())}</label>
+          <input id="raw-${team.id}" name="${team.id}" inputmode="decimal" data-raw="${team.id}" value="${esc(draft[team.id] ?? "")}">
+          ${game.pick ? `<div class="who-pick"><span class="who-label">Played for bonus</span>${pillsFor(team)}</div>` : ""}
+        </div>`).join("")}
       </div>
+      ${foldPicker}
       <p id="rank-preview" aria-live="polite">${esc(previewText(game, draft))}</p>
       <div class="actions">
         <button class="gold" type="submit">Save scores</button>
@@ -1507,7 +1550,10 @@ viewRoot.addEventListener("submit", async (event) => {
   if (form.id === "score-form") {
     event.preventDefault();
     if (!(await ensureCaptain())) return;
-    state.games[view.gameId] = { ...drafts.games[view.gameId] };
+    const next = { ...drafts.games[view.gameId] };
+    if (Array.isArray(next.who) && next.who.length) next.who = [...new Set(next.who)];
+    else delete next.who;
+    state.games[view.gameId] = next;
     saveState(state);
     const status = document.querySelector("#save-status");
     if (status) status.textContent = "Saving to the shared link…";
@@ -1675,6 +1721,21 @@ viewRoot.addEventListener("change", async (event) => {
 });
 
 viewRoot.addEventListener("click", async (event) => {
+  const whoBtn = event.target.closest("[data-who]");
+  if (whoBtn && view.gameId) {
+    const pid = whoBtn.dataset.who;
+    const draft = drafts.games[view.gameId] || (drafts.games[view.gameId] = {});
+    const set = new Set(Array.isArray(draft.who) ? draft.who : []);
+    if (set.has(pid)) set.delete(pid);
+    else set.add(pid);
+    draft.who = [...set];
+    const on = set.has(pid);
+    whoBtn.classList.toggle("is-on", on);
+    whoBtn.setAttribute("aria-pressed", on ? "true" : "false");
+    const preview = document.querySelector("#rank-preview");
+    if (preview) preview.textContent = previewText(gameById(view.gameId), draft);
+    return;
+  }
   const spice = event.target.closest("[data-spice]");
   if (spice) {
     if (!(await ensureCaptain())) return;
