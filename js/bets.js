@@ -4,7 +4,7 @@ import {
   BANK, SQUAD, MAX_SQUAD, cardMeta, rarityRank, hasWild, maxSquadFor,
   isLocked, countdown, playerFantasy, squadCost, cleanBettor, orderFan, standings, mvpOf, scoreOf
 } from "./league.js?v=5";
-import { mountBetsTable, stopBetsTable, canWebGL } from "./cards.js?v=3";
+import { mountBetsTable, stopBetsTable, canWebGL } from "./cards.js?v=4";
 
 const ME = "ce-bettor";
 const DRAFT_STORE = "ce-draft-v2";
@@ -417,9 +417,12 @@ export function betsHtml(state, cup, spice, esc) {
       <div class="loupe-shell">
         <div class="loupe-top">
           <span id="loupe-house" class="loupe-house"></span>
-          <button type="button" class="loupe-close" data-loupe-close aria-label="Close card">Close</button>
+          <div class="loupe-top-actions">
+            <button type="button" class="loupe-zoom" id="loupe-zoom" hidden aria-label="Reset zoom">1.0× ↺</button>
+            <button type="button" class="loupe-close" data-loupe-close aria-label="Close card">Close</button>
+          </div>
         </div>
-        <div id="loupe-card-slot" class="loupe-card-slot" aria-label="Drag card to tilt 3D depth and foil">
+        <div id="loupe-card-slot" class="loupe-card-slot" aria-label="Drag to tilt, pinch or double-tap to zoom">
           <div id="loupe-fallback" class="loupe-fallback" hidden></div>
         </div>
         <div class="loupe-info">
@@ -431,7 +434,7 @@ export function betsHtml(state, cup, spice, esc) {
             <button type="button" class="ghost" id="loupe-magnify" aria-pressed="false">2.4× Lens</button>
             <button type="button" class="ghost" id="loupe-gyro" aria-pressed="false">Gyro</button>
           </div>
-          <p class="loupe-hint" id="loupe-hint">Drag to tilt 3D depth &amp; foil</p>
+          <p class="loupe-hint" id="loupe-hint">Drag to tilt · Pinch or double-tap to zoom</p>
         </div>
       </div>
     </div>`;
@@ -539,20 +542,39 @@ export function bindBets(root, state, hooks) {
   const loupeLine = root.querySelector("#loupe-line");
   const loupeHint = root.querySelector("#loupe-hint");
   const loupeFallback = root.querySelector("#loupe-fallback");
+  const zoomBtn = root.querySelector("#loupe-zoom");
   const magnifyBtn = root.querySelector("#loupe-magnify");
   const gyroBtn = root.querySelector("#loupe-gyro");
+
+  const defaultLoupeHint = "Drag to tilt · Pinch or double-tap to zoom";
+
+  const syncZoomUi = (z) => {
+    const zoomed = z > 1.06;
+    if (zoomBtn) {
+      zoomBtn.hidden = !zoomed;
+      if (zoomed) zoomBtn.textContent = `${z.toFixed(1)}× ↺`;
+    }
+    loupe?.classList.toggle("is-zoomed", z > 1.18);
+    if (loupeHint && magnifyBtn?.getAttribute("aria-pressed") !== "true" && gyroBtn?.getAttribute("aria-pressed") !== "true") {
+      loupeHint.textContent = z > 1.15 ? "Drag to pan & relight · Double-tap or tap zoom to reset" : defaultLoupeHint;
+    }
+  };
+
+  gl?.onLoupeZoom(syncZoomUi);
 
   const resetLoupeControls = () => {
     magnifyBtn?.classList.remove("is-on");
     magnifyBtn?.setAttribute("aria-pressed", "false");
     gyroBtn?.classList.remove("is-on");
     gyroBtn?.setAttribute("aria-pressed", "false");
-    if (loupeHint) loupeHint.textContent = "Drag to tilt 3D depth & foil";
+    syncZoomUi(1);
+    if (loupeHint) loupeHint.textContent = defaultLoupeHint;
   };
 
   const closeLoupe = () => {
     if (!loupe || loupe.hidden) return;
     loupe.hidden = true;
+    loupe.classList.remove("is-zoomed");
     canvas?.classList.remove("is-loupe");
     resetLoupeControls();
     gl?.closeLoupe();
@@ -844,6 +866,10 @@ export function bindBets(root, state, hooks) {
     btn.addEventListener("click", closeLoupe);
   });
 
+  zoomBtn?.addEventListener("click", () => {
+    gl?.resetLoupeZoom();
+  });
+
   root.querySelector("#loupe-flip")?.addEventListener("click", () => {
     magnifyBtn?.classList.remove("is-on");
     magnifyBtn?.setAttribute("aria-pressed", "false");
@@ -856,7 +882,7 @@ export function bindBets(root, state, hooks) {
     magnifyBtn.classList.toggle("is-on", on);
     magnifyBtn.setAttribute("aria-pressed", on ? "true" : "false");
     if (loupeHint) {
-      loupeHint.textContent = on ? "Slide finger over card to inspect 2.4× micro-relief" : "Drag to tilt 3D depth & foil";
+      loupeHint.textContent = on ? "Slide finger over card to inspect 2.4× micro-relief" : defaultLoupeHint;
     }
   });
 
@@ -870,7 +896,7 @@ export function bindBets(root, state, hooks) {
       if (on) loupeHint.textContent = "Tilt your phone to shift 3D depth & light";
       else if (res === "denied") loupeHint.textContent = "Motion permission blocked — drag to tilt";
       else if (res === "unsupported") loupeHint.textContent = "Gyro available on mobile — drag to tilt";
-      else loupeHint.textContent = "Drag to tilt 3D depth & foil";
+      else loupeHint.textContent = defaultLoupeHint;
     }
   });
 

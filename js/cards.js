@@ -1770,6 +1770,18 @@ export function mountBetsTable(canvas, rosterMap) {
     targetX: 0,
     flipAngle: 0,
     flipped: false,
+    zoom: 1,
+    targetZoom: 1,
+    panX: 0,
+    panY: 0,
+    targetPanX: 0,
+    targetPanY: 0,
+    lastReportedZoom: 1,
+    onZoomChange: null,
+    projCx: 0,
+    projCy: 0,
+    projW: 260,
+    projH: 364,
     magnify: false,
     lensOpen: 0,
     lensX: 0.5,
@@ -1782,6 +1794,14 @@ export function mountBetsTable(canvas, rosterMap) {
     gyroBaseGamma: null,
     gyroX: 0,
     gyroY: 0
+  };
+
+  const clampLoupePan = () => {
+    const z = Math.max(1, loupeState.targetZoom);
+    const maxPanX = Math.max(0, (z - 1) / z) * 0.68;
+    const maxPanY = Math.max(0, (z - 1) / z) * 0.94;
+    loupeState.targetPanX = Math.max(-maxPanX, Math.min(maxPanX, loupeState.targetPanX));
+    loupeState.targetPanY = Math.max(-maxPanY, Math.min(maxPanY, loupeState.targetPanY));
   };
 
   const onDeviceOrientation = (e) => {
@@ -1890,8 +1910,8 @@ export function mountBetsTable(canvas, rosterMap) {
     rotY,
     hover,
     scale = 1.0,
-    pad = 1.12,
-    frontZ = 0.24,
+    pad = 1.08,
+    frontZ = 0.20,
     isLoupe = false,
     wavePos = 2.0,
     lensX = 0.5,
@@ -1908,7 +1928,6 @@ export function mountBetsTable(canvas, rosterMap) {
     const u = obj.faceMat.uniforms;
     u.uTime.value = t;
     u.uHover.value = hover;
-    // Pass physical yaw/pitch tilt into POM + dynamic spotlight + holo shader (exclude 180° flip offset)
     const rawYaw = isLoupe ? (rotY - loupeState.flipAngle) : rotY;
     u.uTilt.value.set(
       Math.max(-1.45, Math.min(1.45, rawYaw * 2.15)),
@@ -1922,7 +1941,7 @@ export function mountBetsTable(canvas, rosterMap) {
       obj.auraMat.uniforms.uTime.value = t;
       obj.auraMat.uniforms.uTilt.value = rawYaw * 1.45 + rotX * 0.7;
     }
-    const camZ = fitDistance(0.73 * scale, 0.96 * scale, camera.aspect, pad, frontZ * scale);
+    const camZ = fitDistance(0.67 * scale, 0.90 * scale, camera.aspect, pad, frontZ * scale);
     camera.position.set(0, 0, camZ);
     camera.lookAt(0, 0, 0);
     renderer.render(scene, camera);
@@ -1940,7 +1959,7 @@ export function mountBetsTable(canvas, rosterMap) {
     const fanAngle = compact
       ? (count > 5 ? -0.105 : -0.13)
       : (count > 5 ? -0.088 : count <= 2 ? -0.065 : -0.105);
-    const arcDrop = compact ? 0.048 : 0.058;
+    const arcDrop = compact ? 0.048 : 0.056;
 
     // Cohesive 3D hand rotation: entire fan tilts together so cards stay parallel in Z and NEVER clip each other!
     const idleY = reduce ? 0 : Math.sin(t * 0.85) * (compact ? 0.075 : 0.11);
@@ -1973,18 +1992,19 @@ export function mountBetsTable(canvas, rosterMap) {
 
       const x = offset * spreadX * spreadEase;
       const baseY = -absOff * absOff * arcDrop;
-      const y = (baseY + focusAmt * (compact ? 0.05 : 0.12)) * ease - (1 - ease) * 0.30;
+      const y = (baseY + focusAmt * (compact ? 0.05 : 0.13)) * ease - (1 - ease) * 0.30;
 
       const baseZ = -absOff * 0.095 + i * 0.012;
       const targetZ = compact
         ? baseZ + (i === Math.floor(count / 2) ? 0.12 : 0)
-        : THREE.MathUtils.lerp(baseZ, 0.24, focusAmt);
+        : THREE.MathUtils.lerp(baseZ, 0.28, focusAmt);
       const dealArcZ = dealing ? Math.sin(ease * Math.PI) * (0.22 + i * 0.12) : 0;
       const z = targetZ * ease + dealArcZ;
       if (z > maxFrontZ) maxFrontZ = z;
 
       const flipRot = (1 - ease) * Math.PI;
-      const cardScale = (compact ? 0.86 : THREE.MathUtils.lerp(0.94, 1.05, focusAmt)) * (0.58 + 0.42 * ease);
+      const focusPeak = count === 1 ? 1.16 : 1.13;
+      const cardScale = (compact ? 0.86 : THREE.MathUtils.lerp(0.96, focusPeak, focusAmt)) * (0.58 + 0.42 * ease);
 
       obj.group.visible = true;
       obj.group.position.set(x, y, z);
@@ -2014,11 +2034,11 @@ export function mountBetsTable(canvas, rosterMap) {
     if (!objs.length) return;
 
     const outerAngle = Math.abs(mid * fanAngle);
-    const rotCardHalfW = 0.64 * Math.cos(outerAngle) + 0.84 * Math.sin(outerAngle);
-    const halfW = mid * spreadX + rotCardHalfW + (compact ? 0.12 : 0.18);
-    const halfH = compact ? 0.96 : 1.12;
-    const frontMargin = maxFrontZ + Math.sin(Math.abs(fanRig.rotation.y)) * halfW * 0.42 + 0.12;
-    const camZ = fitDistance(halfW, halfH, camera.aspect, compact ? 1.10 : 1.10, frontMargin);
+    const rotCardHalfW = 0.62 * Math.cos(outerAngle) + 0.82 * Math.sin(outerAngle);
+    const halfW = mid * spreadX + rotCardHalfW + (compact ? 0.12 : 0.14);
+    const halfH = compact ? 0.96 : 1.06;
+    const frontMargin = maxFrontZ + Math.sin(Math.abs(fanRig.rotation.y)) * halfW * 0.38 + 0.10;
+    const camZ = fitDistance(halfW, halfH, camera.aspect, compact ? 1.08 : 1.05, frontMargin);
 
     camera.position.set(0, compact ? -0.01 : 0.03, camZ);
     camera.lookAt(0, compact ? -0.02 : 0.02, 0);
@@ -2052,40 +2072,92 @@ export function mountBetsTable(canvas, rosterMap) {
     renderer.clear();
     renderer.setScissorTest(true);
 
-    // If Loupe modal is open, dedicate 100% of GPU budget to the inspected hero card at 120Hz (full 20-step POM + optical lens + awakening wave)
+    // Full-viewport 3D Relight Loupe: larger hero framing + silky 1x-3x pinch-zoom & pan with ZERO box cutoff!
     if (loupeState.id && slotEls.loupeEl) {
       const wantY = loupeState.targetY + (loupeState.gyroOn ? loupeState.gyroY : 0);
       const wantX = loupeState.targetX + (loupeState.gyroOn ? loupeState.gyroX : 0);
       loupeState.rotY = damp(loupeState.rotY, Math.max(-0.85, Math.min(0.85, wantY)), 12, dt);
       loupeState.rotX = damp(loupeState.rotX, Math.max(-0.52, Math.min(0.52, wantX)), 12, dt);
       loupeState.flipAngle = damp(loupeState.flipAngle, loupeState.flipped ? Math.PI : 0, 10, dt);
+      loupeState.zoom = damp(loupeState.zoom, loupeState.targetZoom, 14, dt);
+      loupeState.panX = damp(loupeState.panX, loupeState.targetPanX, 14, dt);
+      loupeState.panY = damp(loupeState.panY, loupeState.targetPanY, 14, dt);
       loupeState.lensOpen = damp(loupeState.lensOpen, loupeState.magnify && !loupeState.flipped ? 1 : 0, 14, dt);
       loupeState.lensX = damp(loupeState.lensX, loupeState.lensTargetX, 16, dt);
       loupeState.lensY = damp(loupeState.lensY, loupeState.lensTargetY, 16, dt);
 
+      const reportedZoom = loupeState.zoom < 1.02 && loupeState.targetZoom <= 1.01 ? 1 : loupeState.zoom;
+      if (Math.abs(reportedZoom - loupeState.lastReportedZoom) > 0.025 || (reportedZoom === 1 && loupeState.lastReportedZoom !== 1)) {
+        loupeState.lastReportedZoom = reportedZoom;
+        loupeState.onZoomChange?.(reportedZoom);
+      }
+
       const waveElapsed = reduce ? 10 : (now - loupeState.awakenStart) * 0.001;
       const wavePos = waveElapsed < 0.78 ? (-0.30 + (waveElapsed / 0.78) * 1.78) : 2.0;
 
-      const idleY = reduce || loupeState.gyroOn ? 0 : Math.sin(t * 0.72) * 0.095;
-      const idleX = reduce || loupeState.gyroOn ? 0 : Math.cos(t * 0.55) * 0.042;
-      const rect = slotEls.loupeEl.getBoundingClientRect();
-      renderInRect(rect, vh, () => {
-        renderSingleCard(
-          loupeState.id,
-          t,
-          loupeState.rotX + idleX,
-          loupeState.rotY + idleY + loupeState.flipAngle,
-          1.0,
-          1.0,
-          1.12,
-          0.48,
-          true,
-          wavePos,
-          loupeState.lensX,
-          loupeState.lensY,
-          loupeState.lensOpen
+      // Calm idle breathing gently tapers down as you zoom in for crisp detail inspection
+      const idleScale = Math.max(0.15, 1 - (loupeState.zoom - 1) * 0.55);
+      const idleY = reduce || loupeState.gyroOn ? 0 : Math.sin(t * 0.72) * 0.085 * idleScale;
+      const idleX = reduce || loupeState.gyroOn ? 0 : Math.cos(t * 0.55) * 0.038 * idleScale;
+
+      const obj = cardMeshes.get(loupeState.id);
+      if (obj) {
+        const rect = slotEls.loupeEl.getBoundingClientRect();
+        const aspect = vw / vh;
+        const fracH = Math.max(0.28, rect.height / vh);
+        const fracW = Math.max(0.42, rect.width / vw);
+        const zH = 0.76 / (tanHalfFov * fracH);
+        const zW = 0.55 / (tanHalfFov * aspect * fracW);
+        const baseCamZ = Math.max(zH, zW) * 1.03 + 0.18;
+        const camZ = Math.max(0.95, baseCamZ / Math.max(1, loupeState.zoom));
+
+        // Center card inside the Loupe slot at 1x, gliding smoothly toward full-screen center as you pinch-zoom in
+        const slotCy = (rect.top + rect.bottom) * 0.5;
+        const zoomBlend = Math.min(1, Math.max(0, (loupeState.zoom - 1) / 0.85));
+        const targetScreenCy = slotCy * (1 - zoomBlend) + (vh * 0.5) * zoomBlend;
+        const worldVisH = 2 * camZ * tanHalfFov;
+        const shiftWorldY = ((vh * 0.5 - targetScreenCy) / vh) * worldVisH;
+
+        const rotX = loupeState.rotX + idleX;
+        const rotY = loupeState.rotY + idleY + loupeState.flipAngle;
+        const rawYaw = rotY - loupeState.flipAngle;
+
+        obj.group.visible = true;
+        obj.group.position.set(loupeState.panX, shiftWorldY + loupeState.panY, 0);
+        obj.group.rotation.set(rotX, rotY, 0);
+        obj.group.scale.setScalar(1.0);
+
+        const u = obj.faceMat.uniforms;
+        u.uTime.value = t;
+        u.uHover.value = 1.0;
+        u.uTilt.value.set(
+          Math.max(-1.45, Math.min(1.45, rawYaw * 2.15)),
+          Math.max(-1.45, Math.min(1.45, rotX * 2.15))
         );
-      }, 14, 0);
+        u.uIsLoupe.value = 1.0;
+        u.uWavePos.value = wavePos;
+        u.uLoupe.value.set(loupeState.lensX, loupeState.lensY, loupeState.lensOpen);
+        if (obj.auraMat) {
+          obj.auraMat.uniforms.uTime.value = t;
+          obj.auraMat.uniforms.uTilt.value = rawYaw * 1.45 + rotX * 0.7;
+        }
+
+        // Store exact projected card screen bounds so 2.4x Lens & pinch anchor track accurately at any zoom!
+        const pxPerUnit = vh / worldVisH;
+        loupeState.projH = CARD_H * pxPerUnit;
+        loupeState.projW = CARD_W * pxPerUnit;
+        loupeState.projCx = vw * 0.5 + loupeState.panX * pxPerUnit;
+        loupeState.projCy = targetScreenCy - loupeState.panY * pxPerUnit;
+
+        renderer.setViewport(0, 0, vw, vh);
+        renderer.setScissor(0, 0, vw, vh);
+        camera.aspect = aspect;
+        camera.updateProjectionMatrix();
+        camera.position.set(0, 0, camZ);
+        camera.lookAt(0, 0, 0);
+        renderer.render(scene, camera);
+        obj.group.visible = false;
+      }
       return;
     }
 
@@ -2145,8 +2217,8 @@ export function mountBetsTable(canvas, rosterMap) {
         const amp = rCode >= 5 ? 0.18 : rCode >= 4 ? 0.15 : rCode >= 2 ? 0.11 : 0.06;
         const idleY = reduce ? 0 : Math.sin(t * 0.85 + slot.phase) * amp;
         const idleX = reduce ? 0 : Math.cos(t * 0.62 + slot.phase) * (amp * 0.45);
-        renderSingleCard(slot.id, t, slot.cy + idleX, slot.cx + idleY, slot.hover, 1.0, 1.12, 0.24, false);
-      }, 6, navClip, handRailRect);
+        renderSingleCard(slot.id, t, slot.cy + idleX, slot.cx + idleY, slot.hover, 1.0 + slot.hover * 0.05, 1.07, 0.20, false);
+      }, 10, navClip, handRailRect);
     }
 
     // 3. Twenty Champions Draft Market (scissor-culled to visible slots & their house rail)
@@ -2167,8 +2239,8 @@ export function mountBetsTable(canvas, rosterMap) {
         const amp = rCode >= 5 ? 0.18 : rCode >= 4 ? 0.14 : rCode >= 2 ? 0.095 : 0.055;
         const idleY = reduce ? 0 : Math.sin(t * 0.75 + slot.phase) * amp;
         const idleX = reduce ? 0 : Math.cos(t * 0.55 + slot.phase) * (amp * 0.4);
-        renderSingleCard(slot.id, t, slot.cy + idleX, slot.cx + idleY, slot.hover, 1.0, 1.12, 0.24, false);
-      }, 4, navClip, railRect);
+        renderSingleCard(slot.id, t, slot.cy + idleX, slot.cx + idleY, slot.hover, 1.0 + slot.hover * 0.05, 1.07, 0.20, false);
+      }, 8, navClip, railRect);
     }
   };
 
@@ -2265,74 +2337,231 @@ export function mountBetsTable(canvas, rosterMap) {
         });
       }
 
-      // Drag/move tilt + Optical 2.38x Jeweler's Loupe tracking on the 3D Collector Loupe
+      // Multi-touch Pinch-to-Zoom (1x-3x), Pan, Double-Tap Zoom, Wheel Zoom, Tilt & 2.4x Optical Lens
       if (slotEls.loupeEl) {
-        let dragging = false;
+        const activePointers = new Map();
+        let pinchStartDist = 0;
+        let pinchStartZoom = 1;
+        let pinchPrevMidX = 0;
+        let pinchPrevMidY = 0;
+        let singleDownX = 0;
+        let singleDownY = 0;
+        let singleMoved = 0;
         let lastX = 0;
         let lastY = 0;
+        let lastTapTime = 0;
+        let lastTapX = 0;
+        let lastTapY = 0;
+        let lastZoomToggleAt = 0;
+        let wasPinching = false;
+
         const updateLens = (e) => {
-          const r = slotEls.loupeEl.getBoundingClientRect();
-          if (!r.width || !r.height) return;
-          // Map loupe slot coordinates cleanly to card face UV (card fills center ~70% width, ~86% height of slot)
-          const u = ((e.clientX - r.left) / r.width - 0.16) / 0.68;
-          const v = 1 - ((e.clientY - r.top) / r.height - 0.06) / 0.88;
-          loupeState.lensTargetX = Math.max(0.08, Math.min(0.92, u));
-          loupeState.lensTargetY = Math.max(0.08, Math.min(0.92, v));
+          const w = Math.max(80, loupeState.projW);
+          const h = Math.max(110, loupeState.projH);
+          const u = (e.clientX - (loupeState.projCx - w * 0.5)) / w;
+          const v = 1 - (e.clientY - (loupeState.projCy - h * 0.5)) / h;
+          loupeState.lensTargetX = Math.max(0.06, Math.min(0.94, u));
+          loupeState.lensTargetY = Math.max(0.06, Math.min(0.94, v));
         };
+
+        const setZoom = (nextZoom) => {
+          loupeState.targetZoom = Math.max(1, Math.min(3.0, nextZoom));
+          if (loupeState.targetZoom <= 1.02) {
+            loupeState.targetZoom = 1;
+            loupeState.targetPanX = 0;
+            loupeState.targetPanY = 0;
+          } else {
+            clampLoupePan();
+          }
+          loupeState.onZoomChange?.(loupeState.targetZoom);
+        };
+
+        const zoomAround = (nextZoom, focusX, focusY, dragDx = 0, dragDy = 0) => {
+          const prevZoom = loupeState.targetZoom;
+          const clamped = Math.max(1, Math.min(3.0, nextZoom));
+          if (clamped > 1.02) {
+            const curZ = Math.max(1, loupeState.zoom);
+            const pxScale1 = Math.max(120, loupeState.projH / curZ) / CARD_H;
+            const baseCx = (window.innerWidth || 1) * 0.5;
+            const baseCy = loupeState.projCy + loupeState.panY * (pxScale1 * curZ);
+            const invDelta = (1 / clamped) - (1 / prevZoom);
+            loupeState.targetPanX += ((focusX - baseCx) / pxScale1) * invDelta + dragDx / (pxScale1 * clamped);
+            loupeState.targetPanY -= ((focusY - baseCy) / pxScale1) * invDelta + dragDy / (pxScale1 * clamped);
+          }
+          setZoom(clamped);
+        };
+
+        const toggleDoubleTapZoom = (clientX, clientY) => {
+          const nowMs = performance.now();
+          if (nowMs - lastZoomToggleAt < 380 || loupeState.magnify) return;
+          lastZoomToggleAt = nowMs;
+          lastTapTime = 0;
+          if (loupeState.targetZoom > 1.15) {
+            setZoom(1);
+          } else {
+            zoomAround(2.1, clientX, clientY);
+          }
+        };
+
+        const startPinch = () => {
+          const pts = [...activePointers.values()];
+          if (pts.length < 2) return;
+          pinchStartDist = Math.max(20, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y));
+          pinchStartZoom = loupeState.targetZoom;
+          pinchPrevMidX = (pts[0].x + pts[1].x) * 0.5;
+          pinchPrevMidY = (pts[0].y + pts[1].y) * 0.5;
+          wasPinching = true;
+        };
+
         const onDown = (e) => {
-          dragging = true;
+          activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          try { slotEls.loupeEl.setPointerCapture?.(e.pointerId); } catch {}
+          if (activePointers.size >= 2) {
+            startPinch();
+            return;
+          }
+          wasPinching = false;
+          singleDownX = e.clientX;
+          singleDownY = e.clientY;
+          singleMoved = 0;
           lastX = e.clientX;
           lastY = e.clientY;
           if (loupeState.magnify) updateLens(e);
-          slotEls.loupeEl.setPointerCapture?.(e.pointerId);
         };
+
         const onMove = (e) => {
+          if (activePointers.has(e.pointerId)) {
+            activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          }
+
+          // 2-finger pinch-to-zoom anchored on finger midpoint + simultaneous pan
+          if (activePointers.size >= 2) {
+            const pts = [...activePointers.values()];
+            const dist = Math.max(20, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y));
+            const midX = (pts[0].x + pts[1].x) * 0.5;
+            const midY = (pts[0].y + pts[1].y) * 0.5;
+            const nextZ = pinchStartDist > 0 ? pinchStartZoom * (dist / pinchStartDist) : loupeState.targetZoom;
+            zoomAround(nextZ, midX, midY, midX - pinchPrevMidX, midY - pinchPrevMidY);
+            pinchPrevMidX = midX;
+            pinchPrevMidY = midY;
+            return;
+          }
+
+          const dragging = activePointers.size === 1;
           if (loupeState.magnify) {
             if (dragging || e.pointerType === "mouse") {
               updateLens(e);
               const r = slotEls.loupeEl.getBoundingClientRect();
-              const nx = ((e.clientX - r.left) / r.width) * 2 - 1;
-              const ny = ((e.clientY - r.top) / r.height) * 2 - 1;
+              const nx = ((e.clientX - r.left) / Math.max(1, r.width)) * 2 - 1;
+              const ny = ((e.clientY - r.top) / Math.max(1, r.height)) * 2 - 1;
               loupeState.targetY = nx * 0.24;
               loupeState.targetX = ny * 0.16;
             }
             return;
           }
-          if (dragging) {
-            const dx = (e.clientX - lastX) / 110;
-            const dy = (e.clientY - lastY) / 130;
+
+          if (dragging && !wasPinching) {
+            const dxPx = e.clientX - lastX;
+            const dyPx = e.clientY - lastY;
+            singleMoved = Math.max(singleMoved, Math.hypot(e.clientX - singleDownX, e.clientY - singleDownY));
             lastX = e.clientX;
             lastY = e.clientY;
-            loupeState.targetY = Math.max(-0.85, Math.min(0.85, loupeState.targetY + dx));
-            loupeState.targetX = Math.max(-0.52, Math.min(0.52, loupeState.targetX + dy));
-          } else if (e.pointerType === "mouse") {
+            if (loupeState.targetZoom > 1.12) {
+              // While zoomed in, 1-finger drag pans smoothly across details AND gently shifts 3D light/tilt!
+              const pxScale = Math.max(180, loupeState.projH) / CARD_H;
+              loupeState.targetPanX += dxPx / pxScale;
+              loupeState.targetPanY -= dyPx / pxScale;
+              clampLoupePan();
+              loupeState.targetY = Math.max(-0.55, Math.min(0.55, loupeState.targetY + dxPx / 280));
+              loupeState.targetX = Math.max(-0.34, Math.min(0.34, loupeState.targetX + dyPx / 320));
+            } else {
+              loupeState.targetY = Math.max(-0.85, Math.min(0.85, loupeState.targetY + dxPx / 110));
+              loupeState.targetX = Math.max(-0.52, Math.min(0.52, loupeState.targetX + dyPx / 130));
+            }
+          } else if (!dragging && e.pointerType === "mouse") {
             const r = slotEls.loupeEl.getBoundingClientRect();
-            const nx = ((e.clientX - r.left) / r.width) * 2 - 1;
-            const ny = ((e.clientY - r.top) / r.height) * 2 - 1;
-            loupeState.targetY = nx * 0.42;
-            loupeState.targetX = ny * 0.26;
+            const nx = ((e.clientX - r.left) / Math.max(1, r.width)) * 2 - 1;
+            const ny = ((e.clientY - r.top) / Math.max(1, r.height)) * 2 - 1;
+            loupeState.targetY = nx * 0.40;
+            loupeState.targetX = ny * 0.24;
           }
         };
-        const onUp = () => {
-          dragging = false;
+
+        const onUp = (e) => {
+          const hadOne = activePointers.size === 1 && !wasPinching;
+          activePointers.delete(e.pointerId);
+          if (activePointers.size === 1) {
+            const rem = [...activePointers.values()][0];
+            lastX = rem.x;
+            lastY = rem.y;
+          } else if (activePointers.size === 0) {
+            // Double-tap anywhere on the card toggles 2.1x zoom focused where you tapped!
+            if (hadOne && singleMoved < 14 && !loupeState.magnify) {
+              const nowMs = performance.now();
+              if (nowMs - lastTapTime < 420 && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 44) {
+                toggleDoubleTapZoom(e.clientX, e.clientY);
+              } else {
+                lastTapTime = nowMs;
+                lastTapX = e.clientX;
+                lastTapY = e.clientY;
+              }
+            }
+            wasPinching = false;
+          }
         };
+
+        const onLostCapture = (e) => {
+          activePointers.delete(e.pointerId);
+          if (activePointers.size === 0) wasPinching = false;
+        };
+
+        const onDblClick = (e) => {
+          toggleDoubleTapZoom(e.clientX, e.clientY);
+        };
+
         const onLeave = () => {
-          if (!dragging) {
+          if (activePointers.size === 0 && loupeState.targetZoom <= 1.05) {
             loupeState.targetX = 0;
             loupeState.targetY = 0;
           }
         };
+
+        // Desktop scroll-wheel & MacBook trackpad pinch-zoom anchored under cursor
+        const onWheel = (e) => {
+          e.preventDefault();
+          const factor = Math.exp(-e.deltaY * (e.ctrlKey ? 0.012 : 0.0024));
+          zoomAround(loupeState.targetZoom * factor, e.clientX, e.clientY);
+        };
+
+        // Prevent iOS Safari / Android Chrome native page pinch from hijacking card pinch-to-zoom
+        const preventGesture = (e) => e.preventDefault();
+        const onTouchMove = (e) => {
+          if (e.touches && e.touches.length >= 2) e.preventDefault();
+        };
+
         slotEls.loupeEl.addEventListener("pointerdown", onDown);
         slotEls.loupeEl.addEventListener("pointermove", onMove, { passive: true });
         slotEls.loupeEl.addEventListener("pointerup", onUp);
         slotEls.loupeEl.addEventListener("pointercancel", onUp);
+        slotEls.loupeEl.addEventListener("lostpointercapture", onLostCapture);
+        slotEls.loupeEl.addEventListener("dblclick", onDblClick);
         slotEls.loupeEl.addEventListener("pointerleave", onLeave);
+        slotEls.loupeEl.addEventListener("wheel", onWheel, { passive: false });
+        slotEls.loupeEl.addEventListener("touchmove", onTouchMove, { passive: false });
+        slotEls.loupeEl.addEventListener("gesturestart", preventGesture, { passive: false });
+        slotEls.loupeEl.addEventListener("gesturechange", preventGesture, { passive: false });
         pointerCleanup.push(() => {
           slotEls.loupeEl?.removeEventListener("pointerdown", onDown);
           slotEls.loupeEl?.removeEventListener("pointermove", onMove);
           slotEls.loupeEl?.removeEventListener("pointerup", onUp);
           slotEls.loupeEl?.removeEventListener("pointercancel", onUp);
+          slotEls.loupeEl?.removeEventListener("lostpointercapture", onLostCapture);
+          slotEls.loupeEl?.removeEventListener("dblclick", onDblClick);
           slotEls.loupeEl?.removeEventListener("pointerleave", onLeave);
+          slotEls.loupeEl?.removeEventListener("wheel", onWheel);
+          slotEls.loupeEl?.removeEventListener("touchmove", onTouchMove);
+          slotEls.loupeEl?.removeEventListener("gesturestart", preventGesture);
+          slotEls.loupeEl?.removeEventListener("gesturechange", preventGesture);
         });
       }
 
@@ -2382,6 +2611,10 @@ export function mountBetsTable(canvas, rosterMap) {
       stageState.focusIndex = index;
     },
 
+    onLoupeZoom(cb) {
+      loupeState.onZoomChange = cb;
+    },
+
     openLoupe(id) {
       loupeState.id = id;
       loupeState.rotX = 0;
@@ -2390,6 +2623,13 @@ export function mountBetsTable(canvas, rosterMap) {
       loupeState.targetY = 0;
       loupeState.flipAngle = 0;
       loupeState.flipped = false;
+      loupeState.zoom = 1;
+      loupeState.targetZoom = 1;
+      loupeState.panX = 0;
+      loupeState.panY = 0;
+      loupeState.targetPanX = 0;
+      loupeState.targetPanY = 0;
+      loupeState.lastReportedZoom = 1;
       loupeState.magnify = false;
       loupeState.lensOpen = 0;
       loupeState.lensX = 0.5;
@@ -2397,6 +2637,28 @@ export function mountBetsTable(canvas, rosterMap) {
       loupeState.lensTargetX = 0.5;
       loupeState.lensTargetY = 0.56;
       loupeState.awakenStart = performance.now();
+      loupeState.onZoomChange?.(1);
+    },
+
+    resetLoupeZoom() {
+      loupeState.targetZoom = 1;
+      loupeState.targetPanX = 0;
+      loupeState.targetPanY = 0;
+      loupeState.targetX = 0;
+      loupeState.targetY = 0;
+      loupeState.onZoomChange?.(1);
+    },
+
+    setLoupeZoom(z) {
+      loupeState.targetZoom = Math.max(1, Math.min(3.0, Number(z) || 1));
+      if (loupeState.targetZoom <= 1.02) {
+        loupeState.targetZoom = 1;
+        loupeState.targetPanX = 0;
+        loupeState.targetPanY = 0;
+      } else {
+        clampLoupePan();
+      }
+      loupeState.onZoomChange?.(loupeState.targetZoom);
     },
 
     flipLoupe() {
@@ -2440,6 +2702,12 @@ export function mountBetsTable(canvas, rosterMap) {
       loupeState.flipped = false;
       loupeState.magnify = false;
       loupeState.lensOpen = 0;
+      loupeState.zoom = 1;
+      loupeState.targetZoom = 1;
+      loupeState.panX = 0;
+      loupeState.panY = 0;
+      loupeState.targetPanX = 0;
+      loupeState.targetPanY = 0;
       stopGyro();
     }
   };

@@ -521,7 +521,7 @@ body:has(.card-loupe:not([hidden])) .nav {
 .hand-stage::-webkit-scrollbar { display: none; }
 
 .hand-card-slot {
-  flex: 0 0 154px;
+  flex: 0 0 168px;
   aspect-ratio: 5 / 7;
   scroll-snap-align: start;
 }
@@ -777,7 +777,7 @@ body:has(.card-loupe:not([hidden])) .nav {
 .mint-rail::-webkit-scrollbar { display: none; }
 
 .market-item {
-  flex: 0 0 148px;
+  flex: 0 0 166px;
   scroll-snap-align: start;
   display: grid;
   gap: 6px;
@@ -1124,6 +1124,7 @@ body:has(.card-loupe:not([hidden])) .nav {
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   pointer-events: auto;
+  touch-action: none;
 }
 
 .loupe-shell {
@@ -1131,13 +1132,15 @@ body:has(.card-loupe:not([hidden])) .nav {
   inset: 0;
   margin: auto;
   z-index: 50;
-  width: min(420px, calc(100% - 28px));
-  height: fit-content;
-  max-height: calc(100dvh - 28px);
-  padding-top: env(safe-area-inset-top, 0px);
+  width: min(560px, 100%);
+  height: 100dvh;
+  padding:
+    max(10px, env(safe-area-inset-top, 0px))
+    0
+    max(10px, env(safe-area-inset-bottom, 0px));
   display: grid;
-  grid-template-rows: auto 1fr auto;
-  gap: 10px;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 6px;
   pointer-events: none;
 }
 
@@ -1145,7 +1148,16 @@ body:has(.card-loupe:not([hidden])) .nav {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
+  width: min(460px, calc(100% - 20px));
+  margin-inline: auto;
   pointer-events: auto;
+}
+
+.loupe-top-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .loupe-house {
@@ -1155,6 +1167,10 @@ body:has(.card-loupe:not([hidden])) .nav {
   font-size: 13px;
   font-weight: 600;
   color: #f4ead2;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(7, 21, 16, 0.72);
+  border: 1px solid rgba(244, 234, 210, 0.14);
 }
 
 .loupe-house::before {
@@ -1165,12 +1181,32 @@ body:has(.card-loupe:not([hidden])) .nav {
   background: var(--c, var(--gold));
 }
 
+.loupe-zoom {
+  min-height: 40px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(226, 180, 58, 0.65);
+  background: rgba(226, 180, 58, 0.22);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #fff6dc;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: transform 120ms ease, background-color 140ms ease;
+}
+
+.loupe-zoom:active { transform: scale(0.95); }
+
 .loupe-close {
-  min-height: 44px;
+  min-height: 40px;
   padding: 0 16px;
   border-radius: 999px;
   border: 1px solid rgba(244, 234, 210, 0.25);
   background: rgba(7, 21, 16, 0.88);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   color: #f4ead2;
   font-weight: 600;
   cursor: pointer;
@@ -1178,10 +1214,13 @@ body:has(.card-loupe:not([hidden])) .nav {
 
 .loupe-card-slot {
   width: 100%;
-  height: min(410px, 54dvh);
+  height: 100%;
+  min-height: 260px;
   pointer-events: auto;
   touch-action: none;
   cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .loupe-card-slot:active { cursor: grabbing; }
@@ -1200,30 +1239,46 @@ body:has(.card-loupe:not([hidden])) .nav {
 }
 
 .loupe-info {
+  width: min(460px, calc(100% - 20px));
+  margin-inline: auto;
   text-align: center;
-  padding: 12px 14px 14px;
+  padding: 10px 13px 11px;
   border-radius: 20px;
   border: 1px solid rgba(244, 234, 210, 0.14);
-  background: rgba(7, 21, 16, 0.88);
+  background: rgba(7, 21, 16, 0.86);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   pointer-events: auto;
+  transition: opacity 180ms ease, background-color 180ms ease;
+}
+
+.card-loupe.is-zoomed .loupe-info {
+  opacity: 0.72;
+  background: rgba(7, 21, 16, 0.74);
+}
+
+.card-loupe.is-zoomed .loupe-info:hover,
+.card-loupe.is-zoomed .loupe-info:focus-within {
+  opacity: 1;
 }
 
 .loupe-info h3 {
   margin: 0;
-  font-size: 30px;
+  font-size: 26px;
   line-height: 1;
   color: #f4ead2;
 }
 
 .loupe-sub {
-  margin: 6px 0 4px;
+  margin: 4px 0 3px;
   font-size: 12px;
   color: var(--gold);
 }
 
 .loupe-line {
-  margin: 0 0 12px;
-  font-size: 14px;
+  margin: 0 0 9px;
+  font-size: 13px;
+  line-height: 1.3;
   color: var(--muted);
 }
 
@@ -1232,12 +1287,12 @@ body:has(.card-loupe:not([hidden])) .nav {
   flex-wrap: wrap;
   justify-content: center;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
 }
 
 .loupe-actions .ghost {
-  min-height: 40px;
-  padding: 0 14px;
+  min-height: 38px;
+  padding: 0 13px;
   font-size: 13px;
 }
 
@@ -1248,9 +1303,9 @@ body:has(.card-loupe:not([hidden])) .nav {
 }
 
 .loupe-hint {
-  margin: 8px 0 0;
-  font-size: 12px;
-  color: rgba(244, 234, 210, 0.58);
+  margin: 6px 0 0;
+  font-size: 11px;
+  color: rgba(244, 234, 210, 0.6);
 }
 
 /* Finale dialog styles (preserved) */
@@ -1373,10 +1428,10 @@ body:has(.card-loupe:not([hidden])) .nav {
   .draft-val { font-size: 21px; }
   .coin-bar { gap: 3px; }
   .coin-pip { width: 7px; height: 7px; }
-  .pack-stage-slot { height: 278px; }
+  .pack-stage-slot { height: 316px; }
   .pack-stage.is-empty .pack-stage-slot { height: 136px; }
-  .market-item { flex: 0 0 144px; }
-  .hand-card-slot { flex: 0 0 150px; }
+  .market-item { flex: 0 0 162px; }
+  .hand-card-slot { flex: 0 0 166px; }
 }
 
 @media (min-width: 760px) {
@@ -1414,7 +1469,7 @@ body:has(.card-loupe:not([hidden])) .nav {
   .deck-hand { gap: 8px; }
   .deck-hand.is-six { gap: 7px; }
   .deck-card span { font-size: 13px; padding: 16px 4px 6px; }
-  .pack-stage-slot { height: 350px; }
+  .pack-stage-slot { height: 372px; }
   .pack-stage.is-empty .pack-stage-slot { height: 168px; }
   .house-mint header { margin-top: 22px; }
 }

@@ -5,8 +5,8 @@ import { loadState, saveState, emptyState, sharedBoard, applyShared, mergeBoards
 import { pullBoard, pushBoard } from "./cloud.js?v=2";
 import { wallHtml, bindWall, installWall, wallSpice } from "./gallery.js?v=7";
 import { mountStage, stopStage, toggleStage, stageIsPaused, playGift, stopGift, heroOf } from "./show.js?v=5";
-import { betsHtml, bindBets, finaleHtml } from "./bets.js?v=11";
-import { mountTokens, stopTokens, stopPack } from "./tokens.js?v=17";
+import { betsHtml, bindBets, finaleHtml } from "./bets.js?v=12";
+import { mountTokens, stopTokens, stopPack } from "./tokens.js?v=18";
 import { mountCurtainCloth, stopCurtain } from "./curtain.js?v=2";
 import { isLocked } from "./league.js?v=5";
 
