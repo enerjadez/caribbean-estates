@@ -4,8 +4,8 @@ import { rankEntries, formatPoints } from "./score.js";
 import { loadState, saveState, emptyState, sharedBoard, applyShared, mergeBoards } from "./store.js?v=15";
 import { pullBoard, pushBoard } from "./cloud.js";
 import { mountStage, stopStage, toggleStage, stageIsPaused, playGift, stopGift, heroOf } from "./show.js?v=4";
-import { betsHtml, bindBets, finaleHtml } from "./bets.js?v=2";
-import { mountTokens, stopTokens, stopPack } from "./tokens.js?v=9";
+import { betsHtml, bindBets, finaleHtml } from "./bets.js?v=7";
+import { mountTokens, stopTokens, stopPack } from "./tokens.js?v=13";
 import { isLocked } from "./league.js?v=1";
 
 const PIN = "0000";

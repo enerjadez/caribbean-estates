@@ -1,9 +1,9 @@
-import { teams, players, teamById } from "./house.js";
+import { teams, players, teamById } from "./house.js?v=14";
 import { formatPoints } from "./score.js";
 import {
   BANK, SQUAD, cardMeta, isLocked, countdown, playerFantasy, spent, cleanBettor, rollPack, standings, mvpOf, scoreOf
-} from "./league.js";
-import { mountPack, stopPack } from "./tokens.js";
+} from "./league.js?v=1";
+import { mountPack, stopPack } from "./tokens.js?v=13";
 
 const ME = "ce-bettor";
 
@@ -35,6 +35,10 @@ function rarityName(id) {
   return "Common";
 }
 
+function teamColour(id) {
+  return teamById(id)?.colour || "#e2b43a";
+}
+
 export function betsHtml(state, cup, spice, esc) {
   const fantasy = playerFantasy(state);
   const rows = standings(state, fantasy, cup, spice);
@@ -43,9 +47,9 @@ export function betsHtml(state, cup, spice, esc) {
   const locked = isLocked();
   const clock = countdown();
   const clockText = locked
-    ? "The table closed Boxing Day at 10:00."
+    ? "Closed Boxing Day at 10:00."
     : clock
-      ? `Closes Boxing Day at 10:00 · ${clock.days}d ${clock.hours}h ${clock.minutes}m`
+      ? `Boxing Day 10:00 · ${clock.days}d ${clock.hours}h ${clock.minutes}m`
       : "Closes Boxing Day at 10:00.";
   const mine = me ? scoreOf(me, fantasy, state, cup, spice) : null;
   const hand = me ? me.squad.map((id) => {
@@ -54,75 +58,95 @@ export function betsHtml(state, cup, spice, esc) {
     const points = fantasy.totals[id] || 0;
     return `
       <article class="player-card" data-rarity="${meta.rarity}" style="--c:${teamColour(player.teamId)}">
-        <p>${esc(rarityName(id))}</p>
-        <h3>${esc(player.name)}</h3>
-        <p>${esc(player.teamName)}</p>
-        <p>${esc(meta.line)}</p>
-        <b>${esc(formatPoints(Math.round(points)))} pts</b>
-        ${locked ? "" : `<button type="button" data-release="${id}">Release</button>`}
+        <img src="${esc(teamById(player.teamId).crest)}" alt="" width="256" height="160" loading="lazy">
+        <div>
+          <p>${esc(rarityName(id))}</p>
+          <h3>${esc(player.name)}</h3>
+          ${Math.round(points) ? `<b>${esc(formatPoints(Math.round(points)))}</b>` : ""}
+          ${locked ? "" : `<button type="button" data-release="${id}">Release</button>`}
+        </div>
       </article>`;
   }).join("") : "";
   const houses = teams.map((team) => {
     const on = me?.house === team.id;
-    return `<button type="button" class="house-bet${on ? " on" : ""}" data-house="${team.id}" aria-pressed="${on ? "true" : "false"}" style="--c:${team.colour}" ${locked || !me ? "disabled" : ""}>${esc(team.name)}</button>`;
+    return `<button type="button" class="crest-bet${on ? " on" : ""}" data-house="${team.id}" aria-pressed="${on ? "true" : "false"}" style="--c:${team.colour}">
+      <img src="${esc(team.crest)}" alt="" width="128" height="128">
+      <b>${esc(team.name)}</b>
+    </button>`;
   }).join("");
-  const roster = teams.map((team) => `
-    <section>
-      <h3>${esc(team.name)}</h3>
-      <div class="sign-row">
+  const cloth = teams.map((team) => `
+    <section class="house-mint">
+      <header>
+        <img src="${esc(team.crest)}" alt="" width="88" height="88">
+        <h3>${esc(team.name)}</h3>
+      </header>
+      <div class="mint">
         ${team.players.map((player) => {
           const meta = cardMeta(player.id);
           const held = me?.squad?.includes(player.id);
-          return `<button type="button" data-sign="${player.id}" aria-pressed="${held ? "true" : "false"}" ${locked || !me ? "disabled" : ""}>
-            <b>${esc(player.name)}</b>
-            <span>${esc(rarityName(player.id))} · ${meta.price}</span>
+          const points = fantasy.totals[player.id] || 0;
+          return `<button type="button" class="mint-card" data-sign="${player.id}" data-rarity="${meta.rarity}" aria-pressed="${held ? "true" : "false"}" style="--c:${team.colour}">
+            <img src="${esc(team.crest)}" alt="" width="320" height="200" loading="lazy">
+            <span>
+              <b>${esc(player.name)}</b>
+              <i>${esc(rarityName(player.id))} · ${meta.price}</i>
+              ${Math.round(points) ? `<em>${esc(formatPoints(Math.round(points)))}</em>` : ""}
+            </span>
           </button>`;
         }).join("")}
       </div>
     </section>`).join("");
   const board = rows.length
-    ? `<ol class="bet-board">${rows.map((row, index) => {
+    ? `<ol class="ledger">${rows.map((row, index) => {
         const names = row.squad.map((id) => person(id)?.name).filter(Boolean);
         const house = row.house ? teamById(row.house)?.name : "";
         const backed = [names.join(", "), house && row.stake ? `${house} ×${row.stake}` : ""].filter(Boolean).join(" · ");
-        return `<li><span><i>${index + 1}</i> ${esc(row.name)}</span><span>${backed ? `${esc(backed)} · ` : ""}<b>${row.score}</b></span></li>`;
+        return `<li><i>${index + 1}</i><span><b>${esc(row.name)}</b>${backed ? `<small>${esc(backed)}</small>` : ""}</span><strong>${row.score}</strong></li>`;
       }).join("")}</ol>`
-    : `<p class="hint">Nobody has sat down yet.</p>`;
-  const join = me ? `
+    : `<div class="ledger ledger-empty"><p>The cloth is clear.</p></div>`;
+  const seated = me ? `
     <div class="bet-strip">
-      <p><b>${esc(me.name)}</b><span>${BANK - spent(me)} points left · side ${me.squad.length}/${SQUAD}</span></p>
+      <p><b>${esc(me.name)}</b><span>${BANK - spent(me)} left · ${me.squad.length}/${SQUAD} on the side</span></p>
       <p class="bet-score"><b>${mine.points}</b><span>score</span></p>
-    </div>` : `
-    <form id="bet-join">
-      <div class="field">
-        <label for="bet-email">Email</label>
-        <input id="bet-email" name="email" type="email" autocomplete="username" inputmode="email" required maxlength="80">
-      </div>
-      <div class="field">
-        <label for="bet-name">Name</label>
-        <input id="bet-name" name="name" type="text" autocomplete="name" required maxlength="24" enterkeyhint="done">
-      </div>
-      <p class="hint">Same email on your other phone. The list shows your name, not the email. You start with ${BANK} points.</p>
-      <button class="gold" type="submit">Register</button>
-      <p id="bet-error" class="pin-error" role="alert" hidden></p>
-    </form>`;
+    </div>` : "";
+  const sit = me ? "" : `
+    <details class="sit-drawer" id="sit-drawer">
+      <summary>Sit down</summary>
+      <form id="bet-join">
+        <div class="field">
+          <label for="bet-email">Email</label>
+          <input id="bet-email" name="email" type="email" autocomplete="username" inputmode="email" required maxlength="80">
+        </div>
+        <div class="field">
+          <label for="bet-name">Name on the board</label>
+          <input id="bet-name" name="name" type="text" autocomplete="name" required maxlength="24" enterkeyhint="done">
+        </div>
+        <p class="hint">The board shows the name. The email only brings this side back on another phone. Ten points.</p>
+        <button class="gold" type="submit">Sit down</button>
+        <p id="bet-error" class="pin-error" role="alert" hidden></p>
+      </form>
+    </details>`;
   const stake = [1, 2, 3].map((value) => {
     const on = me?.stake === value;
-    return `<button type="button" data-stake="${value}" aria-pressed="${on ? "true" : "false"}" ${locked || !me ? "disabled" : ""}>${value}</button>`;
+    return `<button type="button" data-stake="${value}" aria-pressed="${on ? "true" : "false"}">${value}</button>`;
   }).join("");
   return `
-    <section class="table-page" aria-labelledby="bets-title">
-      <h2 id="bets-title" class="section-title">The table</h2>
-      <p class="hint" id="bet-clock">${esc(clockText)}</p>
-      ${join}
-      <p id="bet-status" class="hint" role="status"></p>
+    <section class="felt" aria-labelledby="bets-title">
+      <header class="felt-top">
+        <h2 id="bets-title">The table</h2>
+        <p id="bet-clock">${esc(clockText)}</p>
+      </header>
       <div class="pack-stage">
         <canvas id="pack-canvas" aria-hidden="true"></canvas>
         <div id="pack-plain" class="pack-plain" hidden>
           <p id="pack-plain-name"></p>
         </div>
-        <button type="button" class="gold" id="pack-open" ${me && !locked ? "" : "disabled"}>${me ? "Open a pack" : "Register to open a pack"}</button>
       </div>
+      <div class="felt-actions">
+        <button type="button" class="gold" id="pack-open">Open a pack</button>
+        <button type="button" class="ghost" id="finale-open">${locked ? "The awards" : "Preview the night"}</button>
+      </div>
+      <p id="bet-status" class="hint" role="status"></p>
       <div id="pack-reveal" class="pack-reveal" hidden>
         <p id="pack-reveal-copy"></p>
         <div class="actions">
@@ -130,24 +154,18 @@ export function betsHtml(state, cup, spice, esc) {
           <button type="button" class="ghost" id="pack-skip">Leave it</button>
         </div>
       </div>
-      <h3>Your side</h3>
-      ${me && hand ? `<div class="hand">${hand}</div>` : `<p class="hint">${me ? "Your side is empty. Open a pack, or sign someone below." : "Register, then back the people you think are sharp."}</p>`}
-      <h3>Back a house</h3>
-      <p class="hint">One house. Stake 1, 2, or 3. If they take the cup, that stake pays four to one on your score.</p>
-      <div class="house-row">${houses}</div>
+      ${seated}
+      <h3>The houses</h3>
+      <p class="hint">One house. Stake 1, 2, or 3. If they take the cup, the stake pays four to one.</p>
+      <div class="crest-bets">${houses}</div>
       <div class="stake-row" role="group" aria-label="Stake">${stake}</div>
-      <details class="sign-list">
-        <summary>Sign someone</summary>
-        ${roster}
-      </details>
+      ${me ? `<h3>Your side</h3>${hand ? `<div class="hand">${hand}</div>` : `<p class="hint">Your side is empty. Open a pack, or take a card below.</p>`}` : ""}
+      <h3>The cards</h3>
+      ${cloth}
       <h3>The board</h3>
       ${board}
-      <button type="button" class="ghost" id="finale-open">${locked ? "The awards" : "Preview the night"}</button>
+      ${sit}
     </section>`;
-}
-
-function teamColour(id) {
-  return teamById(id)?.colour || "#e2b43a";
 }
 
 export function finaleHtml(state, cup, spice, esc) {
@@ -188,9 +206,9 @@ export function finaleHtml(state, cup, spice, esc) {
       </article>
     </div>
     <h3>The board</h3>
-    ${rows.length ? `<ol class="bet-board">${rows.map((row) => `<li><span>${esc(row.name)}</span><b>${row.score}</b></li>`).join("")}</ol>` : `<p class="hint">No one has registered.</p>`}
+    ${rows.length ? `<ol class="ledger">${rows.map((row) => `<li><span><b>${esc(row.name)}</b></span><strong>${row.score}</strong></li>`).join("")}</ol>` : `<div class="ledger ledger-empty"><p>The cloth is clear.</p></div>`}
     <h3>On the field</h3>
-    <ol class="bet-board">${field.map((player) => `<li><span>${esc(player.name)} · ${esc(player.teamName)}</span><b>${player.points}</b></li>`).join("")}</ol>`;
+    <ol class="ledger">${field.map((player) => `<li><span><b>${esc(player.name)}</b><small>${esc(player.teamName)}</small></span><strong>${player.points}</strong></li>`).join("")}</ol>`;
 }
 
 export function bindBets(root, state, hooks) {
@@ -208,6 +226,12 @@ export function bindBets(root, state, hooks) {
     hooks.save();
     hooks.publish();
     hooks.render();
+  };
+  const askSeat = () => {
+    const drawer = root.querySelector("#sit-drawer");
+    if (drawer) drawer.open = true;
+    drawer?.querySelector("#bet-email")?.focus();
+    say("Sit down when you want a side. The cards stay up either way.");
   };
   root.querySelector("#bet-join")?.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -254,7 +278,7 @@ export function bindBets(root, state, hooks) {
     const email = currentEmail();
     const current = me();
     if (!email || !current) {
-      say("Register first.");
+      askSeat();
       return;
     }
     next.at = new Date().toISOString();
@@ -274,44 +298,47 @@ export function bindBets(root, state, hooks) {
     const copy = root.querySelector("#pack-reveal-copy");
     const held = me()?.squad?.includes(id);
     const price = meta.price;
-    const left = me() ? BANK - spent(me()) : 0;
+    const left = me() ? BANK - spent(me()) : null;
     if (copy) {
       copy.textContent = held
         ? `${player.name} is already on your side. ${meta.line}`
-        : `${player.name}, ${player.teamName}. ${rarityName(id)}. ${meta.line} Costs ${price}. You have ${left} left.`;
+        : left == null
+          ? `${player.name}, ${player.teamName}. ${rarityName(id)}. ${meta.line}`
+          : `${player.name}, ${player.teamName}. ${rarityName(id)}. ${meta.line} Costs ${price}. You have ${left} left.`;
     }
     const sign = root.querySelector("#pack-sign");
     if (sign) {
       sign.hidden = held;
-      sign.textContent = `Sign ${player.name}`;
+      sign.textContent = me() ? `Sign ${player.name}` : "Sit down to keep them";
     }
     if (plain) {
       plain.hidden = Boolean(scene);
       plain.style.setProperty("--c", teamColour(player.teamId));
       const name = root.querySelector("#pack-plain-name");
-      if (name) name.textContent = `${rarityName(id)} · ${player.name}`;
+      if (name) name.textContent = player.name;
     }
   };
   root.querySelector("#pack-open")?.addEventListener("click", () => {
-    if (!me()) {
-      say("Register first.");
-      return;
-    }
     if (isLocked()) {
       say("The table closed on Boxing Day at 10:00.");
       return;
     }
-    const id = rollPack(me().squad || []);
+    const id = rollPack(me()?.squad || []);
     const player = person(id);
     const color = teamColour(player.teamId);
     if (reveal) reveal.hidden = true;
     const finish = () => showPull(id);
-    if (scene) scene.open(Number.parseInt(color.slice(1), 16), `${rarityName(id)}\\n${player.name}`, finish);
+    const label = `${rarityName(id)}\n${player.name}`;
+    if (scene) scene.open(Number.parseInt(color.slice(1), 16), label, teamById(player.teamId).crest, finish);
     else finish();
   });
   root.querySelector("#pack-sign")?.addEventListener("click", () => {
     const current = me();
-    if (!pulled || !current) return;
+    if (!pulled) return;
+    if (!current) {
+      askSeat();
+      return;
+    }
     if (current.squad.includes(pulled)) {
       say("Already on your side.");
       return;
@@ -343,7 +370,10 @@ export function bindBets(root, state, hooks) {
   root.querySelectorAll("[data-sign]").forEach((button) => {
     button.addEventListener("click", () => {
       const current = me();
-      if (!current) return;
+      if (!current) {
+        askSeat();
+        return;
+      }
       const id = button.dataset.sign;
       if (current.squad.includes(id)) {
         write({ ...current, squad: current.squad.filter((item) => item !== id) });
@@ -364,7 +394,10 @@ export function bindBets(root, state, hooks) {
   root.querySelectorAll("[data-house]").forEach((button) => {
     button.addEventListener("click", () => {
       const current = me();
-      if (!current) return;
+      if (!current) {
+        askSeat();
+        return;
+      }
       const id = button.dataset.house;
       if (current.house === id) {
         write({ ...current, house: null, stake: 0 });
@@ -382,7 +415,10 @@ export function bindBets(root, state, hooks) {
   root.querySelectorAll("[data-stake]").forEach((button) => {
     button.addEventListener("click", () => {
       const current = me();
-      if (!current) return;
+      if (!current) {
+        askSeat();
+        return;
+      }
       if (!current.house) {
         say("Pick a house first.");
         return;
@@ -404,7 +440,7 @@ export function bindBets(root, state, hooks) {
       return;
     }
     const clock = countdown();
-    if (!clock) clockNode.textContent = "The table closed Boxing Day at 10:00.";
-    else clockNode.textContent = `Closes Boxing Day at 10:00 · ${clock.days}d ${clock.hours}h ${clock.minutes}m`;
+    if (!clock) clockNode.textContent = "Closed Boxing Day at 10:00.";
+    else clockNode.textContent = `Boxing Day 10:00 · ${clock.days}d ${clock.hours}h ${clock.minutes}m`;
   }, 30000);
 }
