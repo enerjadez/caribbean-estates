@@ -1,3 +1,5 @@
+import { cleanLeague } from "./league.js?v=1";
+
 const KEY = "caribbean-estates-v1";
 
 export function emptyState() {
@@ -11,6 +13,7 @@ export function emptyState() {
     votes: {},
     questNotes: {},
     letters: [],
+    league: { bettors: {} },
     award: null,
     revision: 0,
     updatedAt: null
@@ -70,6 +73,7 @@ export function loadState() {
       votes: { ...(parsed.votes || {}) },
       questNotes: cleanNotes(parsed.questNotes),
       letters: cleanLetters(parsed.letters),
+      league: cleanLeague(parsed.league),
       award: cleanAward(parsed.award),
       revision: Number(parsed.revision) || 0,
       updatedAt: parsed.updatedAt || null
@@ -110,6 +114,7 @@ export function sharedBoard(state) {
     votes: state.votes || {},
     questNotes: cleanNotes(state.questNotes),
     letters: cleanLetters(state.letters),
+    league: cleanLeague(state.league),
     award: cleanAward(state.award),
     revision: Number(state.revision) || 0,
     updatedAt: state.updatedAt || null
@@ -138,6 +143,7 @@ export function applyShared(state, board) {
   state.votes = { ...(board.votes || {}) };
   state.questNotes = cleanNotes(board.questNotes);
   state.letters = cleanLetters(board.letters);
+  state.league = cleanLeague(board.league);
   state.award = cleanAward(board.award);
   state.bounties = {};
   for (const [id, row] of Object.entries(board.bounties || {})) {
@@ -214,6 +220,26 @@ function mergeNoteMap(remote = {}, local = {}) {
   return out;
 }
 
+function mergeBettors(remote = {}, local = {}, base = {}) {
+  const keys = new Set([...Object.keys(remote || {}), ...Object.keys(local || {})]);
+  const out = {};
+  for (const key of keys) {
+    const nextRemote = remote?.[key];
+    const nextLocal = local?.[key];
+    const nextBase = base?.[key];
+    const localChanged = changed(nextLocal, nextBase);
+    const remoteChanged = changed(nextRemote, nextBase);
+    let pick = nextRemote || nextLocal;
+    if (localChanged && !remoteChanged) pick = nextLocal;
+    else if (!localChanged && remoteChanged) pick = nextRemote;
+    else if (localChanged && remoteChanged) {
+      pick = String(nextLocal?.at || "") >= String(nextRemote?.at || "") ? nextLocal : nextRemote;
+    }
+    if (pick) out[key] = pick;
+  }
+  return out;
+}
+
 function guessKey(guess) {
   return `${guess.date}|${guess.playerId}|${guess.text}|${guess.at}`;
 }
@@ -241,6 +267,9 @@ export function mergeBoards(remote, local, base) {
     votes: mergeDeep(safeRemote.votes, safeLocal.votes, safeBase.votes),
     questNotes: mergeNoteMap(safeRemote.questNotes, safeLocal.questNotes),
     letters: mergeLetterLists(safeRemote.letters, safeLocal.letters),
+    league: cleanLeague({
+      bettors: mergeBettors(safeRemote.league?.bettors, safeLocal.league?.bettors, safeBase.league?.bettors)
+    }),
     award: changed(safeLocal.award, safeBase.award) ? cleanAward(safeLocal.award) : cleanAward(safeRemote.award),
     revision: Number(safeRemote.revision) || 0,
     updatedAt: safeRemote.updatedAt || null

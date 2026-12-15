@@ -132,9 +132,16 @@ body.at-home .nav {
 .sheet-copy b {
   font-family: Fraunces, Georgia, serif;
   font-weight: 560;
-  font-size: clamp(22px, 2.4vw, 48px);
+  font-size: clamp(22px, 2.2vw, 36px);
   line-height: 0.9;
   letter-spacing: -0.03em;
+}
+
+.sheet-play {
+  font-style: normal;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: #f7f1df;
 }
 
 .sheet:focus-visible {
@@ -165,7 +172,10 @@ body.at-home .nav {
 }
 
 .curtain-controls button {
-  padding: 0 14px;
+  width: 44px;
+  padding: 0;
+  font-size: 28px;
+  line-height: 1;
 }
 
 .curtain-controls button:focus-visible,
@@ -186,16 +196,29 @@ body.at-home .nav {
 }
 
 .curtain-marks button {
-  padding: 0 12px;
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: transparent;
+  position: relative;
 }
 
-.curtain-marks button[aria-current="true"] {
+.curtain-marks button::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(247, 241, 223, 0.45);
+  display: block;
+  margin: 0 auto;
+}
+
+.curtain-marks button[aria-current="true"]::before {
+  width: 10px;
+  height: 10px;
+  background: #f7f1df;
   outline: 2px solid #f7f1df;
-  outline-offset: 2px;
-  font-weight: 700;
+  outline-offset: 3px;
 }
 
 .curtain.is-spread .curtain-controls,
@@ -223,8 +246,10 @@ body.at-home .nav {
 }
 
 @media (max-width: 800px) {
-  .sheet { flex-basis: 100%; }
-  .sheet-copy b { font-size: clamp(42px, 12vw, 72px); }
+  .curtain-track { gap: 8px; }
+  .sheet { flex-basis: 90%; scroll-snap-align: start; }
+  .sheet-copy { bottom: calc(max(10px, env(safe-area-inset-bottom)) + 132px); }
+  .sheet-copy b { font-size: clamp(26px, 7vw, 36px); }
 }
 
 @media (prefers-reduced-motion: no-preference) {

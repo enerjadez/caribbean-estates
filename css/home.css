@@ -817,8 +817,8 @@ body.at-home .wrap {
 
 .trophy {
   width: min(230px, 60vw);
-  margin-top: 28px;
-  margin-bottom: 18vh;
+  margin-top: 12px;
+  margin-bottom: 0;
   filter: drop-shadow(0 24px 30px rgba(0, 0, 0, 0.45));
 }
 

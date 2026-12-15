@@ -1,9 +1,12 @@
 import { teams, poses, bounties, games, groups, players, teamById, gameById } from "./house.js?v=14";
 import { wordForDate } from "./words.js";
 import { rankEntries, formatPoints } from "./score.js";
-import { loadState, saveState, emptyState, sharedBoard, applyShared, mergeBoards } from "./store.js?v=14";
+import { loadState, saveState, emptyState, sharedBoard, applyShared, mergeBoards } from "./store.js?v=15";
 import { pullBoard, pushBoard } from "./cloud.js";
 import { mountStage, stopStage, toggleStage, stageIsPaused, playGift, stopGift, heroOf } from "./show.js?v=4";
+import { betsHtml, bindBets, finaleHtml } from "./bets.js?v=2";
+import { mountTokens, stopTokens, stopPack } from "./tokens.js?v=9";
+import { isLocked } from "./league.js?v=1";
 
 const PIN = "0000";
 const view = { page: "home", gameId: null, group: "All", query: "", voter: null, reading: null, poster: "", letterDraft: "", letterStatus: "", dropping: false };
@@ -222,21 +225,22 @@ function homeHtml() {
   const sheets = teams.map((team, index) => {
     const hero = heroOf(team);
     return `
-      <button type="button" class="sheet" data-crest="${team.id}" style="--c:${team.colour};--spot:${spot[team.id] || "40%"}" aria-roledescription="slide" aria-label="${esc(team.name)}, ${index + 1} of ${teams.length}">
+      <button type="button" class="sheet" data-crest="${team.id}" style="--c:${team.colour};--spot:${spot[team.id] || "40%"}" aria-roledescription="slide" aria-label="${esc(team.name)}, ${index + 1} of ${teams.length}. Tap to play.">
         <img src="assets/gifts/${team.id}-poster.jpg?v=2" alt="" width="720" height="1280" ${index === 0 ? "fetchpriority=\"high\"" : ""}>
         <span class="sheet-copy">
           <i>${esc(hero.title)}</i>
           <b>${esc(team.name)}</b>
+          <em class="sheet-play">Tap to play</em>
         </span>
       </button>`;
   }).join("");
   const marks = teams.map((team, index) => `
-    <button type="button" data-mark="${index}">${esc(team.name)}</button>`).join("");
+    <button type="button" data-mark="${index}" aria-label="${esc(team.name)}"><span class="vh">${esc(team.name)}</span></button>`).join("");
   return `
     <section class="curtain" aria-roledescription="carousel" aria-label="The teams">
       <div class="curtain-controls">
-        <button type="button" data-curtain="previous">Previous</button>
-        <button type="button" data-curtain="next">Next</button>
+        <button type="button" data-curtain="previous" aria-label="Previous sheet"><span aria-hidden="true">‹</span></button>
+        <button type="button" data-curtain="next" aria-label="Next sheet"><span aria-hidden="true">›</span></button>
       </div>
       <div class="curtain-track">
         ${sheets}
@@ -322,6 +326,13 @@ function houseHtml() {
             <rect x="40" y="252" width="160" height="22" rx="6" fill="url(#hall-gold)"/>
           </svg>
         </div>
+        <div class="token-stage">
+          <canvas id="token-canvas" aria-hidden="true"></canvas>
+          <div class="token-fallback" hidden>
+            ${teams.map((team) => `<span style="--c:${team.colour}"></span>`).join("")}
+          </div>
+        </div>
+        <p class="token-names">Jamaica, Barbados, Trinidad, Bahamas</p>
       </div>
     </section>
     <ol class="engraved">${engraved}</ol>
@@ -331,6 +342,7 @@ function houseHtml() {
     <section class="crest-grid" aria-labelledby="teams-title">${cards}</section>
     <div class="award-actions">
       ${award ? `<p>${esc(award.team.name)} takes the Cup Winners 2026 trophy.</p><button type="button" class="gold" id="award-open">See the awards</button>` : `<p class="hint">The captain uses the code to end it.</p>`}
+      ${isLocked() ? `<button type="button" class="ghost" id="finale-open">The awards</button>` : ""}
       <button type="button" class="ghost" id="award-end">${award ? "Choose a different winner" : "End the tournament"}</button>
     </div>`;
 }
@@ -572,6 +584,24 @@ function questPost(bounty) {
     </article>`;
 }
 
+function openFinale() {
+  const dialog = document.querySelector("#finale-dialog");
+  const body = document.querySelector("#finale-body");
+  if (!dialog || !body) return;
+  body.innerHTML = finaleHtml(state, cupTotals(), spiceTotals(), esc);
+  if (!dialog.open) dialog.showModal();
+}
+
+function maybeFinale() {
+  if (!isLocked()) return;
+  try {
+    if (sessionStorage.getItem("ce-finale") === "1") return;
+  } catch { /* private mode */ }
+  if (document.querySelector("dialog[open]")) return;
+  try { sessionStorage.setItem("ce-finale", "1"); } catch { /* still show it */ }
+  openFinale();
+}
+
 function setSync(message) {
   const status = document.querySelector("#sync-status");
   if (status) status.textContent = message;
@@ -583,11 +613,14 @@ function render() {
     mediaUrls = [];
     captainBtn.textContent = isCaptain() ? "Lock" : "Captain";
     stopStage();
+    stopTokens();
+    stopPack();
     document.body.classList.toggle("at-home", view.page === "home");
     if (view.page === "home") viewRoot.innerHTML = homeHtml();
     else if (view.page === "house") viewRoot.innerHTML = houseHtml();
     else if (view.page === "games") viewRoot.innerHTML = gamesHtml();
     else if (view.page === "quests") viewRoot.innerHTML = questsHtml();
+    else if (view.page === "bets") viewRoot.innerHTML = betsHtml(state, cupTotals(), spiceTotals(), esc);
     else viewRoot.innerHTML = gameHtml(view.gameId);
     const current = view.page === "game" ? "games" : view.page;
     document.querySelectorAll("nav [data-tab]").forEach((button) => {
@@ -598,6 +631,7 @@ function render() {
     if (view.page === "games") applyFilters();
     if (view.page === "home") bindCurtain();
     if (view.page === "house") bindHome();
+    if (view.page === "bets") bindBets(viewRoot, state, { save: () => saveState(state), publish, render, openFinale });
     if (view.page === "quests") hydrateQuestMedia();
     if (document.querySelector("#award-dialog")?.open) fillAwardRecap();
   };
@@ -738,12 +772,10 @@ function bindCurtain() {
   let settled = -1;
   let pending = null;
   const nearest = () => {
-    const mid = track.scrollLeft + track.clientWidth / 2;
     let best = 0;
     let distance = Infinity;
     slides.forEach((slide, index) => {
-      const center = slide.offsetLeft + slide.offsetWidth / 2;
-      const gap = Math.abs(center - mid);
+      const gap = Math.abs(slide.offsetLeft - track.scrollLeft);
       if (gap < distance) {
         distance = gap;
         best = index;
@@ -763,7 +795,7 @@ function bindCurtain() {
     pending = wrapped;
     paint(wrapped);
     const slide = slides[wrapped];
-    const left = slide.offsetLeft - (track.clientWidth - slide.offsetWidth) / 2;
+    const left = slide.offsetLeft;
     track.scrollTo({ left: Math.max(0, left), behavior: reduce ? "auto" : "smooth" });
     window.setTimeout(settle, reduce ? 40 : 700);
   };
@@ -801,6 +833,7 @@ function bindCurtain() {
   }
   spread();
   paint(0);
+  settled = 0;
 }
 
 function bindStage() {
@@ -828,6 +861,9 @@ function bindHome() {
   const motion = window.matchMedia("(prefers-reduced-motion: no-preference)").matches;
   paintSky();
   enlivenCards();
+  const tokenCanvas = document.querySelector("#token-canvas");
+  if (tokenCanvas) mountTokens(tokenCanvas);
+  document.querySelector("#finale-open")?.addEventListener("click", () => openFinale());
   const grid = document.querySelector(".crest-grid");
   if (!fine || !motion || !grid) return;
   grid.addEventListener("pointermove", (event) => {
@@ -902,6 +938,7 @@ async function refresh() {
   const active = document.activeElement;
   const typing = active && viewRoot.contains(active) && /^(INPUT|SELECT|TEXTAREA)$/.test(active.tagName);
   if (!typing) render();
+  maybeFinale();
 }
 
 async function boot() {
@@ -911,7 +948,7 @@ async function boot() {
     const remote = await pullBoard();
     const remoteRev = Number(remote.revision) || 0;
     const localRev = Number(state.revision) || 0;
-    const localHas = Object.keys(state.games || {}).length || (state.guesses || []).length || Object.keys(state.votes || {}).length || (state.letters || []).length || state.award;
+    const localHas = Object.keys(state.games || {}).length || (state.guesses || []).length || Object.keys(state.votes || {}).length || (state.letters || []).length || Object.keys(state.league?.bettors || {}).length || state.award;
     if (remoteRev > localRev && localHas && !state.updatedAt) {
       applyShared(state, mergeBoards(remote, sharedBoard(state), remote));
       base = remote;
@@ -934,6 +971,7 @@ async function boot() {
   } catch {
     setSync("The shared link is quiet. Showing this phone.");
   }
+  maybeFinale();
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) refresh();
   });
