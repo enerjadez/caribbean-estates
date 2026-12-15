@@ -6,7 +6,7 @@ import { pullBoard, pushBoard } from "./cloud.js?v=2";
 import { wallHtml, bindWall, installWall, wallSpice } from "./gallery.js?v=4";
 import { mountStage, stopStage, toggleStage, stageIsPaused, playGift, stopGift, heroOf } from "./show.js?v=4";
 import { betsHtml, bindBets, finaleHtml } from "./bets.js?v=8";
-import { mountTokens, stopTokens, stopPack } from "./tokens.js?v=14";
+import { mountTokens, stopTokens, stopPack } from "./tokens.js?v=15";
 import { mountCurtainCloth, stopCurtain } from "./curtain.js?v=1";
 import { isLocked } from "./league.js?v=2";
 
@@ -257,7 +257,6 @@ function homeHtml() {
 }
 
 function houseHtml() {
-  const date = todayKey();
   const cup = cupTotals();
   const spice = spiceTotals();
   const ordered = orderedTeams(cup, spice);
@@ -268,16 +267,32 @@ function houseHtml() {
   let leader = "";
   if (bestCup > 0 && holders.length === 1) leader = `${holders[0].name} holds the cup.`;
   if (bestCup > 0 && holders.length > 1) leader = `${holders.map((team) => team.name).join(" and ")} share the cup.`;
+
+  // Live tournament pulse telemetry across all four rooms
+  const gamesDone = games.filter((g) => gamePlayed(g.id)).length;
+  const bountiesDone = bounties.filter((b) => Object.values(state.bounties?.[b.id] || {}).some((row) => row?.confirmed)).length;
+  const findsDone = new Set((state.gallery || []).map((s) => s.find).filter(Boolean)).size;
+  const sidesCount = Object.values(state.league?.bettors || {}).filter((b) => (b?.squad || []).length > 0).length;
+
+  const hallRoll = teams.map((team) => `
+    <li style="--c:${team.colour}"><i></i><span>${esc(team.name)}</span></li>`).join("");
+
   const engraved = ordered.map((team) => {
     const points = bestCup === 0 ? "" : formatPoints(cup[team.id]);
-    return `<li><span>${esc(team.name)}</span>${points ? `<span>${points}</span>` : ""}</li>`;
+    const sp = spice[team.id] > 0 ? `${formatPoints(spice[team.id])} spice` : "";
+    const meta = [points ? `${points} cup` : "", sp].filter(Boolean).join("   ");
+    return `<li style="--c:${team.colour}"><i></i><span>${esc(team.name)}</span>${meta ? `<strong>${esc(meta)}</strong>` : `<span>Waiting</span>`}</li>`;
   }).join("");
-  const cards = ordered.map((team) => {
+
+  const cards = ordered.map((team, idx) => {
     const holding = bestCup > 0 && holders.some((holder) => holder.id === team.id);
-    const place = bestCup === 0 ? "—" : String(ordered.findIndex((item) => cup[item.id] === cup[team.id] && spice[item.id] === spice[team.id]) + 1);
+    const place = bestCup === 0
+      ? ["I", "II", "III", "IV"][idx]
+      : `#${ordered.findIndex((item) => cup[item.id] === cup[team.id] && spice[item.id] === spice[team.id]) + 1}`;
     const ribbon = !holding ? "" : holders.length > 1 ? "Shares the cup" : "Holds the cup";
     const file = award ? awardFile(team, award.winner) : null;
     const download = file ? `<a class="award-dl" href="${file.href}" download="${esc(file.download)}">${file.label}</a>` : "";
+    const hero = heroOf(team);
     return `
       <div class="crest-tilt">
         <article class="crest${holding ? " is-holding" : ""}" style="--c:${team.colour};--ink:${team.ink}">
@@ -285,12 +300,15 @@ function houseHtml() {
             <img src="${team.crest}" alt="" width="1024" height="1024" loading="lazy">
             <span class="vh">${esc(team.name)} full screen</span>
           </button>
-          <hgroup>
-            <p class="place">${place}</p>
-            <h3>${esc(team.name)}</h3>
-            ${ribbon ? `<p class="ribbon">${ribbon}</p>` : ""}
-          </hgroup>
-          <div>
+          <div class="crest-body">
+            <hgroup>
+              <div class="crest-head-row">
+                <p class="crest-animal">${esc(hero.title)}</p>
+                <p class="place">${place}</p>
+              </div>
+              <h3>${esc(team.name)}</h3>
+              ${ribbon ? `<p class="ribbon">${ribbon}</p>` : ""}
+            </hgroup>
             ${cup[team.id] > 0 || spice[team.id] > 0 ? `<p class="scoreline"><b>${formatPoints(cup[team.id])}</b> cup · ${formatPoints(spice[team.id])} spice</p>` : ""}
             <ol class="roster">${team.players.map((player) => `<li>${esc(player.name)}</li>`).join("")}</ol>
             ${download}
@@ -298,52 +316,56 @@ function houseHtml() {
         </article>
       </div>`;
   }).join("");
+
   return `
-    <section class="hall">
+    <section class="hall" aria-label="Trophy hall">
       <img class="hero-photo" src="assets/veranda.jpg" alt="" width="1280" height="720" fetchpriority="high">
       <div class="hall-veil">
-        <p class="hall-where">Port Edward</p>
-        <h2 class="hall-leader">${esc(leader || "The cup is waiting.")}</h2>
-        <div class="trophy" aria-hidden="true">
-          <svg viewBox="0 0 240 320" class="trophy-mark">
-            <defs>
-              <linearGradient id="hall-gold" x1="0.15" y1="0" x2="0.85" y2="1">
-                <stop offset="0" stop-color="#fff6d2"/>
-                <stop offset="0.28" stop-color="#e7c15a"/>
-                <stop offset="0.55" stop-color="#8d5e16"/>
-                <stop offset="0.78" stop-color="#f3d98a"/>
-                <stop offset="1" stop-color="#c4922e"/>
-              </linearGradient>
-              <linearGradient id="hall-shine" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stop-color="#fff" stop-opacity="0"/>
-                <stop offset="0.5" stop-color="#fff" stop-opacity="0.55"/>
-                <stop offset="1" stop-color="#fff" stop-opacity="0"/>
-              </linearGradient>
-            </defs>
-            <path d="M78 78c-28 4-40 28-36 52 4 22 22 32 40 30" fill="none" stroke="url(#hall-gold)" stroke-width="10" stroke-linecap="round"/>
-            <path d="M162 78c28 4 40 28 36 52-4 22-22 32-40 30" fill="none" stroke="url(#hall-gold)" stroke-width="10" stroke-linecap="round"/>
-            <path d="M72 46h96c6 28 4 62-10 86-12 20-26 28-38 28s-26-8-38-28c-14-24-16-58-10-86z" fill="url(#hall-gold)"/>
-            <ellipse cx="120" cy="52" rx="48" ry="12" fill="#fff1c4"/>
-            <path class="trophy-gleam" d="M96 70c8 18 10 40 6 62" fill="none" stroke="url(#hall-shine)" stroke-width="8" stroke-linecap="round"/>
-            <rect x="108" y="168" width="24" height="46" rx="6" fill="url(#hall-gold)"/>
-            <rect x="86" y="214" width="68" height="14" rx="4" fill="url(#hall-gold)"/>
-            <rect x="64" y="232" width="112" height="16" rx="4" fill="url(#hall-gold)"/>
-            <rect x="40" y="252" width="160" height="22" rx="6" fill="url(#hall-gold)"/>
-          </svg>
+        <div class="hall-head">
+          <h2 class="hall-leader">${esc(leader || "The cup is waiting.")}</h2>
         </div>
-        <div class="token-stage">
-          <canvas id="token-canvas" aria-hidden="true"></canvas>
+        <div class="hall-stage">
+          <canvas id="token-canvas" aria-label="3D 2026 Championship Cup and four enamel house medals. Drag to turn."></canvas>
           <div class="token-fallback" hidden>
             ${teams.map((team) => `<span style="--c:${team.colour}"></span>`).join("")}
           </div>
         </div>
-        <p class="token-names">Jamaica, Barbados, Trinidad, Bahamas</p>
+        <div class="hall-foot">
+          <p class="hall-cue">Drag the cup to turn it in the light</p>
+          <ul class="hall-houses">${hallRoll}</ul>
+        </div>
       </div>
     </section>
-    <ol class="engraved">${engraved}</ol>
-    <p class="sky hall-after" id="sky"><span class="sky-status" role="status">Coast…</span></p>
-    <p class="hall-prize">The winning team takes the Cup Winners 2026 trophy. Every other team takes a badge.</p>
-    <h2 id="teams-title" class="section-title">The teams</h2>
+
+    <section class="hall-overview" aria-label="Tournament overview">
+      <p class="sky hall-after" id="sky"><span class="sky-status" role="status">Coast…</span></p>
+      <div class="house-pulse">
+        <button type="button" class="pulse-tile" data-jump="games">
+          <span>Games</span>
+          <b>${gamesDone} / ${games.length}</b>
+          <em>Open play</em>
+        </button>
+        <button type="button" class="pulse-tile" data-jump="quests">
+          <span>Quests</span>
+          <b>${bountiesDone} / ${bounties.length}</b>
+          <em>Photo bounties</em>
+        </button>
+        <button type="button" class="pulse-tile" data-jump="wall">
+          <span>The wall</span>
+          <b>${findsDone} / 10</b>
+          <em>Finds claimed</em>
+        </button>
+        <button type="button" class="pulse-tile" data-jump="bets">
+          <span>The table</span>
+          <b>${sidesCount}</b>
+          <em>${sidesCount === 1 ? "Side locked" : "Sides locked"}</em>
+        </button>
+      </div>
+      <ol class="engraved">${engraved}</ol>
+      <p class="hall-prize">The winning team takes the Cup Winners 2026 trophy. Every other team takes a badge.</p>
+    </section>
+
+    <h2 id="teams-title" class="section-title">The four houses</h2>
     <section class="crest-grid" aria-labelledby="teams-title">${cards}</section>
     <div class="award-actions">
       ${award ? `<p>${esc(award.team.name)} takes the Cup Winners 2026 trophy.</p><button type="button" class="gold" id="award-open">See the awards</button>` : `<p class="hint">The captain uses the code to end it.</p>`}
@@ -873,6 +895,14 @@ function bindHome() {
   enlivenCards();
   const tokenCanvas = document.querySelector("#token-canvas");
   if (tokenCanvas) mountTokens(tokenCanvas);
+  document.querySelectorAll("[data-jump]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      view.page = btn.dataset.jump;
+      view.gameId = null;
+      render();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  });
   document.querySelector("#finale-open")?.addEventListener("click", () => openFinale());
   const grid = document.querySelector(".crest-grid");
   if (!fine || !motion || !grid) return;

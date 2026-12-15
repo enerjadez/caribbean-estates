@@ -760,20 +760,14 @@ body.at-home .wrap {
   }
 }
 
-.award-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  margin: 0 0 28px;
-}
-
 .hall {
   position: relative;
-  min-height: 100dvh;
-  margin: 0 -16px 28px;
+  margin: 0 0 26px;
+  border-radius: 28px;
   color: #f4efe4;
   overflow: hidden;
+  border: 1px solid rgba(226, 180, 58, 0.22);
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.45);
 }
 
 .hall .hero-photo {
@@ -782,109 +776,381 @@ body.at-home .wrap {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 40%;
+  object-position: center 38%;
+  filter: brightness(0.74) saturate(0.92);
 }
 
 .hall-veil {
   position: relative;
   z-index: 1;
-  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: space-between;
+  gap: 6px;
   text-align: center;
-  padding: 28px 18px 36px;
+  padding: 22px 16px 20px;
   background:
-    linear-gradient(180deg, rgba(7, 21, 16, 0.25) 0%, rgba(7, 21, 16, 0.55) 42%, rgba(7, 21, 16, 0.92) 100%);
+    radial-gradient(ellipse 68% 52% at 50% 44%, rgba(226, 180, 58, 0.16), transparent 64%),
+    linear-gradient(180deg, rgba(6, 18, 13, 0.48) 0%, rgba(6, 18, 13, 0.62) 48%, rgba(6, 18, 13, 0.96) 100%);
 }
 
-.hall-where {
-  margin: 0;
-  font-family: Fraunces, Georgia, serif;
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
+.hall-head {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
 }
 
 .hall-leader {
-  margin: 18px 0 0;
+  margin: 0;
   font-family: Fraunces, Georgia, serif;
-  font-weight: 500;
-  font-size: 24px;
-  letter-spacing: 0.02em;
+  font-weight: 560;
+  font-size: clamp(30px, 7.2vw, 46px);
+  line-height: 0.96;
+  letter-spacing: -0.03em;
+  color: #f7efe0;
+  text-wrap: balance;
 }
 
-.trophy {
-  width: min(230px, 60vw);
-  margin-top: 12px;
-  margin-bottom: 0;
-  filter: drop-shadow(0 24px 30px rgba(0, 0, 0, 0.45));
+.hall-stage {
+  position: relative;
+  width: min(680px, 100%);
+  height: clamp(380px, 52svh, 470px);
+  margin: 0 auto;
+  cursor: grab;
+  touch-action: pan-y;
 }
 
-.trophy-mark {
+.hall-stage:active { cursor: grabbing; }
+
+.hall-stage canvas {
   width: 100%;
-  height: auto;
+  height: 100%;
   display: block;
+}
+
+.hall-foot {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+}
+
+.hall-cue {
+  margin: 0;
+  font-size: 12px;
+  color: rgba(244, 234, 210, 0.56);
+}
+
+.hall-houses {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: Fraunces, Georgia, serif;
+  font-size: 14px;
+  color: rgba(244, 234, 210, 0.88);
+}
+
+.hall-houses li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.hall-houses i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--c, var(--gold));
+  display: block;
+}
+
+/* Post-hall architectural tournament overview */
+.hall-overview {
+  display: grid;
+  gap: 18px;
+  margin: 0 0 32px;
+}
+
+.hall-after {
+  margin: 0 auto;
+  justify-content: center;
+  text-align: center;
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 234, 210, 0.12);
+  background: rgba(11, 28, 21, 0.72);
+  max-width: 100%;
+}
+
+.house-pulse {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.pulse-tile {
+  display: grid;
+  gap: 3px;
+  text-align: left;
+  min-height: 82px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  border: 1px solid rgba(244, 234, 210, 0.12);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 55%),
+    rgba(9, 24, 18, 0.84);
+  color: #f4ead2;
+  cursor: pointer;
+  transition: transform 130ms ease, border-color 180ms ease, background-color 180ms ease;
+}
+
+.pulse-tile:hover {
+  border-color: rgba(226, 180, 58, 0.45);
+}
+
+.pulse-tile:active { transform: scale(0.98); }
+
+.pulse-tile span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.pulse-tile b {
+  font-family: Fraunces, Georgia, serif;
+  font-size: 26px;
+  font-weight: 560;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  color: #f7efe0;
+}
+
+.pulse-tile em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--gold);
 }
 
 .engraved {
   list-style: none;
-  margin: 36px auto 8px;
-  padding: 0;
-  text-align: center;
+  margin: 4px 0 0;
+  padding: 6px 16px;
+  border-radius: 20px;
+  border: 1px solid rgba(226, 180, 58, 0.2);
+  background: rgba(10, 26, 20, 0.72);
 }
 
 .engraved li {
-  display: flex;
-  justify-content: center;
-  gap: 1.4em;
-  margin: 0 0 16px;
+  display: grid;
+  grid-template-columns: 10px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid rgba(244, 234, 210, 0.09);
   font-family: Fraunces, Georgia, serif;
-  font-weight: 400;
+  font-size: 17px;
+  color: #f4ead2;
+}
+
+.engraved li:last-child { border-bottom: 0; }
+
+.engraved li i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c, var(--gold));
+  display: block;
+}
+
+.engraved li strong {
+  font-weight: 600;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.hall-prize {
+  margin: 0;
+  text-align: center;
   font-size: 14px;
-  letter-spacing: 0.16em;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* Museum-grade Four House Folios */
+.crest-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0 0 28px;
+  padding: 0;
+}
+
+.crest-tilt {
+  perspective: 800px;
+  display: flex;
+  min-width: 0;
+}
+
+.crest {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  padding: 0;
+  border-radius: 22px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--c) 38%, rgba(244, 234, 210, 0.14));
+  background:
+    radial-gradient(ellipse 90% 42% at 50% 0%, color-mix(in srgb, var(--c) 18%, transparent), transparent 72%),
+    #0a1b14;
+  color: #f4ead2;
+  box-shadow: 0 18px 34px rgba(0, 0, 0, 0.42);
+}
+
+.crest.is-holding {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 1px var(--gold), 0 20px 38px rgba(0, 0, 0, 0.5);
+}
+
+.crest-open {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 18px 18px 12px;
+  border: 0;
+  background: radial-gradient(circle at 50% 52%, rgba(0, 0, 0, 0.45), transparent 70%);
+  cursor: pointer;
+}
+
+.crest-open img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 50%;
+  display: block;
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.55);
+}
+
+.crest-body {
+  display: grid;
+  gap: 10px;
+  padding: 4px 16px 18px;
+  border-top: 1px solid rgba(244, 234, 210, 0.08);
+  flex: 1;
+}
+
+.crest hgroup {
+  display: grid;
+  gap: 2px;
+  padding-top: 10px;
+}
+
+.crest-head-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.crest-animal {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: rgb(216, 210, 156);
+  color: var(--c);
 }
 
-.hall-prize,
-.hall .sky {
-  max-width: 36rem;
-  margin: 14px 0 0;
-  color: rgba(244, 239, 228, 0.82);
+.crest .place {
+  margin: 0;
+  font-family: Fraunces, Georgia, serif;
+  font-size: 16px;
+  line-height: 1;
+  color: rgba(244, 234, 210, 0.55);
 }
 
-@media (min-width: 800px) {
-  .trophy { width: 280px; }
+.crest h3 {
+  margin: 0;
+  font-size: clamp(24px, 9cqi, 32px);
+  line-height: 0.98;
+  color: #f7efe0;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .trophy-gleam {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: trophy-gleam 7s ease-in-out infinite;
-  }
-
-  .hall-leader {
-    animation: hall-arrive 1.8s cubic-bezier(0.2, 0.7, 0.2, 1) 0.4s both;
-  }
+.crest .ribbon {
+  margin: 4px 0 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gold);
 }
 
-@keyframes hall-arrive {
-  from { opacity: 0; transform: translateY(18px); }
-  to { opacity: 1; transform: none; }
+.crest .scoreline {
+  margin: 0;
+  padding-top: 4px;
+  font-size: 13px;
+  color: var(--muted);
 }
 
-@keyframes trophy-gleam {
-  0%, 100% { opacity: 0.25; }
-  50% { opacity: 1; }
+.crest .scoreline b {
+  font-family: Fraunces, Georgia, serif;
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--gold);
+}
+
+.crest .roster {
+  list-style: none;
+  margin: 0;
+  padding: 8px 0 0;
+  border-top: 1px solid rgba(244, 234, 210, 0.08);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 13px;
+  color: rgba(244, 234, 210, 0.84);
+}
+
+.crest .roster li { margin: 0; }
+
+.award-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin: 0 0 32px;
+  padding: 16px;
+  border-radius: 20px;
+  border: 1px solid rgba(244, 234, 210, 0.12);
+  background: rgba(9, 24, 18, 0.72);
 }
 
 .award-actions p { margin: 0; flex: 1 1 220px; }
 
 .crest .award-dl { width: 100%; margin-top: 10px; }
 
+@media (max-width: 560px) {
+  .crest-grid { grid-template-columns: 1fr; }
+  .crest-open { padding: 18px 42px 12px; }
+}
+
+@media (min-width: 760px) {
+  .house-pulse { grid-template-columns: repeat(4, 1fr); }
+  .crest-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  .hall-leader {
+    animation: hall-arrive 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.12s both;
+  }
   #view { view-transition-name: board; }
+}
+
+@keyframes hall-arrive {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
 }
