@@ -1,11 +1,14 @@
 import { teams, players, teamById } from "./house.js?v=14";
 import { formatPoints } from "./score.js";
 import {
-  BANK, SQUAD, cardMeta, isLocked, countdown, playerFantasy, spent, cleanBettor, rollPack, standings, mvpOf, scoreOf
-} from "./league.js?v=1";
-import { mountPack, stopPack } from "./tokens.js?v=13";
+  BANK, SQUAD, PACK_TRIES, cardMeta, rarityRank, isLocked, countdown,
+  playerFantasy, squadCost, cleanBettor, dealThreePacks, orderFan, standings, mvpOf, scoreOf
+} from "./league.js?v=2";
+import { mountBetsTable, stopBetsTable, canWebGL } from "./cards.js?v=1";
 
 const ME = "ce-bettor";
+const PACK_STORE = "ce-pack-deal-v1";
+const ROMAN = ["I", "II", "III"];
 
 export function currentEmail() {
   try {
@@ -21,6 +24,38 @@ function remember(email) {
   } catch { /* private mode */ }
 }
 
+function loadDeal() {
+  try {
+    const raw = sessionStorage.getItem(PACK_STORE);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed?.packs) || parsed.packs.length !== PACK_TRIES) return null;
+    const known = new Set(players().map((p) => p.id));
+    for (const pack of parsed.packs) {
+      if (!Array.isArray(pack) || pack.length !== SQUAD) return null;
+      if (pack.some((id) => !known.has(id))) return null;
+      if (squadCost(pack) > BANK) return null;
+    }
+    return {
+      packs: parsed.packs,
+      opened: Math.max(0, Math.min(PACK_TRIES, Number(parsed.opened) || 0)),
+      selected: Math.max(0, Math.min(PACK_TRIES - 1, Number(parsed.selected) || 0)),
+      mixing: Boolean(parsed.mixing),
+      mixPick: Array.isArray(parsed.mixPick) ? parsed.mixPick.filter((id) => known.has(id)) : [],
+      pendingLock: Array.isArray(parsed.pendingLock) ? parsed.pendingLock.filter((id) => known.has(id)) : null
+    };
+  } catch {
+    return null;
+  }
+}
+
+function saveDeal(deal) {
+  try {
+    if (!deal) sessionStorage.removeItem(PACK_STORE);
+    else sessionStorage.setItem(PACK_STORE, JSON.stringify(deal));
+  } catch { /* private mode */ }
+}
+
 function person(id) {
   return players().find((player) => player.id === id);
 }
@@ -28,7 +63,7 @@ function person(id) {
 function rarityName(id) {
   const rarity = cardMeta(id).rarity;
   if (rarity === "ultra") return "Ultra rare";
-  if (rarity === "s") return "S";
+  if (rarity === "s") return "S rank";
   if (rarity === "rare") return "Rare";
   if (rarity === "elder") return "Elder";
   if (rarity === "wild") return "Wild";
@@ -39,34 +74,99 @@ function teamColour(id) {
   return teamById(id)?.colour || "#e2b43a";
 }
 
+function topRarityOf(pack) {
+  let best = "common";
+  let bestScore = -1;
+  for (const id of pack) {
+    const score = rarityRank(id);
+    if (score > bestScore) {
+      bestScore = score;
+      best = cardMeta(id).rarity;
+    }
+  }
+  return best;
+}
+
+function packAuraHint(pack) {
+  const top = topRarityOf(pack);
+  if (top === "ultra") return "Ultra pull";
+  if (top === "s") return "S rank pull";
+  if (top === "rare") return "Rare pull";
+  if (top === "elder") return "Elder pull";
+  if (top === "wild") return "Wild edge";
+  return "Matte five";
+}
+
+function buildRosterMap() {
+  const map = new Map();
+  for (const team of teams) {
+    for (const player of team.players) {
+      const meta = cardMeta(player.id);
+      map.set(player.id, {
+        id: player.id,
+        name: player.name,
+        teamId: team.id,
+        teamName: team.name,
+        colour: team.colour,
+        rarity: meta.rarity,
+        price: meta.price,
+        copies: meta.copies,
+        mult: meta.mult,
+        line: meta.line,
+        art: meta.art
+      });
+    }
+  }
+  return map;
+}
+
+function fallbackCardHtml(id, esc) {
+  const player = person(id);
+  const meta = cardMeta(id);
+  const colour = teamColour(player.teamId);
+  return `
+    <span class="card-fallback" data-rarity="${meta.rarity}" style="--c:${colour}">
+      <img src="${esc(meta.art)}" alt="" width="300" height="400" loading="lazy">
+      <span class="card-fallback-meta">
+        <b>${esc(player.name)}</b>
+        <i>${esc(meta.rarity === "common" ? player.teamName : rarityName(id))}</i>
+      </span>
+    </span>`;
+}
+
 export function betsHtml(state, cup, spice, esc) {
   const fantasy = playerFantasy(state);
   const rows = standings(state, fantasy, cup, spice);
   const email = currentEmail();
   const me = state.league?.bettors?.[email] || null;
   const locked = isLocked();
+  const hasFullSide = Boolean(me && me.squad.length === SQUAD);
   const clock = countdown();
   const clockText = locked
     ? "Closed Boxing Day at 10:00."
     : clock
-      ? `Boxing Day 10:00 · ${clock.days}d ${clock.hours}h ${clock.minutes}m`
+      ? `Boxing Day 10:00  ${clock.days}d ${clock.hours}h ${clock.minutes}m`
       : "Closes Boxing Day at 10:00.";
   const mine = me ? scoreOf(me, fantasy, state, cup, spice) : null;
-  const hand = me ? me.squad.map((id) => {
-    const player = person(id);
-    const meta = cardMeta(id);
-    const points = fantasy.totals[id] || 0;
-    return `
-      <article class="player-card" data-rarity="${meta.rarity}" style="--c:${teamColour(player.teamId)}">
-        <img src="${esc(teamById(player.teamId).crest)}" alt="" width="256" height="160" loading="lazy">
-        <div>
-          <p>${esc(rarityName(id))}</p>
-          <h3>${esc(player.name)}</h3>
-          ${Math.round(points) ? `<b>${esc(formatPoints(Math.round(points)))}</b>` : ""}
-          ${locked ? "" : `<button type="button" data-release="${id}">Release</button>`}
-        </div>
-      </article>`;
-  }).join("") : "";
+  const deal = hasFullSide ? null : loadDeal();
+  const opened = deal?.opened || 0;
+  const selected = deal ? Math.min(deal.selected, Math.max(0, opened - 1)) : 0;
+  const activePack = deal && opened > 0 ? deal.packs[selected] : null;
+  const webgl = canWebGL();
+
+  // Build unique pulled pool across all opened packs for optional "mix 5 from your pulls"
+  const pulledCounts = new Map();
+  if (deal && opened > 0) {
+    for (let i = 0; i < opened; i += 1) {
+      for (const id of deal.packs[i]) {
+        pulledCounts.set(id, (pulledCounts.get(id) || 0) + 1);
+      }
+    }
+  }
+  const uniquePulled = [...pulledCounts.keys()].sort((a, b) => (rarityRank(b) - rarityRank(a)) || a.localeCompare(b));
+  const mixPick = deal?.mixPick || [];
+  const mixCost = squadCost(mixPick);
+
   const houses = teams.map((team) => {
     const on = me?.house === team.id;
     return `<button type="button" class="crest-bet${on ? " on" : ""}" data-house="${team.id}" aria-pressed="${on ? "true" : "false"}" style="--c:${team.colour}">
@@ -74,44 +174,140 @@ export function betsHtml(state, cup, spice, esc) {
       <b>${esc(team.name)}</b>
     </button>`;
   }).join("");
+
+  const stake = [1, 2, 3].map((value) => {
+    const on = me?.stake === value;
+    return `<button type="button" data-stake="${value}" aria-pressed="${on ? "true" : "false"}">${value}</button>`;
+  }).join("");
+
+  const trayHtml = !hasFullSide && opened > 0 ? `
+    <div class="pack-tray" role="group" aria-label="Three packs">
+      ${deal.packs.map((pack, idx) => {
+        const isOpen = idx < opened;
+        const isSel = isOpen && idx === selected && !deal.mixing;
+        const top = isOpen ? topRarityOf(pack) : "sealed";
+        const cost = isOpen ? squadCost(pack) : 0;
+        return `<button type="button" class="pack-tile${isSel ? " is-active" : ""}${isOpen ? "" : " is-sealed"}" data-pack-tile="${idx}" data-top="${top}" aria-pressed="${isSel ? "true" : "false"}">
+          <span class="pack-tile-gl" ${isOpen ? `data-pack-fan="${idx}"` : `data-pack-sealed="${idx}"`}>
+            ${!webgl && isOpen ? `<span class="pack-tile-plain">${pack.map((id) => esc(person(id)?.name)).join(", ")}</span>` : ""}
+          </span>
+          <span class="pack-tile-foot">
+            <b>Pack ${ROMAN[idx]}</b>
+            <i>${isOpen ? `${esc(packAuraHint(pack))} ${cost}/${BANK}` : "Tap to tear"}</i>
+          </span>
+        </button>`;
+      }).join("")}
+    </div>` : "";
+
+  const fanNamesHtml = activePack && !deal.mixing ? `
+    <div class="fan-strip" role="group" aria-label="Cards in Pack ${ROMAN[selected]}">
+      ${activePack.map((id, idx) => {
+        const p = person(id);
+        const meta = cardMeta(id);
+        return `<button type="button" class="fan-chip" data-fan-focus="${idx}" data-inspect="${id}" data-rarity="${meta.rarity}" style="--c:${teamColour(p.teamId)}">
+          <b>${esc(p.name)}</b>
+          <span>${meta.price}</span>
+        </button>`;
+      }).join("")}
+    </div>` : "";
+
+  const mixHtml = deal?.mixing && opened >= 2 ? `
+    <div class="mix-drawer" id="mix-drawer">
+      <div class="mix-head">
+        <p>Pick any ${SQUAD} from your opened packs</p>
+        <b>${mixPick.length}/${SQUAD} cards   ${mixCost}/${BANK} pts</b>
+      </div>
+      <div class="mix-grid">
+        ${uniquePulled.map((id) => {
+          const p = person(id);
+          const meta = cardMeta(id);
+          const on = mixPick.includes(id);
+          const dupes = pulledCounts.get(id) || 1;
+          return `<button type="button" class="mix-pill${on ? " is-picked" : ""}" data-mix-toggle="${id}" data-rarity="${meta.rarity}" aria-pressed="${on ? "true" : "false"}" style="--c:${teamColour(p.teamId)}">
+            <b>${esc(p.name)}</b>
+            <span>${esc(rarityName(id))} ${meta.price}${dupes > 1 ? ` (×${dupes})` : ""}</span>
+          </button>`;
+        }).join("")}
+      </div>
+      <div class="felt-actions">
+        <button type="button" class="gold" id="mix-lock" ${mixPick.length === SQUAD && mixCost <= BANK ? "" : "disabled"}>${me ? "Lock custom five" : "Sit down to lock five"}</button>
+        <button type="button" class="ghost" id="mix-cancel">Back to packs</button>
+      </div>
+    </div>` : "";
+
+  const packButtonsHtml = hasFullSide
+    ? `<div class="felt-actions">
+        <button type="button" class="ghost" id="finale-open">${locked ? "The awards" : "Preview the night"}</button>
+      </div>`
+    : opened === 0
+      ? `<div class="felt-actions">
+          <button type="button" class="gold" id="pack-open">${locked ? "Table closed" : "Open pack 1 of 3"}</button>
+          <button type="button" class="ghost" id="finale-open">${locked ? "The awards" : "Preview the night"}</button>
+        </div>`
+      : deal.mixing
+        ? ""
+        : `<div class="felt-actions">
+            ${opened < PACK_TRIES
+              ? `<button type="button" class="gold" id="pack-open">Open pack ${opened + 1} of ${PACK_TRIES}</button>
+                 <button type="button" class="ghost" id="pack-lock">${me ? `Lock Pack ${ROMAN[selected]}` : `Sit down & lock Pack ${ROMAN[selected]}`}</button>`
+              : `<button type="button" class="gold" id="pack-lock">${me ? `Lock in Pack ${ROMAN[selected]}` : `Sit down & lock Pack ${ROMAN[selected]}`}</button>
+                 <button type="button" class="ghost" id="mix-open">Mix 5 from packs</button>`}
+          </div>`;
+
+  const lockedHandHtml = me
+    ? (me.squad.length
+      ? `<div class="hand-stage" aria-label="Your locked side">
+          ${orderFan(me.squad).map((id) => {
+            const p = person(id);
+            const meta = cardMeta(id);
+            const pts = Math.round(fantasy.totals[id] || 0);
+            return `<button type="button" class="card-slot hand-card-slot" data-hand-card="${id}" data-inspect="${id}" data-rarity="${meta.rarity}" aria-label="${esc(p.name)}, ${esc(rarityName(id))}, ${esc(p.teamName)}. Tap to inspect.">
+              ${webgl ? "" : fallbackCardHtml(id, esc)}
+              ${pts ? `<em class="card-pts">${esc(formatPoints(pts))}</em>` : ""}
+            </button>`;
+          }).join("")}
+        </div>`
+      : `<p class="side-empty">Your side is still clear. Tear open three packs above and lock in the five you want for the duel.</p>`)
+    : "";
+
   const cloth = teams.map((team) => `
     <section class="house-mint">
       <header>
         <img src="${esc(team.crest)}" alt="" width="88" height="88">
         <h3>${esc(team.name)}</h3>
       </header>
-      <div class="mint">
+      <div class="mint-rail">
         ${team.players.map((player) => {
           const meta = cardMeta(player.id);
           const held = me?.squad?.includes(player.id);
-          const points = fantasy.totals[player.id] || 0;
-          return `<button type="button" class="mint-card" data-sign="${player.id}" data-rarity="${meta.rarity}" aria-pressed="${held ? "true" : "false"}" style="--c:${team.colour}">
-            <img src="${esc(team.crest)}" alt="" width="320" height="200" loading="lazy">
-            <span>
-              <b>${esc(player.name)}</b>
-              <i>${esc(rarityName(player.id))} · ${meta.price}</i>
-              ${Math.round(points) ? `<em>${esc(formatPoints(Math.round(points)))}</em>` : ""}
-            </span>
+          const pts = Math.round(fantasy.totals[player.id] || 0);
+          return `<button type="button" class="card-slot table-card-slot${held ? " is-held" : ""}" data-table-card="${player.id}" data-inspect="${player.id}" data-rarity="${meta.rarity}" style="--c:${team.colour}" aria-label="${esc(player.name)}, ${esc(rarityName(player.id))}, costs ${meta.price}. Tap to inspect.">
+            ${webgl ? "" : fallbackCardHtml(player.id, esc)}
+            ${held ? `<span class="held-mark">Yours</span>` : ""}
+            ${pts ? `<em class="card-pts">${esc(formatPoints(pts))}</em>` : ""}
           </button>`;
         }).join("")}
       </div>
     </section>`).join("");
+
   const board = rows.length
     ? `<ol class="ledger">${rows.map((row, index) => {
         const names = row.squad.map((id) => person(id)?.name).filter(Boolean);
         const house = row.house ? teamById(row.house)?.name : "";
-        const backed = [names.join(", "), house && row.stake ? `${house} ×${row.stake}` : ""].filter(Boolean).join(" · ");
+        const backed = [names.join(", "), house && row.stake ? `${house} ×${row.stake}` : ""].filter(Boolean).join("   ");
         return `<li><i>${index + 1}</i><span><b>${esc(row.name)}</b>${backed ? `<small>${esc(backed)}</small>` : ""}</span><strong>${row.score}</strong></li>`;
       }).join("")}</ol>`
     : `<div class="ledger ledger-empty"><p>The cloth is clear.</p></div>`;
+
   const seated = me ? `
     <div class="bet-strip">
-      <p><b>${esc(me.name)}</b><span>${BANK - spent(me)} left · ${me.squad.length}/${SQUAD} on the side</span></p>
+      <p><b>${esc(me.name)}</b><span>${hasFullSide ? `Locked five (${squadCost(me.squad)}/${BANK})` : `${me.squad.length}/${SQUAD} locked`}${me.house && me.stake ? `  ${esc(teamById(me.house)?.name)} ×${me.stake}` : ""}</span></p>
       <p class="bet-score"><b>${mine.points}</b><span>score</span></p>
     </div>` : "";
+
   const sit = me ? "" : `
     <details class="sit-drawer" id="sit-drawer">
-      <summary>Sit down</summary>
+      <summary><span>Sit down</span><i>Save your five to the board</i></summary>
       <form id="bet-join">
         <div class="field">
           <label for="bet-email">Email</label>
@@ -121,51 +317,87 @@ export function betsHtml(state, cup, spice, esc) {
           <label for="bet-name">Name on the board</label>
           <input id="bet-name" name="name" type="text" autocomplete="name" required maxlength="24" enterkeyhint="done">
         </div>
-        <p class="hint">The board shows the name. The email only brings this side back on another phone. Ten points.</p>
+        <p class="hint">The board shows only your name and cards. Never your email.</p>
         <button class="gold" type="submit">Sit down</button>
         <p id="bet-error" class="pin-error" role="alert" hidden></p>
       </form>
     </details>`;
-  const stake = [1, 2, 3].map((value) => {
-    const on = me?.stake === value;
-    return `<button type="button" data-stake="${value}" aria-pressed="${on ? "true" : "false"}">${value}</button>`;
-  }).join("");
+
   return `
+    <canvas id="bets-canvas" class="bets-gl" aria-hidden="true"></canvas>
     <section class="felt" aria-labelledby="bets-title">
       <header class="felt-top">
         <h2 id="bets-title">The table</h2>
         <p id="bet-clock">${esc(clockText)}</p>
       </header>
-      <div class="pack-stage">
-        <canvas id="pack-canvas" aria-hidden="true"></canvas>
-        <div id="pack-plain" class="pack-plain" hidden>
-          <p id="pack-plain-name"></p>
+
+      ${!hasFullSide ? `
+        <div class="pack-stage${opened > 0 ? " is-open" : ""}">
+          <div id="pack-stage-slot" class="pack-stage-slot" aria-label="${opened > 0 ? `Pack ${ROMAN[selected]} fanned cards. Drag to tilt.` : "Sealed foil pack. Tap open pack to unwrap."}"></div>
+          <p class="stage-cue">${opened > 0 ? "Drag across the fan to catch the light. Tap a name to inspect." : "Slim foil pack. Three tries of five. Choose with your eyes."}</p>
         </div>
-      </div>
-      <div class="felt-actions">
-        <button type="button" class="gold" id="pack-open">Open a pack</button>
-        <button type="button" class="ghost" id="finale-open">${locked ? "The awards" : "Preview the night"}</button>
-      </div>
-      <p id="bet-status" class="hint" role="status"></p>
-      <div id="pack-reveal" class="pack-reveal" hidden>
-        <p id="pack-reveal-copy"></p>
-        <div class="actions">
-          <button type="button" class="gold" id="pack-sign">Sign</button>
-          <button type="button" class="ghost" id="pack-skip">Leave it</button>
+        ${fanNamesHtml}
+        ${trayHtml}
+        ${mixHtml}
+        ${packButtonsHtml}
+      ` : `
+        <div class="locked-banner">
+          <h3>Your side</h3>
+          <p class="hint">Locked for the duel. Tap any champion to turn the foil in your hand.</p>
         </div>
-      </div>
+        ${lockedHandHtml}
+        ${packButtonsHtml}
+      `}
+
+      <p id="bet-status" class="hint bet-status" role="status"></p>
       ${seated}
-      <h3>The houses</h3>
-      <p class="hint">One house. Stake 1, 2, or 3. If they take the cup, the stake pays four to one.</p>
-      <div class="crest-bets">${houses}</div>
-      <div class="stake-row" role="group" aria-label="Stake">${stake}</div>
-      ${me ? `<h3>Your side</h3>${hand ? `<div class="hand">${hand}</div>` : `<p class="hint">Your side is empty. Open a pack, or take a card below.</p>`}` : ""}
-      <h3>The cards</h3>
-      ${cloth}
-      <h3>The board</h3>
-      ${board}
+
+      ${me && !hasFullSide ? `<h3>Your side</h3>${lockedHandHtml}` : ""}
+
+      <div class="table-section">
+        <h3>The houses</h3>
+        <p class="hint">Separate from your five. Stake 1, 2, or 3 chips. If your house takes the cup, it pays four to one.</p>
+        <div class="crest-bets">${houses}</div>
+        <div class="stake-row" role="group" aria-label="Stake">${stake}</div>
+      </div>
+
+      <div class="table-section">
+        <div class="section-head">
+          <h3>The twenty</h3>
+          <p class="hint">Tap any champion to hold the card under the light.</p>
+        </div>
+        ${cloth}
+      </div>
+
+      <div class="table-section">
+        <h3>The board</h3>
+        ${board}
+      </div>
+
       ${sit}
-    </section>`;
+    </section>
+
+    <div id="card-loupe" class="card-loupe" hidden aria-modal="true" role="dialog" aria-labelledby="loupe-name">
+      <div class="loupe-backdrop" data-loupe-close></div>
+      <div class="loupe-shell">
+        <div class="loupe-top">
+          <span id="loupe-house" class="loupe-house"></span>
+          <button type="button" class="loupe-close" data-loupe-close aria-label="Close card">Close</button>
+        </div>
+        <div id="loupe-card-slot" class="loupe-card-slot" aria-label="Drag card to tilt foil">
+          <div id="loupe-fallback" class="loupe-fallback" hidden></div>
+        </div>
+        <div class="loupe-info">
+          <h3 id="loupe-name"></h3>
+          <p id="loupe-sub" class="loupe-sub"></p>
+          <p id="loupe-line" class="loupe-line"></p>
+          <div class="loupe-actions">
+            <button type="button" class="ghost" id="loupe-flip">Turn card</button>
+            <span class="loupe-hint">Drag card to tilt shine</span>
+          </div>
+        </div>
+      </div>
+    </div>`;
 }
 
 export function finaleHtml(state, cup, spice, esc) {
@@ -197,7 +429,7 @@ export function finaleHtml(state, cup, spice, esc) {
       <article>
         <p>MVP</p>
         <h3>${mvp.length ? esc(mvp.map((player) => player.name).join(" and ")) : "Still quiet"}</h3>
-        <p>${mvp.length ? `${esc(mvp.map((player) => player.teamName).filter((name, index, list) => list.indexOf(name) === index).join(", "))} · ${mvp[0].points}` : "Play a game and the field starts scoring."}</p>
+        <p>${mvp.length ? `${esc(mvp.map((player) => player.teamName).filter((name, index, list) => list.indexOf(name) === index).join(", "))}   ${mvp[0].points}` : "Play a game and the field starts scoring."}</p>
       </article>
       <article class="is-gambler">
         <p>The Gambler</p>
@@ -212,27 +444,188 @@ export function finaleHtml(state, cup, spice, esc) {
 }
 
 export function bindBets(root, state, hooks) {
-  stopPack();
-  const canvas = root.querySelector("#pack-canvas");
-  const scene = canvas ? mountPack(canvas) : null;
+  stopBetsTable();
+  const roster = buildRosterMap();
+  const canvas = root.querySelector("#bets-canvas");
+  const gl = canvas ? mountBetsTable(canvas, roster) : null;
   const status = root.querySelector("#bet-status");
-  const reveal = root.querySelector("#pack-reveal");
-  const plain = root.querySelector("#pack-plain");
-  let pulled = null;
+
   const say = (text) => {
     if (status) status.textContent = text || "";
   };
+
+  const me = () => {
+    const email = currentEmail();
+    return email ? state.league?.bettors?.[email] : null;
+  };
+
+  const dryRun = (location.hostname === "127.0.0.1" || location.hostname === "localhost")
+    && new URLSearchParams(location.search).has("dryrun");
+
   const save = () => {
     hooks.save();
-    hooks.publish();
+    if (!dryRun) hooks.publish();
     hooks.render();
   };
-  const askSeat = () => {
+
+  const askSeat = (msg) => {
     const drawer = root.querySelector("#sit-drawer");
-    if (drawer) drawer.open = true;
+    if (drawer) {
+      drawer.open = true;
+      drawer.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
     drawer?.querySelector("#bet-email")?.focus();
-    say("Sit down when you want a side. The cards stay up either way.");
+    say(msg || "Sit down to save your side. The table stays open either way.");
   };
+
+  // Mount initial 3D state for slots and any active pack deal
+  if (gl) {
+    gl.bindSlots(root);
+    const currentMe = me();
+    const hasFull = Boolean(currentMe && currentMe.squad.length === SQUAD);
+    const deal = hasFull ? null : loadDeal();
+    if (deal && deal.opened > 0) {
+      const sel = Math.min(deal.selected, deal.opened - 1);
+      const animateDeal = Boolean(sessionStorage.getItem("ce-pack-animate"));
+      sessionStorage.removeItem("ce-pack-animate");
+      gl.showPackFan(deal.packs[sel], animateDeal);
+      gl.setMiniFans(root, deal.packs.slice(0, deal.opened));
+    } else if (!hasFull) {
+      gl.showSealed();
+    }
+  }
+
+  const lockSquad = (ids) => {
+    if (isLocked()) {
+      say("The table closed on Boxing Day at 10:00.");
+      return;
+    }
+    const ordered = orderFan(ids);
+    if (ordered.length !== SQUAD || squadCost(ordered) > BANK) {
+      say("Pick five champions within ten points.");
+      return;
+    }
+    const email = currentEmail();
+    const current = me();
+    if (!email || !current) {
+      const deal = loadDeal();
+      if (deal) {
+        deal.pendingLock = ordered;
+        saveDeal(deal);
+      }
+      askSeat("Sit down below and your five will lock straight in.");
+      return;
+    }
+    const next = cleanBettor({ ...current, squad: ordered, at: new Date().toISOString() });
+    if (!next || next.squad.length !== SQUAD) {
+      say("That five does not fit in ten points.");
+      return;
+    }
+    state.league.bettors[email] = next;
+    saveDeal(null);
+    save();
+  };
+
+  const unwrapNextPack = () => {
+    if (isLocked()) {
+      say("The table closed on Boxing Day at 10:00.");
+      return;
+    }
+    let deal = loadDeal();
+    if (!deal) {
+      deal = {
+        packs: dealThreePacks(),
+        opened: 0,
+        selected: 0,
+        mixing: false,
+        mixPick: [],
+        pendingLock: null
+      };
+    }
+    if (deal.opened >= PACK_TRIES) return;
+    deal.selected = deal.opened;
+    deal.opened += 1;
+    deal.mixing = false;
+    saveDeal(deal);
+    sessionStorage.setItem("ce-pack-animate", "1");
+    hooks.render();
+  };
+
+  root.querySelector("#pack-open")?.addEventListener("click", unwrapNextPack);
+
+  root.querySelectorAll("[data-pack-tile]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const idx = Number(btn.dataset.packTile);
+      const deal = loadDeal();
+      if (!deal) return;
+      if (idx >= deal.opened) {
+        unwrapNextPack();
+        return;
+      }
+      deal.selected = idx;
+      deal.mixing = false;
+      saveDeal(deal);
+      hooks.render();
+    });
+  });
+
+  root.querySelector("#pack-lock")?.addEventListener("click", () => {
+    const deal = loadDeal();
+    if (!deal || deal.opened < 1) return;
+    const sel = Math.min(deal.selected, deal.opened - 1);
+    lockSquad(deal.packs[sel]);
+  });
+
+  root.querySelector("#mix-open")?.addEventListener("click", () => {
+    const deal = loadDeal();
+    if (!deal || deal.opened < 2) return;
+    deal.mixing = true;
+    if (!deal.mixPick.length) deal.mixPick = [...deal.packs[deal.selected]];
+    saveDeal(deal);
+    hooks.render();
+  });
+
+  root.querySelector("#mix-cancel")?.addEventListener("click", () => {
+    const deal = loadDeal();
+    if (!deal) return;
+    deal.mixing = false;
+    saveDeal(deal);
+    hooks.render();
+  });
+
+  root.querySelectorAll("[data-mix-toggle]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.mixToggle;
+      const deal = loadDeal();
+      if (!deal) return;
+      const cur = new Set(deal.mixPick || []);
+      if (cur.has(id)) {
+        cur.delete(id);
+      } else {
+        if (cur.size >= SQUAD) {
+          say("Five is the side. Tap a picked card to swap.");
+          return;
+        }
+        const nextArr = [...cur, id];
+        if (squadCost(nextArr) > BANK) {
+          say(`${person(id)?.name} costs ${cardMeta(id).price}. Keep the five within ${BANK} points.`);
+          return;
+        }
+        cur.add(id);
+      }
+      deal.mixPick = [...cur];
+      saveDeal(deal);
+      hooks.render();
+    });
+  });
+
+  root.querySelector("#mix-lock")?.addEventListener("click", () => {
+    const deal = loadDeal();
+    if (!deal) return;
+    lockSquad(deal.mixPick || []);
+  });
+
+  // Sit down drawer (auto-locks pending chosen pack on submit!)
   root.querySelector("#bet-join")?.addEventListener("submit", (event) => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -253,24 +646,35 @@ export function bindBets(root, state, hooks) {
       return;
     }
     state.league = state.league || { bettors: {} };
+    const deal = loadDeal();
+    const pending = deal?.pendingLock && deal.pendingLock.length === SQUAD && squadCost(deal.pendingLock) <= BANK
+      ? orderFan(deal.pendingLock)
+      : null;
+
     if (!state.league.bettors[email]) {
       if (isLocked()) {
         fail("The table closed on Boxing Day at 10:00.");
         return;
       }
-      state.league.bettors[email] = { name, squad: [], house: null, stake: 0, at: new Date().toISOString() };
-    } else if (!isLocked() && name !== state.league.bettors[email].name) {
-      state.league.bettors[email].name = name;
-      state.league.bettors[email].at = new Date().toISOString();
+      state.league.bettors[email] = {
+        name,
+        squad: pending || [],
+        house: null,
+        stake: 0,
+        at: new Date().toISOString()
+      };
+    } else if (!isLocked()) {
+      const existing = state.league.bettors[email];
+      if (name !== existing.name) existing.name = name;
+      if (pending && existing.squad.length < SQUAD) existing.squad = pending;
+      existing.at = new Date().toISOString();
     }
+    if (pending) saveDeal(null);
     remember(email);
     save();
   });
-  const me = () => {
-    const email = currentEmail();
-    return email ? state.league?.bettors?.[email] : null;
-  };
-  const write = (next, reject) => {
+
+  const writeHouse = (next) => {
     if (isLocked()) {
       say("The table closed on Boxing Day at 10:00.");
       return;
@@ -278,169 +682,128 @@ export function bindBets(root, state, hooks) {
     const email = currentEmail();
     const current = me();
     if (!email || !current) {
-      askSeat();
+      askSeat("Sit down to back a house.");
       return;
     }
     next.at = new Date().toISOString();
     const clean = cleanBettor(next);
-    if (!clean || spent(clean) > BANK || clean.squad.length > SQUAD) {
-      say(reject || "That does not fit in the ten points.");
-      return;
-    }
+    if (!clean) return;
     state.league.bettors[email] = clean;
     save();
   };
-  const showPull = (id) => {
-    const player = person(id);
-    const meta = cardMeta(id);
-    pulled = id;
-    if (reveal) reveal.hidden = false;
-    const copy = root.querySelector("#pack-reveal-copy");
-    const held = me()?.squad?.includes(id);
-    const price = meta.price;
-    const left = me() ? BANK - spent(me()) : null;
-    if (copy) {
-      copy.textContent = held
-        ? `${player.name} is already on your side. ${meta.line}`
-        : left == null
-          ? `${player.name}, ${player.teamName}. ${rarityName(id)}. ${meta.line}`
-          : `${player.name}, ${player.teamName}. ${rarityName(id)}. ${meta.line} Costs ${price}. You have ${left} left.`;
-    }
-    const sign = root.querySelector("#pack-sign");
-    if (sign) {
-      sign.hidden = held;
-      sign.textContent = me() ? `Sign ${player.name}` : "Sit down to keep them";
-    }
-    if (plain) {
-      plain.hidden = Boolean(scene);
-      plain.style.setProperty("--c", teamColour(player.teamId));
-      const name = root.querySelector("#pack-plain-name");
-      if (name) name.textContent = player.name;
-    }
-  };
-  root.querySelector("#pack-open")?.addEventListener("click", () => {
-    if (isLocked()) {
-      say("The table closed on Boxing Day at 10:00.");
-      return;
-    }
-    const id = rollPack(me()?.squad || []);
-    const player = person(id);
-    const color = teamColour(player.teamId);
-    if (reveal) reveal.hidden = true;
-    const finish = () => showPull(id);
-    const label = `${rarityName(id)}\n${player.name}`;
-    if (scene) scene.open(Number.parseInt(color.slice(1), 16), label, teamById(player.teamId).crest, finish);
-    else finish();
-  });
-  root.querySelector("#pack-sign")?.addEventListener("click", () => {
-    const current = me();
-    if (!pulled) return;
-    if (!current) {
-      askSeat();
-      return;
-    }
-    if (current.squad.includes(pulled)) {
-      say("Already on your side.");
-      return;
-    }
-    if (current.squad.length >= SQUAD) {
-      say("Five is the side. Release someone first.");
-      return;
-    }
-    const next = { ...current, squad: [...current.squad, pulled] };
-    if (spent(next) > BANK) {
-      say(`${person(pulled).name} costs ${cardMeta(pulled).price}. You have ${BANK - spent(current)} left.`);
-      return;
-    }
-    write(next);
-  });
-  root.querySelector("#pack-skip")?.addEventListener("click", () => {
-    pulled = null;
-    if (reveal) reveal.hidden = true;
-    scene?.reset();
-    if (plain) plain.hidden = true;
-  });
-  root.querySelectorAll("[data-release]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const current = me();
-      if (!current) return;
-      write({ ...current, squad: current.squad.filter((id) => id !== button.dataset.release) });
-    });
-  });
-  root.querySelectorAll("[data-sign]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const current = me();
-      if (!current) {
-        askSeat();
-        return;
-      }
-      const id = button.dataset.sign;
-      if (current.squad.includes(id)) {
-        write({ ...current, squad: current.squad.filter((item) => item !== id) });
-        return;
-      }
-      if (current.squad.length >= SQUAD) {
-        say("Five is the side. Release someone first.");
-        return;
-      }
-      const next = { ...current, squad: [...current.squad, id] };
-      if (spent(next) > BANK) {
-        say(`${person(id).name} costs ${cardMeta(id).price}. You have ${BANK - spent(current)} left.`);
-        return;
-      }
-      write(next);
-    });
-  });
+
   root.querySelectorAll("[data-house]").forEach((button) => {
     button.addEventListener("click", () => {
       const current = me();
       if (!current) {
-        askSeat();
+        askSeat("Sit down to back a house.");
         return;
       }
       const id = button.dataset.house;
       if (current.house === id) {
-        write({ ...current, house: null, stake: 0 });
+        writeHouse({ ...current, house: null, stake: 0 });
         return;
       }
-      const stake = current.stake || 1;
-      const next = { ...current, house: id, stake };
-      if (spent(next) > BANK) {
-        say("That stake does not fit. Lower it, or release a card.");
-        return;
-      }
-      write(next);
+      writeHouse({ ...current, house: id, stake: current.stake || 1 });
     });
   });
+
   root.querySelectorAll("[data-stake]").forEach((button) => {
     button.addEventListener("click", () => {
       const current = me();
       if (!current) {
-        askSeat();
+        askSeat("Sit down to stake chips on a house.");
         return;
       }
       if (!current.house) {
         say("Pick a house first.");
         return;
       }
-      const stake = Number(button.dataset.stake);
-      const next = { ...current, stake };
-      if (spent(next) > BANK) {
-        say("That stake does not fit. Release a card or pick a smaller stake.");
-        return;
-      }
-      write(next);
+      writeHouse({ ...current, stake: Number(button.dataset.stake) });
     });
   });
+
+  // 3D Collector Loupe (tap any card on the table, hand, or fan chip to inspect up close!)
+  const loupe = root.querySelector("#card-loupe");
+  const loupeHouse = root.querySelector("#loupe-house");
+  const loupeName = root.querySelector("#loupe-name");
+  const loupeSub = root.querySelector("#loupe-sub");
+  const loupeLine = root.querySelector("#loupe-line");
+  const loupeFallback = root.querySelector("#loupe-fallback");
+
+  const closeLoupe = () => {
+    if (!loupe || loupe.hidden) return;
+    loupe.hidden = true;
+    gl?.closeLoupe();
+  };
+
+  const openLoupe = (id) => {
+    const card = roster.get(id);
+    if (!card || !loupe) return;
+    if (loupeHouse) {
+      loupeHouse.textContent = card.teamName;
+      loupeHouse.style.setProperty("--c", card.colour);
+    }
+    if (loupeName) loupeName.textContent = card.name;
+    if (loupeSub) {
+      loupeSub.textContent = `${rarityName(id)}   Cost ${card.price}   ${card.mult}   ${card.copies} in deck`;
+    }
+    if (loupeLine) loupeLine.textContent = card.line;
+    if (loupeFallback) {
+      loupeFallback.hidden = Boolean(gl);
+      if (!gl) {
+        loupeFallback.innerHTML = `<img src="${card.art}" alt="${card.name}" width="300" height="400">`;
+      }
+    }
+    loupe.hidden = false;
+    gl?.openLoupe(id);
+  };
+
+  root.querySelectorAll("[data-fan-focus]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const idx = Number(btn.dataset.fanFocus);
+      const id = btn.dataset.inspect;
+      if (btn.classList.contains("is-focused")) {
+        openLoupe(id);
+        return;
+      }
+      root.querySelectorAll("[data-fan-focus]").forEach((b) => b.classList.remove("is-focused"));
+      btn.classList.add("is-focused");
+      gl?.focusFanCard(idx);
+    });
+  });
+  // Highlight center card chip by default
+  const midChip = root.querySelector('[data-fan-focus="2"]');
+  if (midChip) midChip.classList.add("is-focused");
+
+  root.querySelectorAll(".card-slot[data-inspect]").forEach((btn) => {
+    btn.addEventListener("click", () => openLoupe(btn.dataset.inspect));
+  });
+
+  root.querySelectorAll("[data-loupe-close]").forEach((btn) => {
+    btn.addEventListener("click", closeLoupe);
+  });
+
+  root.querySelector("#loupe-flip")?.addEventListener("click", () => {
+    gl?.flipLoupe();
+  });
+
+  const onKey = (e) => {
+    if (e.key === "Escape" && loupe && !loupe.hidden) closeLoupe();
+  };
+  window.addEventListener("keydown", onKey);
+
   root.querySelector("#finale-open")?.addEventListener("click", () => hooks.openFinale());
+
   const clockNode = root.querySelector("#bet-clock");
   const timer = window.setInterval(() => {
     if (!clockNode?.isConnected) {
       window.clearInterval(timer);
+      window.removeEventListener("keydown", onKey);
       return;
     }
     const clock = countdown();
     if (!clock) clockNode.textContent = "Closed Boxing Day at 10:00.";
-    else clockNode.textContent = `Boxing Day 10:00 · ${clock.days}d ${clock.hours}h ${clock.minutes}m`;
+    else clockNode.textContent = `Boxing Day 10:00  ${clock.days}d ${clock.hours}h ${clock.minutes}m`;
   }, 30000);
 }

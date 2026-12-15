@@ -1,4 +1,5 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
+import { stopBetsTable } from "./cards.js?v=1";
 
 const HOUSES = [
   { color: 0xe2b43a, crest: "assets/jamaica.jpg" },
@@ -46,6 +47,7 @@ function fit(renderer, camera, canvas) {
 function dispose(live) {
   if (!live) return;
   cancelAnimationFrame(live.frame);
+  if (live.onVis) document.removeEventListener("visibilitychange", live.onVis);
   live.watch?.disconnect();
   live.scene.traverse((obj) => {
     obj.geometry?.dispose?.();
@@ -289,7 +291,9 @@ export function mountTokens(canvas) {
   const watch = new ResizeObserver(() => fit(renderer, camera, canvas));
   watch.observe(canvas);
   fit(renderer, camera, canvas);
+  let paused = document.hidden;
   const tick = () => {
+    if (!hall || paused) return;
     hall.frame = requestAnimationFrame(tick);
     if (!reduce) {
       const t = clock.getElapsedTime();
@@ -299,11 +303,22 @@ export function mountTokens(canvas) {
     }
     renderer.render(scene, camera);
   };
-  hall = { renderer, scene, frame: 0, watch };
-  tick();
+  const onVis = () => {
+    paused = document.hidden;
+    if (!paused && hall) {
+      clock.getDelta();
+      hall.frame = requestAnimationFrame(tick);
+    } else if (hall) {
+      cancelAnimationFrame(hall.frame);
+    }
+  };
+  document.addEventListener("visibilitychange", onVis);
+  hall = { renderer, scene, frame: 0, watch, onVis };
+  if (!paused) tick();
 }
 
 export function stopPack() {
+  stopBetsTable();
   dispose(pack);
   pack = null;
 }

@@ -3,28 +3,38 @@ import { rankEntries } from "./score.js";
 
 export const BANK = 10;
 export const SQUAD = 5;
+export const PACK_TRIES = 3;
 export const LOCK_AT = "2026-12-26T10:00:00+02:00";
 
 const CARD = {
-  jaden: { rarity: "ultra", price: 4, line: "Ultra rare." },
-  seshni: { rarity: "ultra", price: 4, line: "Ultra rare." },
-  lee: { rarity: "s", price: 3, line: "S rank." },
-  trivesh: { rarity: "s", price: 3, line: "S rank." },
-  antan: { rarity: "s", price: 3, line: "S rank." },
-  mahi: { rarity: "rare", price: 2, line: "Rare. Youngest. Extra on every game." },
-  thatha: { rarity: "elder", price: 2, line: "Elder. A bet on him counts double." },
-  ma: { rarity: "wild", price: 1, line: "Wild. Keeps the house key." },
-  losh: { rarity: "wild", price: 1, line: "Wild. Short course." },
-  mike: { rarity: "wild", price: 1, line: "Wild. Holds the line." },
-  vassi: { rarity: "wild", price: 1, line: "Wild. Reads the play." },
-  angath: { rarity: "wild", price: 1, line: "Wild. Sets the drum." },
-  premie: { rarity: "wild", price: 1, line: "Wild. First to the veranda." }
+  jaden: { rarity: "ultra", price: 4, copies: 2, mult: "×1.5 every game", line: "Sovereign of the scarlet dusk." },
+  seshni: { rarity: "ultra", price: 4, copies: 2, mult: "×1.5 every game", line: "Sovereign of the mangrove flame." },
+  lee: { rarity: "s", price: 3, copies: 4, mult: "×1.25 every game", line: "Commands the cobalt prow." },
+  trivesh: { rarity: "s", price: 3, copies: 4, mult: "×1.25 every game", line: "Rides the cresting tide." },
+  antan: { rarity: "s", price: 3, copies: 4, mult: "×1.25 every game", line: "Sounds the gilded conch." },
+  mahi: { rarity: "rare", price: 2, copies: 4, mult: "×1.2 plus 3 every game", line: "Youngest on the coast. Extra on every game." },
+  thatha: { rarity: "elder", price: 2, copies: 4, mult: "×2 every game", line: "A bet on him counts double." },
+  ma: { rarity: "wild", price: 1, copies: 5, mult: "×1.15 every game", line: "Keeps the house key." },
+  losh: { rarity: "wild", price: 1, copies: 5, mult: "×1.15 every game", line: "Short course, sharp eye." },
+  mike: { rarity: "wild", price: 1, copies: 5, mult: "×1.15 every game", line: "Holds the line." },
+  vassi: { rarity: "wild", price: 1, copies: 5, mult: "×1.15 every game", line: "Reads the play." },
+  angath: { rarity: "wild", price: 1, copies: 5, mult: "×1.15 every game", line: "Sets the drum." },
+  premie: { rarity: "wild", price: 1, copies: 5, mult: "×1.15 every game", line: "First to the veranda." }
 };
 
+const RARITY_ORDER = { ultra: 5, s: 4, rare: 3, elder: 2, wild: 1, common: 0 };
 const PLACE = [8, 5, 3, 1];
 
 export function cardMeta(id) {
-  return CARD[id] || { rarity: "common", price: 1, line: "On the side." };
+  const base = CARD[id] || { rarity: "common", price: 1, copies: 6, mult: "Standard points", line: "On the side." };
+  return {
+    ...base,
+    art: `assets/champions/${id}.jpg?v=1`
+  };
+}
+
+export function rarityRank(id) {
+  return RARITY_ORDER[cardMeta(id).rarity] ?? 0;
 }
 
 export function isLocked(now = new Date()) {
@@ -92,9 +102,13 @@ export function resolvedWinner(state, cup, spice) {
   return ordered[0].id;
 }
 
+export function squadCost(squad = []) {
+  return squad.reduce((sum, id) => sum + cardMeta(id).price, 0);
+}
+
 export function spent(bettor) {
-  const cards = (bettor?.squad || []).reduce((sum, id) => sum + cardMeta(id).price, 0);
-  return cards + (Number(bettor?.stake) || 0);
+  // House stake (1–3) is separate from the 10-point squad bank.
+  return squadCost(bettor?.squad || []);
 }
 
 export function scoreOf(bettor, fantasy, state, cup, spice) {
@@ -122,11 +136,9 @@ export function cleanBettor(raw) {
     if (squad.length === SQUAD) break;
   }
   const house = teamById(raw?.house) ? raw.house : null;
-  let stake = house ? Math.max(0, Math.min(3, Math.round(Number(raw?.stake) || 0))) : 0;
+  const stake = house ? Math.max(0, Math.min(3, Math.round(Number(raw?.stake) || 0))) : 0;
   const bettor = { name, squad, house, stake, at: String(raw?.at || "") };
-  while (spent(bettor) > BANK && bettor.squad.length) bettor.squad.pop();
-  if (spent(bettor) > BANK) bettor.stake = 0;
-  if (!bettor.house) bettor.stake = 0;
+  while (squadCost(bettor.squad) > BANK && bettor.squad.length) bettor.squad.pop();
   return bettor;
 }
 
@@ -141,23 +153,71 @@ export function cleanLeague(league) {
   return { bettors };
 }
 
+function packWeight(id) {
+  // Finite collector copy scarcity: 2 per Ultra, 4 per S/Rare/Elder, 5 per Wild, 6 per Common (96-copy print run)
+  return cardMeta(id).copies;
+}
+
 export function rollPack(owned = []) {
   const have = new Set(owned);
-  const pool = players().map((player) => {
-    const meta = cardMeta(player.id);
-    const weight = meta.rarity === "ultra" ? 6
-      : meta.rarity === "s" ? 10
-        : meta.rarity === "rare" || meta.rarity === "elder" ? 12
-          : meta.rarity === "wild" ? 16
-            : 22;
-    return { id: player.id, weight: have.has(player.id) ? 2 : weight };
-  });
+  const pool = players().map((player) => ({
+    id: player.id,
+    weight: have.has(player.id) ? 1 : packWeight(player.id)
+  }));
   let roll = Math.random() * pool.reduce((sum, row) => sum + row.weight, 0);
   for (const row of pool) {
     roll -= row.weight;
     if (roll <= 0) return row.id;
   }
   return pool[pool.length - 1].id;
+}
+
+export function orderFan(ids) {
+  // Put the highest-rarity pull right in the center crown position of the 5-card fan
+  const ranked = [...ids].sort((a, b) => (rarityRank(b) - rarityRank(a)) || (cardMeta(b).price - cardMeta(a).price));
+  if (ranked.length !== 5) return ranked;
+  return [ranked[3], ranked[1], ranked[0], ranked[2], ranked[4]];
+}
+
+export function dealPack(avoidSigs = new Set()) {
+  const all = players();
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const chosen = [];
+    const used = new Set();
+    let cost = 0;
+
+    for (let slot = 0; slot < SQUAD; slot += 1) {
+      const slotsAfter = SQUAD - 1 - slot;
+      // Reserve 1 point minimum for each remaining card so every pack sums to <= BANK
+      const maxPrice = (BANK - cost) - slotsAfter;
+      const eligible = all.filter((p) => !used.has(p.id) && cardMeta(p.id).price <= maxPrice);
+      const totalWeight = eligible.reduce((sum, p) => sum + packWeight(p.id), 0);
+      let roll = Math.random() * totalWeight;
+      let pick = eligible[eligible.length - 1];
+      for (const candidate of eligible) {
+        roll -= packWeight(candidate.id);
+        if (roll <= 0) {
+          pick = candidate;
+          break;
+        }
+      }
+      chosen.push(pick.id);
+      used.add(pick.id);
+      cost += cardMeta(pick.id).price;
+    }
+
+    const sig = [...chosen].sort().join(",");
+    if (!avoidSigs.has(sig) || attempt === 39) {
+      avoidSigs.add(sig);
+      return orderFan(chosen);
+    }
+  }
+  return orderFan(all.slice(0, SQUAD).map((p) => p.id));
+}
+
+export function dealThreePacks() {
+  const seen = new Set();
+  return [dealPack(seen), dealPack(seen), dealPack(seen)];
 }
 
 export function standings(state, fantasy, cup, spice) {
