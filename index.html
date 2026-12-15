@@ -9,8 +9,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,650&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=16">
-  <link rel="stylesheet" href="css/home.css?v=21">
+  <link rel="stylesheet" href="css/app.css?v=18">
+  <link rel="stylesheet" href="css/home.css?v=22">
+  <link rel="stylesheet" href="css/stage.css?v=6">
 </head>
 <body>
   <div class="wrap">
@@ -21,6 +22,7 @@
     <p id="sync-status" class="sync" role="status">Opening the shared board…</p>
     <nav class="nav" aria-label="Sections">
       <button type="button" data-tab="home">Home</button>
+      <button type="button" data-tab="house">House</button>
       <button type="button" data-tab="games">Games</button>
       <button type="button" data-tab="quests">Quests</button>
     </nav>
@@ -43,6 +45,24 @@
     </form>
   </dialog>
 
+  <dialog id="gift-dialog" class="gift" aria-labelledby="gift-title" closedby="any">
+    <div id="gift-stills" class="gift-stills" hidden>
+      <img id="gift-still-a" alt="" width="1024" height="1024">
+      <img id="gift-still-b" alt="" width="1024" height="1024">
+    </div>
+    <canvas id="gift-canvas" aria-hidden="true"></canvas>
+    <img id="gift-fallback" alt="" width="1024" height="1024" hidden>
+    <div class="gift-copy">
+      <p id="gift-hero"></p>
+      <h2 id="gift-title"></h2>
+      <p id="gift-line"></p>
+      <p id="gift-names"></p>
+    </div>
+    <form method="dialog">
+      <button class="gift-close" value="close">Close</button>
+    </form>
+  </dialog>
+
   <dialog id="crest-dialog" aria-labelledby="crest-dialog-title" closedby="any">
     <img id="crest-dialog-art" alt="" width="1024" height="1024">
     <div class="crest-sheet">
@@ -52,20 +72,6 @@
       <ol id="crest-dialog-roster"></ol>
       <form method="dialog">
         <button class="crest-close" value="close" autofocus>Close</button>
-      </form>
-    </div>
-  </dialog>
-
-  <dialog id="vote-dialog" aria-labelledby="vote-dialog-title" closedby="any">
-    <p id="vote-dialog-group" class="kicker"></p>
-    <h2 id="vote-dialog-title"></h2>
-    <p id="vote-dialog-about"></p>
-    <p id="vote-dialog-how" class="hint"></p>
-    <p id="vote-dialog-status" role="status"></p>
-    <div class="actions">
-      <button class="gold" type="button" id="vote-toggle">Vote to play this</button>
-      <form method="dialog">
-        <button class="ghost" value="close">Close</button>
       </form>
     </div>
   </dialog>
@@ -99,6 +105,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="js/app.js?v=23"></script>
+  <script type="module" src="js/app.js?v=30"></script>
 </body>
 </html>

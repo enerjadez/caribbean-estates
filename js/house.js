@@ -207,6 +207,54 @@ const play = {
   "house-minute": {
     blurb: "Volunteer only. Thirty seconds of something only you can do.",
     about: "Volunteer only. Nobody is pushed into a turn. One person has about thirty seconds to do something only they can do. A step of a recipe, a chorus, a knot, four lines of a story. The elders judge the delight, not the polish. Score out of 10. Skip the turn if someone would rather watch."
+  },
+  "keep-up": {
+    blurb: "Keep a balloon in the air. Count the taps.",
+    about: "One balloon. The team keeps it off the floor. A tap is a touch that sends it back up. Sitting and reaching counts. When it lands, that round ends. Play three rounds and add the taps. Write the total."
+  },
+  "bottle-flip": {
+    blurb: "Flip a water bottle. Ten tries.",
+    about: "A partly filled plastic bottle. Each person gets turns until the team has had ten flips. A landing that stays up counts as 1. Write how many landed."
+  },
+  "paper-plane": {
+    blurb: "Fold a plane. The furthest flight wins.",
+    about: "Each team folds one plane. Three throws. Measure the best throw in steps, heel to toe, from the line to where it first touches down. Write that number of steps."
+  },
+  "coin-slide": {
+    blurb: "Slide coins across the table into a bowl.",
+    about: "A bowl at the far side of the table. Each person slides three coins. One that stays in the bowl counts as 1. Write the team's total."
+  },
+  "sandal-toss": {
+    blurb: "Throw a sandal. Furthest landing wins.",
+    about: "One sandal, three throws. The thrower stands still. Measure the best throw in steps. Write that number."
+  },
+  "orange-pass": {
+    blurb: "Pass an orange chin to chin. Fastest team wins.",
+    about: "Line up. Pass an orange from chin to chin with no hands. If it drops, that pass starts again. Time the team in seconds. A smaller time is better. Someone seated can receive with their hands and pass it on."
+  },
+  "mini-putt": {
+    blurb: "One cup, one ball, as few taps as you can.",
+    about: "A cup on its side is the hole. Each person putts a ball, a lime, or a rolled sock into it. Add every tap. Write the team's total. Fewer taps is better."
+  },
+  "hot-potato": {
+    blurb: "Pass the potato until the song stops.",
+    about: "Pass a potato, a sock, or a spoon while someone hums. When they stop, the person holding it is out of that round. A round the team survives counts as 1. Play until you have had five stops. Write how many rounds the team still had people in."
+  },
+  statues: {
+    blurb: "Dance, then freeze. The elders judge.",
+    about: "Play a song from a phone. When it stops, freeze. Ma, Losh, and Thatha can judge from their chairs. The best freeze wins the round. Play four rounds. Type the cup points, 4 for first."
+  },
+  "blind-taste": {
+    blurb: "Taste with your eyes closed. Name it.",
+    about: "Three small bites or sips, eyes closed. Christmas food from the house. The team confers and names each one. Write how many they got right, out of 3."
+  },
+  categories: {
+    blurb: "A category. As many true answers as you can in a minute.",
+    about: "Call a category anyone can answer from a chair. Things in this room. Christmas foods. Places the family has driven. One minute. No repeats. Write how many good answers the team gave."
+  },
+  "who-am-i": {
+    blurb: "Questions until the team names the person.",
+    about: "One player thinks of someone this family knows. The team asks yes or no questions. They have one minute. A correct name counts as 1. Five people. Write how many the team named."
   }
 };
 
@@ -459,6 +507,105 @@ export const games = [
     unit: "Judge score",
     blurb: "Volunteer only. Thirty seconds of something only they can do.",
     how: "A recipe step, a chorus, a knot, four lines of a story. Elders judge the delight. Score out of 10."
+  }),
+  game({
+    id: "keep-up",
+    name: "Balloon keep-up",
+    group: "Yard",
+    unit: "Taps",
+    blurb: "Three rounds. Add the taps.",
+    how: "Keep one balloon off the floor. A sitting reach counts. Write the total taps."
+  }),
+  game({
+    id: "bottle-flip",
+    name: "Bottle flip",
+    group: "Yard",
+    unit: "Landed",
+    blurb: "Ten flips. A bottle that stays up counts.",
+    how: "A partly filled bottle. Share the ten flips. Write how many landed."
+  }),
+  game({
+    id: "paper-plane",
+    name: "Paper plane",
+    group: "Yard",
+    unit: "Steps",
+    blurb: "Three throws. Best flight, in steps.",
+    how: "One plane. Measure the best throw heel to toe. Write the steps."
+  }),
+  game({
+    id: "coin-slide",
+    name: "Coin slide",
+    group: "Yard",
+    unit: "Coins in",
+    blurb: "Slide coins into a bowl.",
+    how: "Three slides each. Write how many stayed in the bowl."
+  }),
+  game({
+    id: "sandal-toss",
+    name: "Sandal toss",
+    group: "Yard",
+    unit: "Steps",
+    blurb: "Three throws. Furthest landing.",
+    how: "One sandal. Measure the best throw in steps."
+  }),
+  game({
+    id: "orange-pass",
+    name: "Orange pass",
+    group: "Yard",
+    higher: false,
+    unit: "Seconds",
+    blurb: "Chin to chin. Fastest team.",
+    how: "No hands, except a seated pass. Write the time in seconds. Lower is better."
+  }),
+  game({
+    id: "mini-putt",
+    name: "Mini putt",
+    group: "Yard",
+    higher: false,
+    unit: "Taps",
+    blurb: "A cup on its side. As few taps as you can.",
+    how: "Add every tap. Write the total. Lower is better."
+  }),
+  game({
+    id: "hot-potato",
+    name: "Hot potato",
+    group: "Talk",
+    unit: "Rounds",
+    blurb: "Pass until the humming stops.",
+    how: "Five stops. Write how many rounds the team still had people in."
+  }),
+  game({
+    id: "statues",
+    name: "Statues",
+    group: "Talk",
+    entry: "points",
+    unit: "Cup points",
+    blurb: "Dance, then freeze. Four rounds.",
+    how: "Elders can judge from a chair. Type the cup points. 4 is first."
+  }),
+  game({
+    id: "blind-taste",
+    name: "Blind taste",
+    group: "Mind",
+    unit: "Correct",
+    blurb: "Three bites, eyes closed.",
+    how: "Food from this house. Write how many the team named, out of 3."
+  }),
+  game({
+    id: "categories",
+    name: "Categories",
+    group: "Mind",
+    unit: "Answers",
+    blurb: "One category. One minute.",
+    how: "No repeats. Write how many good answers the team gave."
+  }),
+  game({
+    id: "who-am-i",
+    name: "Who am I",
+    group: "Mind",
+    unit: "Named",
+    blurb: "Yes or no, then the name.",
+    how: "Someone this family knows. Five turns. Write how many the team named."
   })
 ];
 

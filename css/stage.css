@@ -1,0 +1,428 @@
+body.at-home {
+  background: #071510;
+}
+
+body.at-home .wrap {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  min-height: 100dvh;
+}
+
+body.at-home .top {
+  position: absolute;
+  z-index: 3;
+  left: 18px;
+  right: 18px;
+  top: max(12px, env(safe-area-inset-top));
+  margin: 0;
+  pointer-events: none;
+}
+
+body.at-home .top .ghost {
+  pointer-events: auto;
+}
+
+body.at-home h1 small {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+body.at-home .sync {
+  display: none;
+}
+
+body.at-home .nav {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  top: auto;
+  z-index: 4;
+  margin: 0;
+  width: auto;
+  background: rgba(7, 21, 16, 0.55);
+  backdrop-filter: blur(12px);
+}
+
+.stage {
+  position: relative;
+  min-height: 100dvh;
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  padding:
+    calc(max(12px, env(safe-area-inset-top)) + 108px)
+    18px
+    calc(max(12px, env(safe-area-inset-bottom)) + 84px);
+  background:
+    radial-gradient(90% 46% at 50% 100%, rgba(20, 70, 58, 0.9), transparent 70%),
+    radial-gradient(70% 40% at 50% 0%, rgba(226, 180, 58, 0.16), transparent 62%),
+    #071510;
+  overflow: hidden;
+}
+
+.stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("../assets/veranda.jpg") center 42% / cover no-repeat;
+  opacity: 0.34;
+}
+
+#stage-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.stage-leader {
+  position: relative;
+  z-index: 1;
+  margin: 0 0 12px;
+  font-family: Fraunces, Georgia, serif;
+  font-size: 22px;
+  text-align: center;
+}
+
+.stage-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(16% 20% at 16% 74%, rgba(226, 180, 58, 0.34), transparent 70%),
+    radial-gradient(12% 16% at 82% 62%, rgba(226, 180, 58, 0.18), transparent 72%);
+}
+
+.medal-ring {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 22px 18px;
+  width: min(520px, 100%);
+}
+
+.medal-float {
+  display: grid;
+}
+
+.medal {
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  box-shadow:
+    0 18px 40px rgba(0, 0, 0, 0.45),
+    0 0 0 1px rgba(226, 180, 58, 0.35);
+}
+
+.medal img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  display: block;
+}
+
+.medal:focus-visible {
+  outline: 3px solid var(--c, #e2b43a);
+  outline-offset: 5px;
+}
+
+.medal::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+  z-index: -1;
+  background: conic-gradient(from 0deg, transparent 0 62%, var(--c, #e2b43a) 78%, transparent 92%);
+  opacity: 0.8;
+}
+
+.medal {
+  position: relative;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .stage::before {
+    inset: -8%;
+    animation: veranda-drift 42s ease-in-out infinite alternate;
+  }
+
+  .stage-glow {
+    animation: lantern 8s ease-in-out infinite;
+  }
+
+  .medal-float {
+    animation:
+      medal-arrive 1.15s cubic-bezier(0.16, 1, 0.3, 1) backwards,
+      medal-float 7.5s ease-in-out calc(1.15s + var(--i) * 0.18s) infinite;
+    animation-delay: calc(var(--i) * 0.12s), calc(1.15s + var(--i) * 0.18s);
+  }
+
+  .medal::after {
+    animation: halo 16s linear infinite;
+  }
+
+  .medal {
+    transition: transform 220ms ease, filter 220ms ease;
+  }
+
+  .medal:hover,
+  .medal:focus-visible {
+    transform: scale(1.06);
+  }
+
+  .medal-ring:has(.medal:hover) .medal:not(:hover),
+  .medal-ring:has(.medal:focus-visible) .medal:not(:focus-visible) {
+    filter: saturate(0.65) brightness(0.72);
+  }
+
+  body.at-home h1 {
+    animation: medal-arrive 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+}
+
+body.is-still .stage::before,
+body.is-still .stage-glow,
+body.is-still .medal-float,
+body.is-still .medal::after {
+  animation-play-state: paused;
+}
+
+.stage-still {
+  position: absolute;
+  z-index: 5;
+  top: max(16px, env(safe-area-inset-top));
+  right: 132px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(7, 21, 16, 0.55);
+  color: #e9f6ee;
+  cursor: pointer;
+}
+
+.stage-still:focus-visible {
+  outline: 3px solid #e2b43a;
+  outline-offset: 3px;
+}
+
+@media (min-width: 900px) {
+  .medal-ring {
+    grid-template-columns: repeat(4, minmax(0, 210px));
+    width: min(980px, calc(100% - 48px));
+    gap: 28px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-still { display: none; }
+}
+
+dialog.gift[open] {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: #05080a;
+  color: #f4efe4;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.gift::backdrop {
+  background: rgba(0, 0, 0, 0.78);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .gift {
+    transition:
+      opacity 280ms ease,
+      overlay 280ms allow-discrete,
+      display 280ms allow-discrete;
+    opacity: 0;
+  }
+
+  .gift[open] {
+    opacity: 1;
+  }
+
+  .gift[open] {
+    @starting-style {
+      opacity: 0;
+    }
+  }
+}
+
+#gift-canvas,
+#gift-fallback {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+#gift-fallback {
+  object-fit: contain;
+  padding: 8vh 6vw 22vh;
+}
+
+.gift.is-plain {
+  background:
+    radial-gradient(60% 50% at 50% 42%, color-mix(in srgb, var(--c, #e2b43a) 45%, transparent), transparent 70%),
+    #05080a;
+}
+
+.gift-copy {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: max(28px, env(safe-area-inset-bottom));
+  z-index: 1;
+  text-align: center;
+  padding: 0 24px 8px;
+  pointer-events: none;
+}
+
+.gift-copy p {
+  margin: 0;
+}
+
+#gift-hero {
+  font-family: Fraunces, Georgia, serif;
+  font-size: clamp(18px, 3vw, 28px);
+  color: var(--c, #e2b43a);
+}
+
+#gift-title {
+  margin: 2px 0 0;
+  font-size: clamp(48px, 9vw, 104px);
+  line-height: 0.9;
+}
+
+#gift-line,
+#gift-names {
+  margin-top: 8px;
+  color: rgba(244, 239, 228, 0.82);
+}
+
+#gift-names {
+  font-size: 15px;
+}
+
+.gift-close {
+  position: absolute;
+  z-index: 2;
+  top: max(12px, env(safe-area-inset-top));
+  right: 12px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #f4efe4;
+  cursor: pointer;
+}
+
+.gift-close:focus-visible {
+  outline: 3px solid var(--c, #e2b43a);
+  outline-offset: 3px;
+}
+
+.gift-stills {
+  position: absolute;
+  inset: 0;
+}
+
+.gift-stills img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .gift.is-live #gift-still-a {
+    animation: still-away 5.4s ease forwards;
+  }
+
+  .gift.is-live #gift-still-b {
+    animation: still-arrive 5.4s ease forwards;
+  }
+}
+
+@keyframes still-away {
+  0% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.14); }
+}
+
+@keyframes still-arrive {
+  0% { opacity: 0; transform: scale(0.9); }
+  28% { opacity: 0; transform: scale(0.96); }
+  100% { opacity: 1; transform: scale(1.05); }
+}
+
+#gift-canvas {
+  pointer-events: none;
+}
+
+@keyframes veranda-drift {
+  from { transform: scale(1.04) translate3d(0, 0, 0); }
+  to { transform: scale(1.12) translate3d(-2%, -1.2%, 0); }
+}
+
+@keyframes lantern {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+
+@keyframes medal-arrive {
+  from { opacity: 0; transform: translateY(36px) scale(0.82); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes medal-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-12px); }
+}
+
+@keyframes halo {
+  to { transform: rotate(1turn); }
+}
+
+@keyframes gift-rise {
+  from { opacity: 0; transform: translateY(22px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .gift.is-live #gift-hero,
+  .gift.is-live #gift-title,
+  .gift.is-live #gift-line,
+  .gift.is-live #gift-names {
+    animation: gift-rise 0.85s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .gift.is-live #gift-hero { animation-delay: 0.45s; }
+  .gift.is-live #gift-title { animation-delay: 0.7s; }
+  .gift.is-live #gift-line { animation-delay: 1.05s; }
+  .gift.is-live #gift-names { animation-delay: 1.25s; }
+}

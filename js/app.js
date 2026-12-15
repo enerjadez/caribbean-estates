@@ -1,8 +1,9 @@
-import { teams, poses, bounties, games, groups, players, teamById, gameById } from "./house.js?v=13";
+import { teams, poses, bounties, games, groups, players, teamById, gameById } from "./house.js?v=14";
 import { wordForDate } from "./words.js";
 import { rankEntries, formatPoints } from "./score.js";
 import { loadState, saveState, emptyState, sharedBoard, applyShared, mergeBoards } from "./store.js?v=14";
 import { pullBoard, pushBoard } from "./cloud.js";
+import { mountStage, stopStage, toggleStage, stageIsPaused, playGift, stopGift, heroOf } from "./show.js?v=4";
 
 const PIN = "0000";
 const view = { page: "home", gameId: null, group: "All", query: "", voter: null, reading: null, poster: "", letterDraft: "", letterStatus: "", dropping: false };
@@ -208,6 +209,33 @@ function lettersHtml() {
 }
 
 function homeHtml() {
+  const cup = cupTotals();
+  const spice = spiceTotals();
+  const ordered = orderedTeams(cup, spice);
+  const bestCup = cup[ordered[0].id];
+  const bestSpice = spice[ordered[0].id];
+  const holders = ordered.filter((team) => cup[team.id] === bestCup && spice[team.id] === bestSpice);
+  let leader = "";
+  if (bestCup > 0 && holders.length === 1) leader = `${holders[0].name} holds the cup.`;
+  if (bestCup > 0 && holders.length > 1) leader = `${holders.map((team) => team.name).join(" and ")} share the cup.`;
+  const medals = teams.map((team, index) => `
+    <div class="medal-float" style="--i:${index}">
+      <button type="button" class="medal" data-crest="${team.id}" style="--c:${team.colour}">
+        <img src="${team.crest}" alt="" width="1024" height="1024">
+        <span class="vh">${esc(team.name)}</span>
+      </button>
+    </div>`).join("");
+  return `
+    <section class="stage">
+      <canvas id="stage-canvas" aria-hidden="true"></canvas>
+      <div class="stage-glow" aria-hidden="true"></div>
+      ${leader ? `<p class="stage-leader">${esc(leader)}</p>` : ""}
+      <div class="medal-ring">${medals}</div>
+      <button type="button" class="stage-still" id="stage-still" aria-pressed="false">Still</button>
+    </section>`;
+}
+
+function houseHtml() {
   const date = todayKey();
   const cup = cupTotals();
   const spice = spiceTotals();
@@ -219,9 +247,11 @@ function homeHtml() {
   let leader = "";
   if (bestCup > 0 && holders.length === 1) leader = `${holders[0].name} holds the cup.`;
   if (bestCup > 0 && holders.length > 1) leader = `${holders.map((team) => team.name).join(" and ")} share the cup.`;
-  const exampleHeights = [86, 58, 72, 44];
-  const liquids = teams.map((team, index) => `<i class="liquid" style="--h:${exampleHeights[index]}%;--liquid:${team.colour};--i:${index}"></i>`).join("");
-  const legend = teams.map((team) => `<li><i class="swatch" style="background:${team.colour}"></i>${esc(team.name)} ${formatPoints(cup[team.id])}</li>`).join("");
+  const plinth = ordered.map((team) => {
+    const place = bestCup === 0 ? "—" : String(ordered.findIndex((item) => cup[item.id] === cup[team.id] && spice[item.id] === spice[team.id]) + 1);
+    const points = bestCup === 0 ? "—" : formatPoints(cup[team.id]);
+    return `<li style="--c:${team.colour}"><span class="plinth-place">${place}</span><img src="${team.crest}" alt="" width="160" height="160"><span class="plinth-name">${esc(team.name)}</span><b>${points}</b></li>`;
+  }).join("");
   const cards = ordered.map((team) => {
     const holding = bestCup > 0 && holders.some((holder) => holder.id === team.id);
     const place = bestCup === 0 ? "—" : String(ordered.findIndex((item) => cup[item.id] === cup[team.id] && spice[item.id] === spice[team.id]) + 1);
@@ -248,6 +278,55 @@ function homeHtml() {
         </article>
       </div>`;
   }).join("");
+  return `
+    <section class="hall">
+      <img class="hero-photo" src="assets/veranda.jpg" alt="" width="1280" height="720" fetchpriority="high">
+      <div class="hall-veil">
+        <p class="hall-where">Port Edward · ${esc(prettyDate(date))}</p>
+        <h2>The Cup</h2>
+        ${leader ? `<p class="hall-leader">${esc(leader)}</p>` : `<p class="hall-leader">The cup is waiting.</p>`}
+        <div class="trophy" aria-hidden="true">
+          <svg viewBox="0 0 240 320" class="trophy-mark">
+            <defs>
+              <linearGradient id="hall-gold" x1="0.15" y1="0" x2="0.85" y2="1">
+                <stop offset="0" stop-color="#fff6d2"/>
+                <stop offset="0.28" stop-color="#e7c15a"/>
+                <stop offset="0.55" stop-color="#8d5e16"/>
+                <stop offset="0.78" stop-color="#f3d98a"/>
+                <stop offset="1" stop-color="#c4922e"/>
+              </linearGradient>
+              <linearGradient id="hall-shine" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+                <stop offset="0.5" stop-color="#fff" stop-opacity="0.55"/>
+                <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+              </linearGradient>
+            </defs>
+            <path d="M78 78c-28 4-40 28-36 52 4 22 22 32 40 30" fill="none" stroke="url(#hall-gold)" stroke-width="10" stroke-linecap="round"/>
+            <path d="M162 78c28 4 40 28 36 52-4 22-22 32-40 30" fill="none" stroke="url(#hall-gold)" stroke-width="10" stroke-linecap="round"/>
+            <path d="M72 46h96c6 28 4 62-10 86-12 20-26 28-38 28s-26-8-38-28c-14-24-16-58-10-86z" fill="url(#hall-gold)"/>
+            <ellipse cx="120" cy="52" rx="48" ry="12" fill="#fff1c4"/>
+            <path class="trophy-gleam" d="M96 70c8 18 10 40 6 62" fill="none" stroke="url(#hall-shine)" stroke-width="8" stroke-linecap="round"/>
+            <rect x="108" y="168" width="24" height="46" rx="6" fill="url(#hall-gold)"/>
+            <rect x="86" y="214" width="68" height="14" rx="4" fill="url(#hall-gold)"/>
+            <rect x="64" y="232" width="112" height="16" rx="4" fill="url(#hall-gold)"/>
+            <rect x="40" y="252" width="160" height="22" rx="6" fill="url(#hall-gold)"/>
+          </svg>
+        </div>
+        <ol class="plinth">${plinth}</ol>
+        <p class="sky" id="sky"><span class="sky-status" role="status">Coast…</span></p>
+        <p class="hall-prize">The winning team takes the Cup Winners 2026 trophy. Every other team takes a badge.</p>
+      </div>
+    </section>
+    <h2 id="teams-title" class="section-title">The teams</h2>
+    <section class="crest-grid" aria-labelledby="teams-title">${cards}</section>
+    <div class="award-actions">
+      ${award ? `<p>${esc(award.team.name)} takes the Cup Winners 2026 trophy.</p><button type="button" class="gold" id="award-open">See the awards</button>` : `<p class="hint">The captain uses the code to end it.</p>`}
+      <button type="button" class="ghost" id="award-end">${award ? "Choose a different winner" : "End the tournament"}</button>
+    </div>`;
+}
+
+function weekendHtml() {
+  const date = todayKey();
   const mine = view.voter ? votesFor(date, view.voter) : [];
   const poll = votePoll(date);
   const top = poll[0]?.count || 1;
@@ -281,32 +360,6 @@ function homeHtml() {
       </div>
     </div>`).join("");
   return `
-    <section class="hero">
-      <img class="hero-photo" src="assets/veranda.jpg" alt="" width="1280" height="720" fetchpriority="high">
-      <div class="hero-veil">
-        <p class="kicker">Port Edward · ${esc(prettyDate(date))}</p>
-        <h2>The Cup</h2>
-        ${leader ? `<p class="leader-line">${esc(leader)}</p>` : ""}
-        <p class="prize-note">At the end of this tournament the winning team gets a Cup Winners 2026 trophy. Every other team gets a participation badge.</p>
-        <div class="cup-scene">
-          <div class="motes" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
-          <div class="cup-rig" aria-hidden="true">
-            <div class="bowl"><div class="liquids">${liquids}</div></div>
-            <div class="stem"></div>
-            <div class="foot"></div>
-          </div>
-        </div>
-        <button type="button" class="gold cup-play" id="cup-play">Play</button>
-        <ul class="cup-legend">${legend}</ul>
-        <p class="sky" id="sky"><span class="sky-status" role="status">Coast…</span></p>
-      </div>
-    </section>
-    <h2 id="teams-title" class="section-title">The teams</h2>
-    <section class="crest-grid" aria-labelledby="teams-title">${cards}</section>
-    <div class="award-actions">
-      ${award ? `<p>${esc(award.team.name)} takes the Cup Winners 2026 trophy.</p><button type="button" class="gold" id="award-open">See the awards</button>` : `<p class="hint">The captain uses the code to end it.</p>`}
-      <button type="button" class="ghost" id="award-end">${award ? "Choose a different winner" : "End the tournament"}</button>
-    </div>
     <section class="council" id="vote" aria-labelledby="vote-title">
       <h2 id="vote-title" class="section-title">What shall we play</h2>
       <p class="hint">${esc(prettyDate(date))}. Tap your name. Open a game, read how it works, then vote to play it this weekend. Up to three. No captain code.</p>
@@ -319,11 +372,29 @@ function homeHtml() {
     ${lettersHtml()}`;
 }
 
+function leadersHtml() {
+  const cup = cupTotals();
+  const spice = spiceTotals();
+  const ordered = orderedTeams(cup, spice);
+  const best = cup[ordered[0].id];
+  return `<ol class="leaders">${ordered.map((team) => {
+    const holding = best > 0 && cup[team.id] === best && spice[team.id] === spice[ordered[0].id];
+    return `<li class="${holding ? "is-lead" : ""}" style="--c:${team.colour}"><b>${esc(team.name)}</b><span>${best > 0 ? formatPoints(cup[team.id]) : "—"}</span></li>`;
+  }).join("")}</ol>`;
+}
+
+function gamePlayed(id) {
+  const saved = state.games?.[id];
+  if (!saved) return false;
+  return teams.some((team) => saved[team.id] !== "" && saved[team.id] != null);
+}
+
 function gamesHtml() {
   return `
     <section aria-labelledby="games-title">
-      <h2 id="games-title">Library</h2>
-      <p class="lede">Open one when you want it. Nothing is pinned to a date. The count you write becomes 4, 3, 2, 1.</p>
+      <h2 id="games-title">Play</h2>
+      <p class="lede">Pick any game. Write what each team did. The cup updates from those scores.</p>
+      ${leadersHtml()}
       <search class="search">
         <form id="game-find" aria-labelledby="games-title">
           <label for="game-search">Find a game</label>
@@ -334,7 +405,7 @@ function gamesHtml() {
         ${groups.map((group) => `<button class="chip ${view.group === group ? "on" : ""}" type="button" data-group="${esc(group)}" aria-pressed="${view.group === group}">${esc(group)}</button>`).join("")}
       </div>
       <ul class="library">
-        ${games.map((game) => `<li data-game-row="${game.id}"><button type="button" data-open="${game.id}"><b>${esc(game.name)}</b><span>${esc(game.blurb)}</span></button></li>`).join("")}
+        ${games.map((game) => `<li data-game-row="${game.id}"><button type="button" data-open="${game.id}"><b>${esc(game.name)}</b><span>${esc(game.blurb)}</span><em>${gamePlayed(game.id) ? "Scores in" : "Play"}</em></button></li>`).join("")}
       </ul>
       <p class="hint" id="game-empty" hidden>Nothing in the library matches that.</p>
     </section>`;
@@ -501,8 +572,10 @@ function render() {
     for (const url of mediaUrls) URL.revokeObjectURL(url);
     mediaUrls = [];
     captainBtn.textContent = isCaptain() ? "Lock" : "Captain";
+    stopStage();
     document.body.classList.toggle("at-home", view.page === "home");
     if (view.page === "home") viewRoot.innerHTML = homeHtml();
+    else if (view.page === "house") viewRoot.innerHTML = houseHtml();
     else if (view.page === "games") viewRoot.innerHTML = gamesHtml();
     else if (view.page === "quests") viewRoot.innerHTML = questsHtml();
     else viewRoot.innerHTML = gameHtml(view.gameId);
@@ -513,7 +586,8 @@ function render() {
       button.setAttribute("aria-current", on ? "page" : "false");
     });
     if (view.page === "games") applyFilters();
-    if (view.page === "home") bindHome();
+    if (view.page === "home") bindStage();
+    if (view.page === "house") bindHome();
     if (view.page === "quests") hydrateQuestMedia();
     if (document.querySelector("#award-dialog")?.open) fillAwardRecap();
   };
@@ -639,6 +713,20 @@ function playCup() {
     scene.classList.remove("is-playing");
     scene.classList.add("is-shown");
   }, 1700);
+}
+
+function bindStage() {
+  const canvas = document.querySelector("#stage-canvas");
+  if (canvas) mountStage(canvas);
+  const still = document.querySelector("#stage-still");
+  const paintStill = (paused) => {
+    if (!still) return;
+    still.textContent = paused ? "Drift" : "Still";
+    still.setAttribute("aria-pressed", String(paused));
+    document.body.classList.toggle("is-still", paused);
+  };
+  paintStill(stageIsPaused());
+  still?.addEventListener("click", () => paintStill(toggleStage()));
 }
 
 function bindHome() {
@@ -1010,26 +1098,60 @@ function openAwardPick() {
 
 function openCrest(teamId) {
   const team = teamById(teamId);
-  if (!team) return;
-  const cup = cupTotals();
-  const spice = spiceTotals();
-  const ordered = orderedTeams(cup, spice);
-  const bestCup = cup[ordered[0].id];
-  const place = bestCup === 0 ? "—" : String(ordered.findIndex((item) => cup[item.id] === cup[team.id] && spice[item.id] === spice[team.id]) + 1);
-  crestTitle.textContent = team.name;
-  crestPlace.textContent = place;
-  crestScore.textContent = `${formatPoints(cup[team.id])} cup · ${formatPoints(spice[team.id])} spice`;
-  crestArt.src = team.crest;
-  crestArt.alt = `${team.name} medallion`;
-  crestRoster.replaceChildren(...team.players.map((player) => {
-    const item = document.createElement("li");
-    item.textContent = player.name;
-    return item;
-  }));
-  crestDialog.style.setProperty("--c", team.colour);
-  crestDialog.style.setProperty("--ink", team.ink);
-  crestDialog.showModal();
+  const dialog = document.querySelector("#gift-dialog");
+  const canvas = document.querySelector("#gift-canvas");
+  const fallback = document.querySelector("#gift-fallback");
+  if (!team || !dialog || !canvas) return;
+  const hero = heroOf(team);
+  const title = document.querySelector("#gift-title");
+  const animal = document.querySelector("#gift-hero");
+  const line = document.querySelector("#gift-line");
+  const names = document.querySelector("#gift-names");
+  if (title) title.textContent = team.name;
+  if (animal) animal.textContent = hero.title;
+  if (line) line.textContent = hero.line;
+  if (names) names.textContent = team.players.map((player) => player.name).join("  ");
+  dialog.style.setProperty("--c", team.colour);
+  dialog.classList.remove("is-plain", "is-live");
+  dialog.classList.toggle("is-live", !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  if (fallback) {
+    fallback.hidden = true;
+    fallback.removeAttribute("src");
+  }
+  const stills = document.querySelector("#gift-stills");
+  const stillA = document.querySelector("#gift-still-a");
+  const stillB = document.querySelector("#gift-still-b");
+  dialog.showModal();
+  const showCrest = () => {
+    if (!dialog.open || !fallback) return;
+    fallback.src = team.crest;
+    fallback.alt = `${team.name} ${hero.title}`;
+    fallback.hidden = false;
+    dialog.classList.add("is-plain");
+  };
+  const motion = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (stills && stillA && stillB && motion) {
+    stillA.src = `assets/gifts/${team.id}-a.jpg?v=1`;
+    stillB.src = `assets/gifts/${team.id}-b.jpg?v=1`;
+    stillA.alt = "";
+    stillB.alt = `${team.name} ${hero.title}`;
+    stills.hidden = false;
+    playGift(team, canvas, true);
+    return;
+  }
+  if (stills) stills.hidden = true;
+  playGift(team, canvas).then((played) => {
+    if (!dialog.open) return;
+    if (!played) showCrest();
+  });
 }
+
+document.querySelector("#gift-dialog")?.addEventListener("close", () => {
+  stopGift();
+  const stills = document.querySelector("#gift-stills");
+  if (stills) stills.hidden = true;
+  document.querySelector("#gift-dialog")?.classList.remove("is-plain", "is-live");
+});
 
 if (!("closedBy" in HTMLDialogElement.prototype)) {
   document.querySelectorAll('dialog[closedby="any"]').forEach((dialog) => {
@@ -1092,13 +1214,13 @@ document.addEventListener("click", (event) => {
     return;
   }
   const read = event.target.closest("[data-read]");
-  if (read && view.page === "home") {
+  if (read && view.page === "games") {
     fillVoteDialog(read.dataset.read);
     document.querySelector("#vote-dialog")?.showModal();
     return;
   }
   const voter = event.target.closest("[data-voter]");
-  if (voter && view.page === "home") {
+  if (voter && view.page === "games") {
     view.voter = voter.dataset.voter;
     render();
     document.querySelector(`[data-voter="${CSS.escape(view.voter)}"]`)?.focus();
