@@ -1,4 +1,5 @@
 import { cleanLeague } from "./league.js?v=1";
+import { finds } from "./finds.js?v=1";
 
 const KEY = "caribbean-estates-v1";
 
@@ -13,6 +14,7 @@ export function emptyState() {
     votes: {},
     questNotes: {},
     letters: [],
+    gallery: [],
     league: { bettors: {} },
     award: null,
     revision: 0,
@@ -54,6 +56,31 @@ function cleanLetters(list) {
   return out.sort((a, b) => a.at - b.at).slice(-40);
 }
 
+const FIND_IDS = new Set(finds.map((find) => find.id));
+
+export function cleanGallery(list) {
+  const shots = [];
+  const seen = new Set();
+  for (const shot of list || []) {
+    const id = String(shot?.id || "").trim().slice(0, 40);
+    const path = String(shot?.path || "").trim();
+    const name = String(shot?.name || "").replace(/\s+/g, " ").trim().slice(0, 24);
+    const playerId = String(shot?.playerId || "").trim().slice(0, 40);
+    const teamId = String(shot?.teamId || "").trim().slice(0, 20);
+    const find = FIND_IDS.has(shot?.find) ? shot.find : "";
+    if (!id || !name || !/^[\w-]{4,80}$/.test(path) || seen.has(id)) continue;
+    seen.add(id);
+    shots.push({ id, playerId, name, teamId, at: Number(shot.at) || 0, path, find });
+  }
+  shots.sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
+  const taken = new Set();
+  for (const shot of shots) {
+    if (!shot.find || taken.has(shot.find)) shot.find = "";
+    else taken.add(shot.find);
+  }
+  return shots.sort((a, b) => b.at - a.at).slice(0, 80);
+}
+
 function cleanAward(award) {
   if (!award || typeof award.winner !== "string") return null;
   const winner = award.winner.trim();
@@ -73,6 +100,7 @@ export function loadState() {
       votes: { ...(parsed.votes || {}) },
       questNotes: cleanNotes(parsed.questNotes),
       letters: cleanLetters(parsed.letters),
+      gallery: cleanGallery(parsed.gallery),
       league: cleanLeague(parsed.league),
       award: cleanAward(parsed.award),
       revision: Number(parsed.revision) || 0,
@@ -114,6 +142,7 @@ export function sharedBoard(state) {
     votes: state.votes || {},
     questNotes: cleanNotes(state.questNotes),
     letters: cleanLetters(state.letters),
+    gallery: cleanGallery(state.gallery),
     league: cleanLeague(state.league),
     award: cleanAward(state.award),
     revision: Number(state.revision) || 0,
@@ -143,6 +172,7 @@ export function applyShared(state, board) {
   state.votes = { ...(board.votes || {}) };
   state.questNotes = cleanNotes(board.questNotes);
   state.letters = cleanLetters(board.letters);
+  state.gallery = cleanGallery(board.gallery);
   state.league = cleanLeague(board.league);
   state.award = cleanAward(board.award);
   state.bounties = {};
@@ -244,6 +274,14 @@ function guessKey(guess) {
   return `${guess.date}|${guess.playerId}|${guess.text}|${guess.at}`;
 }
 
+function mergeGallery(remote = [], local = []) {
+  const map = new Map();
+  for (const shot of [...(remote || []), ...(local || [])]) {
+    if (shot?.id) map.set(String(shot.id), shot);
+  }
+  return cleanGallery([...map.values()]);
+}
+
 function mergeGuesses(remote = [], local = []) {
   const map = new Map();
   for (const guess of [...(remote || []), ...(local || [])]) map.set(guessKey(guess), guess);
@@ -267,6 +305,7 @@ export function mergeBoards(remote, local, base) {
     votes: mergeDeep(safeRemote.votes, safeLocal.votes, safeBase.votes),
     questNotes: mergeNoteMap(safeRemote.questNotes, safeLocal.questNotes),
     letters: mergeLetterLists(safeRemote.letters, safeLocal.letters),
+    gallery: mergeGallery(safeRemote.gallery, safeLocal.gallery),
     league: cleanLeague({
       bettors: mergeBettors(safeRemote.league?.bettors, safeLocal.league?.bettors, safeBase.league?.bettors)
     }),

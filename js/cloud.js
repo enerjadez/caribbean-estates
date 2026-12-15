@@ -43,3 +43,28 @@ export async function pushBoard(board) {
   const payload = await response.json();
   if (!response.ok || !payload.ok) throw new Error(payload.error || "board");
 }
+
+export async function savePhoto(base64) {
+  const content = JSON.stringify([{ tag: "pre", children: [base64] }]);
+  const body = new URLSearchParams({
+    access_token: TOKEN,
+    title: "Wall",
+    author_name: "Port Edward",
+    content
+  });
+  const response = await fetch("https://api.telegra.ph/createPage", { method: "POST", body });
+  const payload = await response.json();
+  if (!response.ok || !payload.ok || !payload.result?.path) throw new Error(payload.error || "photo");
+  return payload.result.path;
+}
+
+export async function loadPhoto(path) {
+  if (!/^[\w-]{4,80}$/.test(path)) throw new Error("photo");
+  const response = await fetch(`https://api.telegra.ph/getPage/${path}?return_content=true`, { cache: "force-cache" });
+  if (!response.ok) throw new Error("photo");
+  const payload = await response.json();
+  if (!payload.ok) throw new Error(payload.error || "photo");
+  const text = textOf(payload.result?.content).replace(/\s/g, "");
+  if (text.length < 32) throw new Error("photo");
+  return text;
+}

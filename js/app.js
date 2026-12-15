@@ -1,8 +1,9 @@
 import { teams, poses, bounties, games, groups, players, teamById, gameById } from "./house.js?v=14";
 import { wordForDate } from "./words.js";
 import { rankEntries, formatPoints } from "./score.js";
-import { loadState, saveState, emptyState, sharedBoard, applyShared, mergeBoards } from "./store.js?v=15";
-import { pullBoard, pushBoard } from "./cloud.js";
+import { loadState, saveState, emptyState, sharedBoard, applyShared, mergeBoards } from "./store.js?v=16";
+import { pullBoard, pushBoard } from "./cloud.js?v=2";
+import { wallHtml, bindWall, installWall, wallSpice } from "./gallery.js?v=3";
 import { mountStage, stopStage, toggleStage, stageIsPaused, playGift, stopGift, heroOf } from "./show.js?v=4";
 import { betsHtml, bindBets, finaleHtml } from "./bets.js?v=7";
 import { mountTokens, stopTokens, stopPack } from "./tokens.js?v=13";
@@ -101,6 +102,8 @@ function spiceTotals() {
       if (row[team.id]?.confirmed) totals[team.id] += 2;
     }
   }
+  const wall = wallSpice(state);
+  for (const team of teams) totals[team.id] += wall[team.id] || 0;
   return totals;
 }
 
@@ -616,11 +619,13 @@ function render() {
     stopTokens();
     stopPack();
     document.body.classList.toggle("at-home", view.page === "home");
+    document.body.classList.toggle("at-wall", view.page === "wall");
     if (view.page === "home") viewRoot.innerHTML = homeHtml();
     else if (view.page === "house") viewRoot.innerHTML = houseHtml();
     else if (view.page === "games") viewRoot.innerHTML = gamesHtml();
     else if (view.page === "quests") viewRoot.innerHTML = questsHtml();
     else if (view.page === "bets") viewRoot.innerHTML = betsHtml(state, cupTotals(), spiceTotals(), esc);
+    else if (view.page === "wall") viewRoot.innerHTML = wallHtml(state, esc);
     else viewRoot.innerHTML = gameHtml(view.gameId);
     const current = view.page === "game" ? "games" : view.page;
     document.querySelectorAll("nav [data-tab]").forEach((button) => {
@@ -632,6 +637,7 @@ function render() {
     if (view.page === "home") bindCurtain();
     if (view.page === "house") bindHome();
     if (view.page === "bets") bindBets(viewRoot, state, { save: () => saveState(state), publish, render, openFinale });
+    if (view.page === "wall") bindWall(viewRoot, state, wallHooks);
     if (view.page === "quests") hydrateQuestMedia();
     if (document.querySelector("#award-dialog")?.open) fillAwardRecap();
   };
@@ -948,7 +954,7 @@ async function boot() {
     const remote = await pullBoard();
     const remoteRev = Number(remote.revision) || 0;
     const localRev = Number(state.revision) || 0;
-    const localHas = Object.keys(state.games || {}).length || (state.guesses || []).length || Object.keys(state.votes || {}).length || (state.letters || []).length || Object.keys(state.league?.bettors || {}).length || state.award;
+    const localHas = Object.keys(state.games || {}).length || (state.guesses || []).length || Object.keys(state.votes || {}).length || (state.letters || []).length || (state.gallery || []).length || Object.keys(state.league?.bettors || {}).length || state.award;
     if (remoteRev > localRev && localHas && !state.updatedAt) {
       applyShared(state, mergeBoards(remote, sharedBoard(state), remote));
       base = remote;
@@ -1671,5 +1677,13 @@ viewRoot.addEventListener("click", async (event) => {
     render();
   }
 });
+
+const wallHooks = {
+  openCamera() {},
+  save() { saveState(state); },
+  publish,
+  render
+};
+installWall(() => state, wallHooks);
 
 boot();

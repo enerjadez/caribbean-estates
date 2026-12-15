@@ -9,10 +9,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,650&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=19">
+  <link rel="stylesheet" href="css/app.css?v=20">
   <link rel="stylesheet" href="css/home.css?v=24">
   <link rel="stylesheet" href="css/stage.css?v=14">
   <link rel="stylesheet" href="css/bets.css?v=3">
+  <link rel="stylesheet" href="css/gallery.css?v=1">
 </head>
 <body>
   <div class="wrap">
@@ -27,6 +28,7 @@
       <button type="button" data-tab="games">Games</button>
       <button type="button" data-tab="quests">Quests</button>
       <button type="button" data-tab="bets">Bets</button>
+      <button type="button" data-tab="wall">Wall</button>
     </nav>
     <main id="view"></main>
   </div>
@@ -120,6 +122,49 @@
     </form>
   </dialog>
 
-  <script type="module" src="js/app.js?v=53"></script>
+  <dialog id="wall-cam" aria-label="Camera" closedby="any">
+    <video id="wall-video" playsinline autoplay muted></video>
+    <canvas id="wall-stage"></canvas>
+    <p id="wall-cam-note"></p>
+    <div class="wall-fx" role="group" aria-label="Effects">
+      <button type="button" data-effect="clear" aria-pressed="false">Clear</button>
+      <button type="button" data-effect="snow" aria-pressed="true">Snow</button>
+      <button type="button" data-effect="lights" aria-pressed="false">Lights</button>
+      <button type="button" data-effect="santa" aria-pressed="false">Santa</button>
+      <button type="button" data-effect="antlers" aria-pressed="false">Antlers</button>
+      <button type="button" data-effect="postcard" aria-pressed="false">Postcard</button>
+      <button type="button" data-effect="dusk" aria-pressed="false">Dusk</button>
+      <button type="button" data-effect="stars" aria-pressed="false">Stars</button>
+    </div>
+    <div class="wall-bar">
+      <button type="button" class="ghost" id="wall-flip">Flip</button>
+      <button type="button" id="wall-shutter" autofocus>Take</button>
+      <button type="button" class="ghost" id="wall-album">Album</button>
+    </div>
+    <form class="wall-close" method="dialog"><button value="close">Close</button></form>
+    <input id="wall-file-input" type="file" accept="image/*" hidden>
+    <div id="wall-review" hidden>
+      <img id="wall-still" alt="">
+      <label for="wall-who">Who</label>
+      <select id="wall-who"></select>
+      <label for="wall-find">Find</label>
+      <select id="wall-find"></select>
+      <div class="actions">
+        <button type="button" class="gold" id="wall-post">Post</button>
+        <button type="button" class="ghost" id="wall-retake">Retake</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="wall-look" aria-labelledby="wall-look-title" closedby="any">
+    <h1 id="wall-look-title"></h1>
+    <img id="wall-look-img" alt="">
+    <form method="dialog">
+      <button type="button" id="wall-save">Save</button>
+      <button class="ghost" value="close" autofocus>Close</button>
+    </form>
+  </dialog>
+
+  <script type="module" src="js/app.js?v=56"></script>
 </body>
 </html>
