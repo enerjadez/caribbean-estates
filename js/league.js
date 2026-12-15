@@ -33,7 +33,7 @@ export function cardMeta(id) {
   const base = CARD[id] || { rarity: "common", price: 1, copies: 6, mult: "Standard points", line: "On the side." };
   return {
     ...base,
-    art: `assets/champions/${id}.jpg?v=1`
+    art: `assets/champions/${id}.jpg?v=2`
   };
 }
 

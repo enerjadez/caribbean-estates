@@ -1,14 +1,14 @@
 import { teams, poses, bounties, games, groups, players, teamById, gameById } from "./house.js?v=15";
 import { wordForDate } from "./words.js";
 import { rankEntries, formatPoints } from "./score.js";
-import { loadState, saveState, emptyState, sharedBoard, applyShared, mergeBoards } from "./store.js?v=18";
+import { loadState, saveState, emptyState, sharedBoard, applyShared, mergeBoards } from "./store.js?v=19";
 import { pullBoard, pushBoard } from "./cloud.js?v=2";
-import { wallHtml, bindWall, installWall, wallSpice } from "./gallery.js?v=5";
+import { wallHtml, bindWall, installWall, wallSpice } from "./gallery.js?v=6";
 import { mountStage, stopStage, toggleStage, stageIsPaused, playGift, stopGift, heroOf } from "./show.js?v=5";
-import { betsHtml, bindBets, finaleHtml } from "./bets.js?v=9";
+import { betsHtml, bindBets, finaleHtml } from "./bets.js?v=10";
 import { mountTokens, stopTokens, stopPack } from "./tokens.js?v=16";
 import { mountCurtainCloth, stopCurtain } from "./curtain.js?v=2";
-import { isLocked } from "./league.js?v=3";
+import { isLocked } from "./league.js?v=4";
 
 const PIN = "0000";
 const view = { page: "home", gameId: null, group: "All", query: "", voter: null, reading: null, poster: "", letterDraft: "", letterStatus: "", dropping: false };

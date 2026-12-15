@@ -3,7 +3,7 @@ import { formatPoints } from "./score.js";
 import {
   BANK, SQUAD, MAX_SQUAD, PACK_TRIES, cardMeta, rarityRank, hasWild, maxSquadFor,
   isLocked, countdown, playerFantasy, squadCost, cleanBettor, dealThreePacks, orderFan, standings, mvpOf, scoreOf
-} from "./league.js?v=3";
+} from "./league.js?v=4";
 import { mountBetsTable, stopBetsTable, canWebGL } from "./cards.js?v=2";
 
 const ME = "ce-bettor";
