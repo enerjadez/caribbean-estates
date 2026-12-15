@@ -218,19 +218,32 @@ function homeHtml() {
   let leader = "";
   if (bestCup > 0 && holders.length === 1) leader = `${holders[0].name} holds the cup.`;
   if (bestCup > 0 && holders.length > 1) leader = `${holders.map((team) => team.name).join(" and ")} share the cup.`;
-  const crests = teams.map((team, index) => `
-    <button type="button" class="banner-crest" data-crest="${team.id}" style="--c:${team.colour};--i:${index}">
-      <img src="${team.crest}" alt="" width="1024" height="1024">
-      <span>${esc(team.name)}</span>
-    </button>`).join("");
+  const spot = { jamaica: "24%", barbados: "30%", trinidad: "42%", bahamas: "58%" };
+  const sheets = teams.map((team, index) => {
+    const hero = heroOf(team);
+    return `
+      <button type="button" class="sheet" data-crest="${team.id}" style="--c:${team.colour};--spot:${spot[team.id] || "40%"}" aria-roledescription="slide" aria-label="${esc(team.name)}, ${index + 1} of ${teams.length}">
+        <img src="assets/gifts/${team.id}-poster.jpg?v=2" alt="" width="720" height="1280" ${index === 0 ? "fetchpriority=\"high\"" : ""}>
+        <span class="sheet-copy">
+          <i>${esc(hero.title)}</i>
+          <b>${esc(team.name)}</b>
+        </span>
+      </button>`;
+  }).join("");
+  const marks = teams.map((team, index) => `
+    <button type="button" data-mark="${index}">${esc(team.name)}</button>`).join("");
   return `
-    <section class="stage">
-      <img class="stage-photo" src="assets/veranda.jpg" alt="" width="1280" height="720" fetchpriority="high">
-      <div class="stage-veil" aria-hidden="true"></div>
-      <div class="banner">
-        ${leader ? `<p class="banner-leader">${esc(leader)}</p>` : `<p class="banner-kicker">Port Edward</p>`}
-        <div class="banner-row">${crests}</div>
+    <section class="curtain" aria-roledescription="carousel" aria-label="The teams">
+      <div class="curtain-controls">
+        <button type="button" data-curtain="previous">Previous</button>
+        <button type="button" data-curtain="next">Next</button>
       </div>
+      <div class="curtain-track">
+        ${sheets}
+      </div>
+      <p class="vh" id="curtain-status" role="status"></p>
+      <div class="curtain-marks" aria-label="Choose a team">${marks}</div>
+      ${leader ? `<p class="curtain-leader">${esc(leader)}</p>` : ""}
     </section>`;
 }
 
@@ -583,7 +596,7 @@ function render() {
       button.setAttribute("aria-current", on ? "page" : "false");
     });
     if (view.page === "games") applyFilters();
-    if (view.page === "home") bindStage();
+    if (view.page === "home") bindCurtain();
     if (view.page === "house") bindHome();
     if (view.page === "quests") hydrateQuestMedia();
     if (document.querySelector("#award-dialog")?.open) fillAwardRecap();
@@ -710,6 +723,84 @@ function playCup() {
     scene.classList.remove("is-playing");
     scene.classList.add("is-shown");
   }, 1700);
+}
+
+function bindCurtain() {
+  const root = document.querySelector(".curtain");
+  const track = document.querySelector(".curtain-track");
+  if (!root || !track) return;
+  const slides = [...track.querySelectorAll(".sheet")];
+  const marks = [...root.querySelectorAll("[data-mark]")];
+  const status = document.querySelector("#curtain-status");
+  const previous = root.querySelector("[data-curtain=previous]");
+  const next = root.querySelector("[data-curtain=next]");
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let settled = -1;
+  let pending = null;
+  const nearest = () => {
+    const mid = track.scrollLeft + track.clientWidth / 2;
+    let best = 0;
+    let distance = Infinity;
+    slides.forEach((slide, index) => {
+      const center = slide.offsetLeft + slide.offsetWidth / 2;
+      const gap = Math.abs(center - mid);
+      if (gap < distance) {
+        distance = gap;
+        best = index;
+      }
+    });
+    return best;
+  };
+  const paint = (index) => {
+    marks.forEach((mark, markIndex) => {
+      const on = markIndex === index;
+      if (on) mark.setAttribute("aria-current", "true");
+      else mark.removeAttribute("aria-current");
+    });
+  };
+  const go = (index) => {
+    const wrapped = (index + slides.length) % slides.length;
+    pending = wrapped;
+    paint(wrapped);
+    const slide = slides[wrapped];
+    const left = slide.offsetLeft - (track.clientWidth - slide.offsetWidth) / 2;
+    track.scrollTo({ left: Math.max(0, left), behavior: reduce ? "auto" : "smooth" });
+    window.setTimeout(settle, reduce ? 40 : 700);
+  };
+  const wide = window.matchMedia("(min-width: 801px)");
+  const spread = () => root.classList.toggle("is-spread", wide.matches);
+  wide.addEventListener("change", spread);
+  previous?.addEventListener("click", () => go((pending ?? nearest()) - 1));
+  next?.addEventListener("click", () => go((pending ?? nearest()) + 1));
+  marks.forEach((mark) => mark.addEventListener("click", () => go(Number(mark.dataset.mark))));
+  let frame = 0;
+  track.addEventListener("scroll", () => {
+    if (pending !== null || frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      paint(nearest());
+    });
+  });
+  const settle = () => {
+    const index = nearest();
+    if (pending !== null && index !== pending) return;
+    pending = null;
+    paint(index);
+    if (index === settled) return;
+    const announce = settled !== -1;
+    settled = index;
+    if (announce && status) status.textContent = `Sheet ${index + 1} of ${slides.length}`;
+  };
+  if ("onscrollend" in track) track.addEventListener("scrollend", settle);
+  else {
+    let timer = 0;
+    track.addEventListener("scroll", () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(settle, 140);
+    });
+  }
+  spread();
+  paint(0);
 }
 
 function bindStage() {

@@ -55,151 +55,185 @@ body.at-home .nav {
   backdrop-filter: blur(12px);
 }
 
-.stage {
+.curtain {
   position: relative;
   height: 100svh;
-  min-height: 100svh;
+  background: #05080a;
+}
+
+.curtain-track {
   display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  padding:
-    calc(max(8px, env(safe-area-inset-top)) + 96px)
-    16px
-    calc(max(8px, env(safe-area-inset-bottom)) + 78px);
-  background: #071510;
-  overflow: hidden;
+  height: 100%;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  touch-action: manipulation;
 }
 
-.stage-photo {
-  position: absolute;
-  inset: -6%;
-  width: 112%;
-  height: 112%;
-  object-fit: cover;
-  object-position: center 36%;
-}
+.curtain-track::-webkit-scrollbar { display: none; }
 
-.stage-veil {
-  position: absolute;
-  inset: 0;
-  background:
-    linear-gradient(180deg, rgba(7, 21, 16, 0.55) 0%, rgba(7, 21, 16, 0.08) 30%, rgba(7, 21, 16, 0.18) 58%, rgba(7, 21, 16, 0.78) 100%);
-  pointer-events: none;
-}
-
-.banner {
+.sheet {
   position: relative;
-  z-index: 1;
-  width: min(980px, 100%);
-  display: grid;
-  justify-items: center;
-  gap: 8px;
-}
-
-.banner-kicker,
-.banner-leader {
-  margin: 0;
-  color: #f7f1df;
-  text-align: center;
-  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
-}
-
-.banner-kicker {
-  font-size: 12px;
-  font-weight: 650;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-}
-
-.banner-leader {
-  font-family: Fraunces, Georgia, serif;
-  font-size: clamp(20px, 4vw, 32px);
-}
-
-.banner-row {
-  width: 100%;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-  align-items: end;
-}
-
-.banner-crest {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
+  flex: 0 0 25%;
+  height: 100%;
   min-width: 0;
   padding: 0;
   border: 0;
-  background: transparent;
+  background: #05080a;
+  color: #f7f1df;
+  cursor: pointer;
+  scroll-snap-align: center;
+  overflow: hidden;
+}
+
+.sheet img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center var(--spot, 40%);
+}
+
+.sheet::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.34), transparent 8%, transparent 92%, rgba(0, 0, 0, 0.4)),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.04) 0 1px, transparent 1px 5px),
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.05) 0 1px, transparent 1px 4px);
+}
+
+.sheet-copy {
+  position: absolute;
+  z-index: 1;
+  left: 10px;
+  right: 10px;
+  bottom: calc(max(10px, env(safe-area-inset-bottom)) + 168px);
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  text-align: center;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.72);
+}
+
+.sheet-copy i {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: var(--c, #f7f1df);
+}
+
+.sheet-copy b {
+  font-family: Fraunces, Georgia, serif;
+  font-weight: 560;
+  font-size: clamp(22px, 2.4vw, 48px);
+  line-height: 0.9;
+  letter-spacing: -0.03em;
+}
+
+.sheet:focus-visible {
+  outline: 3px solid #f7f1df;
+  outline-offset: -8px;
+}
+
+.curtain-controls {
+  position: absolute;
+  z-index: 3;
+  left: 10px;
+  right: 10px;
+  bottom: calc(max(8px, env(safe-area-inset-bottom)) + 64px);
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.curtain-controls button,
+.curtain-marks button {
+  pointer-events: auto;
+  min-height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(5, 8, 10, 0.55);
   color: #f7f1df;
   cursor: pointer;
 }
 
-.banner-crest img {
-  width: auto;
-  max-width: 100%;
-  height: auto;
-  max-height: min(42svh, 280px);
-  aspect-ratio: 1;
-  object-fit: cover;
-  border-radius: 50%;
-  display: block;
-  filter: drop-shadow(0 18px 22px rgba(0, 0, 0, 0.5));
+.curtain-controls button {
+  padding: 0 14px;
 }
 
-.banner-crest span {
+.curtain-controls button:focus-visible,
+.curtain-marks button:focus-visible {
+  outline: 3px solid #f7f1df;
+  outline-offset: 3px;
+}
+
+.curtain-marks {
+  position: absolute;
+  z-index: 3;
+  left: 8px;
+  right: 8px;
+  bottom: calc(max(8px, env(safe-area-inset-bottom)) + 114px);
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+
+.curtain-marks button {
+  padding: 0 12px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.curtain-marks button[aria-current="true"] {
+  outline: 2px solid #f7f1df;
+  outline-offset: 2px;
+  font-weight: 700;
+}
+
+.curtain.is-spread .curtain-controls,
+.curtain.is-spread .curtain-marks {
+  display: none;
+}
+
+.curtain.is-spread .sheet-copy {
+  bottom: calc(max(10px, env(safe-area-inset-bottom)) + 78px);
+}
+
+.curtain-leader {
+  position: absolute;
+  z-index: 3;
+  top: calc(max(12px, env(safe-area-inset-top)) + 72px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  text-align: center;
+  color: #f7f1df;
   font-family: Fraunces, Georgia, serif;
-  font-size: clamp(16px, 2vw, 26px);
-  line-height: 1;
-  color: var(--c, #f7f1df);
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
+  font-size: 18px;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.65);
+  pointer-events: none;
 }
 
-.banner-crest:focus-visible {
-  outline: 3px solid var(--c, #e2b43a);
-  outline-offset: 4px;
-  border-radius: 12px;
-}
-
-@media (max-width: 720px) {
-  .banner-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 4px 8px;
-  }
-
-  .banner-crest img {
-    max-height: min(24svh, 210px);
-  }
-
-  .banner-crest span {
-    font-size: clamp(18px, 5vw, 24px);
-  }
+@media (max-width: 800px) {
+  .sheet { flex-basis: 100%; }
+  .sheet-copy b { font-size: clamp(42px, 12vw, 72px); }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .stage-photo {
-    animation: veranda-drift 48s ease-in-out infinite alternate;
-  }
-
-  .banner-crest {
-    animation: medal-arrive 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
-    animation-delay: calc(var(--i) * 80ms);
-  }
-
-  .banner-crest:active img {
-    scale: 0.97;
-  }
-
+  .curtain-track { scroll-behavior: smooth; }
+  .sheet img { transition: scale 0.45s cubic-bezier(0.16, 1, 0.3, 1); }
+  .sheet:active img { scale: 1.035; }
   body.at-home h1 {
     animation: medal-arrive 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
   }
-}
-
-body.is-still .stage-photo,
-body.is-still .banner-crest {
-  animation-play-state: paused;
 }
 
 dialog.gift[open] {
