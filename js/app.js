@@ -7,6 +7,7 @@ import { wallHtml, bindWall, installWall, wallSpice } from "./gallery.js?v=4";
 import { mountStage, stopStage, toggleStage, stageIsPaused, playGift, stopGift, heroOf } from "./show.js?v=4";
 import { betsHtml, bindBets, finaleHtml } from "./bets.js?v=8";
 import { mountTokens, stopTokens, stopPack } from "./tokens.js?v=14";
+import { mountCurtainCloth, stopCurtain } from "./curtain.js?v=1";
 import { isLocked } from "./league.js?v=2";
 
 const PIN = "0000";
@@ -241,6 +242,7 @@ function homeHtml() {
     <button type="button" data-mark="${index}" aria-label="${esc(team.name)}"><span class="vh">${esc(team.name)}</span></button>`).join("");
   return `
     <section class="curtain" aria-roledescription="carousel" aria-label="The teams">
+      <canvas id="curtain-gl" class="curtain-gl" aria-hidden="true"></canvas>
       <div class="curtain-controls">
         <button type="button" data-curtain="previous" aria-label="Previous sheet"><span aria-hidden="true">‹</span></button>
         <button type="button" data-curtain="next" aria-label="Next sheet"><span aria-hidden="true">›</span></button>
@@ -616,6 +618,7 @@ function render() {
     mediaUrls = [];
     captainBtn.textContent = isCaptain() ? "Lock" : "Captain";
     stopStage();
+    stopCurtain();
     stopTokens();
     stopPack();
     document.body.classList.toggle("at-home", view.page === "home");
@@ -840,6 +843,7 @@ function bindCurtain() {
   spread();
   paint(0);
   settled = 0;
+  mountCurtainCloth(root, track);
 }
 
 function bindStage() {

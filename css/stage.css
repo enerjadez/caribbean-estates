@@ -59,16 +59,29 @@ body.at-home .nav {
   position: relative;
   height: 100svh;
   background: #05080a;
+  overflow: hidden;
+}
+
+.curtain-gl {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+  display: block;
 }
 
 .curtain-track {
+  position: relative;
+  z-index: 2;
   display: flex;
   height: 100%;
   overflow-x: auto;
   scroll-snap-type: x mandatory;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
-  touch-action: manipulation;
+  touch-action: pan-x;
 }
 
 .curtain-track::-webkit-scrollbar { display: none; }
@@ -85,6 +98,11 @@ body.at-home .nav {
   cursor: pointer;
   scroll-snap-align: center;
   overflow: hidden;
+  transition: opacity 260ms ease;
+}
+
+.curtain.has-cloth .sheet {
+  background: transparent;
 }
 
 .sheet img {
@@ -94,6 +112,11 @@ body.at-home .nav {
   height: 100%;
   object-fit: cover;
   object-position: center var(--spot, 40%);
+  transition: opacity 380ms ease;
+}
+
+.curtain.has-cloth .sheet img {
+  opacity: 0;
 }
 
 .sheet::after {
@@ -102,46 +125,74 @@ body.at-home .nav {
   inset: 0;
   pointer-events: none;
   background:
-    linear-gradient(90deg, rgba(0, 0, 0, 0.34), transparent 8%, transparent 92%, rgba(0, 0, 0, 0.4)),
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.04) 0 1px, transparent 1px 5px),
-    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.05) 0 1px, transparent 1px 4px);
+    linear-gradient(90deg, rgba(0, 0, 0, 0.3), transparent 8%, transparent 92%, rgba(0, 0, 0, 0.36)),
+    linear-gradient(to top, rgba(4, 11, 8, 0.72) 0%, rgba(4, 11, 8, 0.24) 24%, transparent 48%);
+}
+
+.curtain.has-cloth .sheet::after {
+  background:
+    linear-gradient(to top, rgba(4, 11, 8, 0.62) 0%, rgba(4, 11, 8, 0.16) 24%, transparent 46%);
 }
 
 .sheet-copy {
   position: absolute;
-  z-index: 1;
-  left: 10px;
-  right: 10px;
+  z-index: 2;
+  left: 14px;
+  right: 14px;
   bottom: calc(max(10px, env(safe-area-inset-bottom)) + 168px);
   display: grid;
-  gap: 4px;
+  gap: 5px;
   justify-items: center;
   text-align: center;
-  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.72);
+  text-shadow: 0 2px 20px rgba(0, 0, 0, 0.76);
+  transition: transform 320ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .sheet-copy i {
   font-style: normal;
   font-size: 11px;
-  font-weight: 650;
-  letter-spacing: 0.26em;
+  font-weight: 600;
+  letter-spacing: 0.22em;
   text-transform: uppercase;
-  color: var(--c, #f7f1df);
+  color: color-mix(in srgb, var(--c, #f7f1df) 72%, #fff8ea);
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.92);
 }
 
 .sheet-copy b {
   font-family: Fraunces, Georgia, serif;
   font-weight: 560;
-  font-size: clamp(22px, 2.2vw, 36px);
-  line-height: 0.9;
+  font-size: clamp(24px, 2.5vw, 40px);
+  line-height: 0.92;
   letter-spacing: -0.03em;
 }
 
 .sheet-play {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(247, 241, 223, 0.24);
+  background: rgba(5, 14, 10, 0.42);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   font-style: normal;
-  font-size: 13px;
+  font-size: 12px;
+  font-weight: 500;
   letter-spacing: 0.04em;
   color: #f7f1df;
+  transition: border-color 220ms ease, background-color 220ms ease, transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sheet:hover .sheet-copy {
+    transform: translateY(-6px);
+  }
+  .sheet:hover .sheet-play {
+    border-color: var(--c, #e2b43a);
+    background: rgba(7, 21, 16, 0.68);
+  }
 }
 
 .sheet:focus-visible {
@@ -152,9 +203,9 @@ body.at-home .nav {
 .curtain-controls {
   position: absolute;
   z-index: 3;
-  left: 10px;
-  right: 10px;
-  bottom: calc(max(8px, env(safe-area-inset-bottom)) + 64px);
+  left: 12px;
+  right: 12px;
+  bottom: calc(max(8px, env(safe-area-inset-bottom)) + 66px);
   display: flex;
   justify-content: space-between;
   pointer-events: none;
@@ -166,7 +217,6 @@ body.at-home .nav {
   min-height: 44px;
   border: 0;
   border-radius: 999px;
-  background: rgba(5, 8, 10, 0.55);
   color: #f7f1df;
   cursor: pointer;
 }
@@ -174,8 +224,17 @@ body.at-home .nav {
 .curtain-controls button {
   width: 44px;
   padding: 0;
-  font-size: 28px;
+  font-size: 26px;
   line-height: 1;
+  border: 1px solid rgba(247, 241, 223, 0.2);
+  background: rgba(5, 14, 10, 0.56);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: transform 140ms ease, border-color 180ms ease;
+}
+
+.curtain-controls button:active {
+  transform: scale(0.94);
 }
 
 .curtain-controls button:focus-visible,
@@ -205,20 +264,21 @@ body.at-home .nav {
 
 .curtain-marks button::before {
   content: "";
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  background: rgba(247, 241, 223, 0.45);
+  background: rgba(247, 241, 223, 0.42);
   display: block;
   margin: 0 auto;
+  transition: width 260ms cubic-bezier(0.16, 1, 0.3, 1), background-color 220ms ease;
 }
 
 .curtain-marks button[aria-current="true"]::before {
-  width: 10px;
-  height: 10px;
-  background: #f7f1df;
-  outline: 2px solid #f7f1df;
-  outline-offset: 3px;
+  width: 24px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--gold, #e2b43a);
+  box-shadow: 0 0 12px rgba(226, 180, 58, 0.5);
 }
 
 .curtain.is-spread .curtain-controls,
@@ -227,13 +287,13 @@ body.at-home .nav {
 }
 
 .curtain.is-spread .sheet-copy {
-  bottom: calc(max(10px, env(safe-area-inset-bottom)) + 78px);
+  bottom: calc(max(10px, env(safe-area-inset-bottom)) + 82px);
 }
 
 .curtain-leader {
   position: absolute;
   z-index: 3;
-  top: calc(max(12px, env(safe-area-inset-top)) + 72px);
+  top: calc(max(12px, env(safe-area-inset-top)) + 74px);
   left: 0;
   right: 0;
   margin: 0;
@@ -248,13 +308,13 @@ body.at-home .nav {
 @media (max-width: 800px) {
   .curtain-track { gap: 8px; }
   .sheet { flex-basis: 90%; scroll-snap-align: start; }
-  .sheet-copy { bottom: calc(max(10px, env(safe-area-inset-bottom)) + 132px); }
-  .sheet-copy b { font-size: clamp(26px, 7vw, 36px); }
+  .sheet-copy { bottom: calc(max(10px, env(safe-area-inset-bottom)) + 168px); }
+  .sheet-copy b { font-size: clamp(28px, 7.6vw, 38px); }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .curtain-track { scroll-behavior: smooth; }
-  .sheet img { transition: scale 0.45s cubic-bezier(0.16, 1, 0.3, 1); }
+  .sheet img { transition: scale 0.45s cubic-bezier(0.16, 1, 0.3, 1), opacity 380ms ease; }
   .sheet:active img { scale: 1.035; }
   body.at-home h1 {
     animation: medal-arrive 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
