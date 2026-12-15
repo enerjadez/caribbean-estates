@@ -1,5 +1,5 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
-import { stopBetsTable } from "./cards.js?v=2";
+import { stopBetsTable } from "./cards.js?v=3";
 
 const HOUSES = [
   { id: "jamaica", color: 0xe2b43a, crest: "assets/jamaica.jpg" },

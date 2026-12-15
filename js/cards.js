@@ -704,13 +704,21 @@ const FACE_VERT = /* glsl */ `
   }
 `;
 
+// banana-relight-card inspired Physical Relighting + 3D POM + Self-Shadow + SAR Etch + Optical Loupe Shader
 const FACE_FRAG = /* glsl */ `
   precision highp float;
   uniform sampler2D uMap;
+  uniform sampler2D uGBuf;
+  uniform float uHasGBuf;
   uniform float uRarity;
   uniform float uTime;
   uniform vec3 uTeamColor;
   uniform float uHover;
+  uniform vec2 uTilt;
+  uniform float uIsLoupe;
+  uniform float uWavePos;
+  uniform vec3 uLoupe;
+
   varying vec2 vUv;
   varying vec3 vViewNormal;
   varying vec3 vViewTangent;
@@ -718,6 +726,10 @@ const FACE_FRAG = /* glsl */ `
   varying vec3 vViewPos;
 
   const float PI = 3.14159265;
+  const vec2 ART_MIN = vec2(0.0625, 0.23184);
+  const vec2 ART_SIZE = vec2(0.875, 0.72067);
+  const float CROP_BOT = 0.106205;
+  const float CROP_VIS = 0.863839;
 
   float hash21(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
@@ -725,216 +737,505 @@ const FACE_FRAG = /* glsl */ `
     return fract(p.x * p.y);
   }
 
-  // Physically inspired Airy thin-film optical interference across RGB wavelengths (650nm, 510nm, 440nm)
-  vec3 thinFilmSpectrum(float opd) {
-    vec3 phase = (6.28318 * opd) / vec3(0.65, 0.51, 0.44);
-    vec3 irid = 0.5 + 0.5 * cos(phase + vec3(0.0, 0.35, 0.75));
-    // Boost chromatic purity slightly while keeping highlights luminous champagne-white
-    return mix(vec3(dot(irid, vec3(0.3, 0.59, 0.11))), irid, 1.28);
+  vec3 holoSpectrum(float t) {
+    return 0.5 + 0.5 * cos(6.28318 * (t + vec3(0.0, 0.33, 0.67)));
   }
 
-  // GGX / Trowbridge-Reitz microfacet specular distribution for authentic studio foil & clearcoat
-  float D_GGX(float ndoth, float roughness) {
+  // Half-texel guarded G-Buffer samplers (left = OpenGL normal RGB, right = R:Depth, G:Mask, B:Bevel)
+  vec2 gLeftUv(vec2 uv) {
+    vec2 c = clamp(uv, vec2(0.005, 0.004), vec2(0.995, 0.996));
+    return vec2(c.x * 0.5, c.y);
+  }
+  vec2 gRightUv(vec2 uv) {
+    vec2 c = clamp(uv, vec2(0.005, 0.004), vec2(0.995, 0.996));
+    return vec2(0.5 + c.x * 0.5, c.y);
+  }
+
+  vec3 sampleGBufNormal(vec2 imgUv) { return texture2D(uGBuf, gLeftUv(imgUv)).rgb; }
+  vec3 sampleGBufAux(vec2 imgUv)    { return texture2D(uGBuf, gRightUv(imgUv)).rgb; }
+  float sampleDepth(vec2 imgUv)     { return texture2D(uGBuf, gRightUv(imgUv)).r; }
+
+  // Cook-Torrance GGX Microfacet Specular BRDF
+  float ggxSpecular(vec3 N, vec3 V, vec3 L, float roughness) {
+    vec3 H = normalize(V + L);
+    float NdotH = max(dot(N, H), 0.0);
+    float NdotV = max(dot(N, V), 0.001);
+    float NdotL = max(dot(N, L), 0.001);
     float a = roughness * roughness;
     float a2 = a * a;
-    float d = (ndoth * ndoth) * (a2 - 1.0) + 1.0;
-    return a2 / max(PI * d * d, 0.0008);
+    float denom = NdotH * NdotH * (a2 - 1.0) + 1.0;
+    float D = a2 / (PI * denom * denom + 1e-5);
+    float k = (roughness + 1.0) * (roughness + 1.0) * 0.125;
+    float Gv = NdotV / (NdotV * (1.0 - k) + k);
+    float Gl = NdotL / (NdotL * (1.0 - k) + k);
+    return (D * Gv * Gl) / (4.0 * NdotV * NdotL + 0.001);
   }
 
   float F_Schlick(float cosTheta, float f0) {
     return f0 + (1.0 - f0) * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
   }
 
-  // Analytical studio softbox lightformer reflection (mimics overhead & diagonal HDR gallery strip lights!)
+  // Analytical studio softbox lightformer reflections for engraved outer frame & metallic foil bevels
   vec3 sampleStudioSoftboxes(vec3 R, float sharpness) {
-    // 1. Primary overhead warm champagne gallery softbox (creates sweeping liquid sheen on tilt)
     float s1 = exp(-pow(R.x * 1.15 - R.y * 0.42 + 0.18, 2.0) * sharpness)
              * smoothstep(-0.35, 0.55, R.y + 0.25)
              * smoothstep(-0.1, 0.55, R.z);
-    // 2. Narrow diagonal gold accent key strip (razor glint when turning card through light)
     float s2 = exp(-pow(R.x * 0.65 + R.y * 1.25 - 0.55, 2.0) * (sharpness * 1.65))
              * smoothstep(-0.2, 0.5, R.z);
-    // 3. Cool Port Edward coastal moon rim softbox from upper-right
     float s3 = exp(-pow(R.x * 0.95 - R.y * 0.82 - 0.58, 2.0) * (sharpness * 1.15))
              * smoothstep(-0.2, 0.5, R.z);
-    return vec3(1.0, 0.95, 0.84) * s1 * 1.15
-         + vec3(1.0, 0.87, 0.58) * s2 * 0.95
-         + vec3(0.68, 0.84, 1.0) * s3 * 0.58;
+    return vec3(1.0, 0.95, 0.84) * s1 * 1.05
+         + vec3(1.0, 0.87, 0.58) * s2 * 0.88
+         + vec3(0.68, 0.84, 1.0) * s3 * 0.52;
   }
 
-  // Procedural emboss / deboss relief heightfield matching paintCardFaceTexture borders & cost seal!
-  float reliefHeight(vec2 uv) {
-    // Outer hot-stamped border frame (x/y near 0.03..0.065)
+  // Parallax Occlusion Mapping (centered zero-plane pivot + linear raymarch + 5-step binary refinement + edge guard)
+  vec2 parallaxOcclusion(vec2 imgUv, vec2 artUv, vec3 viewDir, float depthAmp, float sealPin, out float hitDepth) {
+    float edgeDist = min(min(artUv.x, 1.0 - artUv.x), min(artUv.y, 1.0 - artUv.y));
+    float borderGuard = smoothstep(0.0, 0.062, edgeDist) * (1.0 - sealPin);
+    float amp = depthAmp * borderGuard;
+    if (amp < 0.0005 || uHasGBuf < 0.5) {
+      hitDepth = sampleDepth(imgUv);
+      return imgUv;
+    }
+
+    vec2 maxShift = (viewDir.xy / max(viewDir.z, 0.52)) * amp;
+    vec2 startUv = imgUv + maxShift * 0.55;
+    vec2 endUv   = imgUv - maxShift * 0.45;
+    float steps = uIsLoupe > 0.5 ? 20.0 : 10.0;
+    vec2 deltaUv = (endUv - startUv) / steps;
+
+    float curLayer = 1.0;
+    float layerStep = 1.0 / steps;
+    vec2 curUv = startUv;
+    float curH = sampleDepth(curUv);
+
+    for (int i = 0; i < 20; i++) {
+      if (float(i) >= steps || curLayer <= curH) break;
+      curUv += deltaUv;
+      curLayer -= layerStep;
+      curH = sampleDepth(curUv);
+    }
+
+    vec2 loUv = curUv - deltaUv;
+    vec2 hiUv = curUv;
+    float loL = curLayer + layerStep;
+    float hiL = curLayer;
+    for (int j = 0; j < 5; j++) {
+      vec2 midUv = 0.5 * (loUv + hiUv);
+      float midL = 0.5 * (loL + hiL);
+      float midH = sampleDepth(midUv);
+      if (midL > midH) { loUv = midUv; loL = midL; }
+      else             { hiUv = midUv; hiL = midL; }
+    }
+
+    vec2 finalUv = 0.5 * (loUv + hiUv);
+    hitDepth = sampleDepth(finalUv);
+    return clamp(finalUv, vec2(0.004), vec2(0.996));
+  }
+
+  // Smooth 10-step clamped penumbra relief self-shadowing toward dynamic spotlight
+  float reliefShadow(vec2 imgUv, float baseH, vec3 lightDir, float depthAmp, float strength) {
+    if (strength <= 0.001 || depthAmp <= 0.001 || uHasGBuf < 0.5) return 1.0;
+    vec2 rayDir = lightDir.xy / max(lightDir.z, 0.55);
+    float rayLen = length(rayDir);
+    if (rayLen > 1.35) rayDir *= (1.35 / rayLen);
+    vec2 stepUv = rayDir * min(depthAmp, 0.085) * 0.058;
+    float occ = 0.0;
+    float wSum = 0.0;
+    for (int i = 1; i <= 10; i++) {
+      float fi = float(i);
+      float t = fi / 10.0;
+      float sH = sampleDepth(imgUv + stepUv * fi);
+      float rayH = baseH + max(lightDir.z, 0.45) * (t * 0.24);
+      float diff = sH - rayH;
+      float w = 1.0 - t * 0.72;
+      occ += smoothstep(0.012, 0.22, diff) * w;
+      wSum += w;
+    }
+    float softOcc = clamp((occ / max(wSum, 0.001)) * 1.45, 0.0, 1.0);
+    return clamp(1.0 - softOcc * strength, 0.36, 1.0);
+  }
+
+  // Multi-layer Cosmos 4-Point Starlight Glitter
+  float cosmosSparkle(vec2 uv, vec2 tilt, float mask, float aspect) {
+    float stars = 0.0;
+    vec2 aspUv = vec2(uv.x * aspect, uv.y);
+    vec2 aspTilt = vec2(tilt.x * aspect, tilt.y);
+    for (int layer = 0; layer < 2; layer++) {
+      float fl = float(layer);
+      vec2 grid = (aspUv + aspTilt * (0.048 + fl * 0.036)) * (34.0 + fl * 26.0);
+      vec2 id = floor(grid);
+      vec2 f = fract(grid) - 0.5;
+      float rnd = hash21(id + fl * 17.3);
+      vec2 off = vec2(hash21(id * 1.7 + 3.1), hash21(id * 2.3 + 9.7)) - 0.5;
+      vec2 p = f - off * 0.55;
+      float d = length(p);
+      float crossFlare = exp(-abs(p.x) * 30.0) * exp(-abs(p.y) * 6.0)
+                       + exp(-abs(p.y) * 30.0) * exp(-abs(p.x) * 6.0);
+      float core = smoothstep(0.15, 0.0, d);
+      float twinkle = pow(0.5 + 0.5 * sin(rnd * 25.0 + tilt.x * 11.0 - tilt.y * 9.0 + uTime * 1.5), 5.0);
+      stars += step(0.76, rnd) * (core + crossFlare * 0.64) * twinkle;
+    }
+    return stars * mix(1.0, 0.28, mask);
+  }
+
+  // Vintage Collector Cosmos Holo Bokeh Discs (floating in background depth plane)
+  float cosmosOrbs(vec2 uv, vec2 tilt, float mask, float aspect) {
+    vec2 aspUv = vec2(uv.x * aspect, uv.y);
+    vec2 grid = (aspUv + vec2(tilt.x * aspect, tilt.y) * 0.064) * 14.0;
+    vec2 id = floor(grid);
+    vec2 f = fract(grid) - 0.5;
+    float rnd = hash21(id + 41.7);
+    vec2 off = (vec2(hash21(id * 2.1 + 1.3), hash21(id * 1.4 + 8.9)) - 0.5) * 0.40;
+    float rad = 0.14 + 0.16 * hash21(id + 9.2);
+    float d = length(f - off);
+    float disc = smoothstep(rad, rad - 0.035, d);
+    float catchAng = pow(0.5 + 0.5 * sin(rnd * 19.0 + tilt.x * 9.5 - tilt.y * 8.0), 3.2);
+    return step(0.56, rnd) * disc * catchAng * (1.0 - mask * 0.82);
+  }
+
+  // Tactile Japanese SAR Topographic Silk Relief Grain (Nyquist-safe contour shimmer + fine grooves under 2.38x Loupe)
+  float sarMicroEtch(vec2 uv, float depth, vec2 nXY, float aspect, float inLens, vec2 tilt) {
+    vec2 eUv = vec2(uv.x * aspect, uv.y);
+    float tiltFade = 1.0 - 0.58 * clamp(length(tilt) * 0.46, 0.0, 1.0);
+    float flow1 = eUv.x * 0.78 + eUv.y * 0.56 + 0.055 * sin(eUv.y * 8.5 + eUv.x * 5.0) + depth * 0.52 + dot(nXY, vec2(0.08, -0.07));
+    float flow2 = eUv.x * 0.52 - eUv.y * 0.82 + 0.045 * cos(eUv.x * 7.5 - eUv.y * 6.0) - depth * 0.38;
+    float silk = (0.5 + 0.5 * sin(flow1 * 116.0)) * 0.65 + (0.5 + 0.5 * sin(flow2 * 102.0)) * 0.35;
+    float fineGroove = 0.5 + 0.5 * sin(flow1 * 260.0 + dot(nXY, vec2(4.0, -3.5)));
+    float pattern = mix(silk * tiltFade, mix(silk, fineGroove, 0.65), inLens);
+    float reliefWeight = mix(0.26, 1.0, smoothstep(0.08, 0.52, length(nXY)));
+    return pattern * reliefWeight;
+  }
+
+  // Procedural emboss / deboss relief heightfield for outer border frame, inner window mat, cost seal & house gem
+  float frameRelief(vec2 uv) {
     float outerBox = max(abs(uv.x - 0.5) * 2.0, abs(uv.y - 0.5) * 2.0);
     float outerRidge = exp(-pow((outerBox - 0.935) * 42.0, 2.0));
-
-    // Inner recessed portrait window mat bevel (artX=32/512=0.0625, artY=[34..550]/716 -> v=[0.232..0.952])
     float dxArt = max(0.0625 - uv.x, uv.x - 0.9375);
     float dyArt = max(0.232 - uv.y, uv.y - 0.952);
-    float artDist = max(dxArt, dyArt);
-    float artBevel = -exp(-pow(artDist * 70.0, 2.0)) * 0.85;
-
-    // Embossed circular cost seal top-right (canvas 450, 64 -> uv 0.879, 0.911)
+    float artBevel = -exp(-pow(max(dxArt, dyArt) * 70.0, 2.0)) * 0.85;
     vec2 sealDelta = (uv - vec2(0.879, 0.911)) * vec2(1.0, 1.4);
     float sealDist = length(sealDelta);
     float sealDome = smoothstep(0.056, 0.036, sealDist) * 0.9 + exp(-pow((sealDist - 0.046) * 85.0, 2.0)) * 0.7;
-
-    // House jewel cabochon top-left (canvas 56, 58 -> uv 0.109, 0.919)
     vec2 gemDelta = (uv - vec2(0.109, 0.919)) * vec2(1.0, 1.4);
     float gemDome = smoothstep(0.025, 0.008, length(gemDelta)) * 0.8;
-
     return outerRidge * 0.75 + artBevel + sealDome + gemDome;
   }
 
   void main() {
-    vec4 tex = texture2D(uMap, vUv);
-    vec3 albedo = tex.rgb;
-    vec3 N0 = normalize(vViewNormal);
-    vec3 T = normalize(vViewTangent);
-    vec3 B = normalize(vViewBitangent);
-    vec3 V = normalize(vViewPos);
-
-    // Region masks matching paintCardFaceTexture UV layout
-    float artX = smoothstep(0.056, 0.074, vUv.x) * (1.0 - smoothstep(0.926, 0.944, vUv.x));
-    float artY = smoothstep(0.224, 0.242, vUv.y) * (1.0 - smoothstep(0.944, 0.960, vUv.y));
-    float inArt = artX * artY;
-    float inFrame = clamp(1.0 - inArt, 0.0, 1.0);
-    float inNameplate = (1.0 - smoothstep(0.205, 0.23, vUv.y)) * smoothstep(0.045, 0.075, vUv.y)
-                      * smoothstep(0.08, 0.14, vUv.x) * (1.0 - smoothstep(0.86, 0.92, vUv.x));
-    float borderEdge = clamp(inFrame - inNameplate * 0.86, 0.0, 1.0);
-
-    // Compute procedural micro-embossed surface normal (gives raised foil frames & seals real 3D light catch!)
-    float eps = 0.0032;
-    float hC = reliefHeight(vUv);
-    float dHx = (reliefHeight(vUv + vec2(eps, 0.0)) - hC) / eps;
-    float dHy = (reliefHeight(vUv + vec2(0.0, eps)) - hC) / eps;
-    float reliefStrength = uRarity > 0.5 ? 0.022 : 0.010;
-    vec3 N = normalize(N0 - (T * dHx + B * dHy) * reliefStrength);
-
-    // Tangent-space view vector for subtle physical holographic parallax depth beneath the lacquer
-    vec2 viewTan = vec2(dot(V, T), dot(V, B));
-    float ndotv = clamp(dot(N, V), 0.001, 1.0);
-    float fresnel = F_Schlick(ndotv, 0.04);
-    vec3 R = reflect(-V, N);
-    float tiltX = R.x;
-    float tiltY = R.y;
-    float luma = dot(albedo, vec3(0.299, 0.587, 0.114));
-
-    // Three-point luxury museum lighting rig (warm key, cool coastal fill, grazing rim, subtle living lantern drift)
-    vec3 keyDir = normalize(vec3(-0.42 + sin(uTime * 0.45) * 0.08, 0.58 + cos(uTime * 0.35) * 0.05, 0.69));
-    vec3 fillDir = normalize(vec3(0.62, -0.18, 0.76));
-    vec3 rimDir = normalize(vec3(0.54, 0.42, -0.45));
-
-    float ndotlKey = clamp(dot(N, keyDir), 0.0, 1.0);
-    float ndotlFill = clamp(dot(N, fillDir), 0.0, 1.0);
-
-    // Real directional sculpting (warm key + cool shadow fill -> card physically catches light & shadow as it turns!)
-    vec3 diffuseLight = vec3(0.46, 0.47, 0.49)
-                      + vec3(0.68, 0.63, 0.54) * ndotlKey
-                      + vec3(0.14, 0.19, 0.25) * ndotlFill;
-
-    // Subtle velvet shadow vignette along edges when steeply angled
-    float angleSculpt = mix(0.84, 1.04, pow(ndotv, 0.45));
-    vec3 col = albedo * diffuseLight * angleSculpt;
-
-    // GGX specular lobes (key light + fill light + analytical studio softboxes)
-    vec3 Hkey = normalize(keyDir + V);
-    float ndothKey = clamp(dot(N, Hkey), 0.0, 1.0);
-    float clearcoatSpec = D_GGX(ndothKey, 0.15) * F_Schlick(clamp(dot(Hkey, V), 0.0, 1.0), 0.05) * 0.16;
-
-    if (uRarity < 0.5) {
-      // COMMON (0): Fine cotton-rag matte collector cardstock with authentic tactile paper grain. Zero hologram/glow.
-      float tooth = (hash21(floor(vUv * vec2(260.0, 360.0))) - 0.5) * 0.036;
-      float paperSheen = D_GGX(ndothKey, 0.68) * 0.06;
-      col += vec3(tooth) + vec3(1.0, 0.96, 0.88) * paperSheen;
-    } else if (uRarity < 1.5) {
-      // WILD (1): Living emerald/house-tinted metallic rim + satin lacquer softbox sweep. Not prismatic.
-      vec3 softbox = sampleStudioSoftboxes(R, 9.5);
-      float angle = atan(vUv.y - 0.5, vUv.x - 0.5);
-      float pulse = 0.58 + 0.42 * sin(angle * 2.0 - uTime * 2.1 + tiltX * 4.5);
-      float outerRim = 1.0 - (smoothstep(0.02, 0.068, vUv.x) * (1.0 - smoothstep(0.932, 0.98, vUv.x))
-                            * smoothstep(0.018, 0.056, vUv.y) * (1.0 - smoothstep(0.944, 0.982, vUv.y)));
-      float edgeBand = clamp(outerRim * 1.15 + borderEdge * 0.38, 0.0, 1.0);
-      col += uTeamColor * edgeBand * (0.34 * pulse + 0.55 * fresnel + dot(softbox, vec3(0.33)) * 0.62);
-      col += mix(uTeamColor, vec3(1.0, 0.96, 0.86), 0.55) * inArt * softbox * (0.14 + 0.22 * luma);
-      col += vec3(1.0, 0.97, 0.90) * clearcoatSpec * (0.55 + 0.8 * borderEdge);
-    } else if (uRarity < 2.5) {
-      // ELDER (2): Antique museum-varnish brushed brass & cedar-box patina with warm softbox sheen
-      vec3 softbox = sampleStudioSoftboxes(R, 6.2);
-      float patina = 0.80 + 0.20 * sin(vUv.x * 46.0 + vUv.y * 28.0);
-      vec3 oldGold = vec3(0.96, 0.79, 0.42);
-      float brassSpec = D_GGX(ndothKey, 0.30) * 0.12;
-      col += oldGold * softbox * patina * (0.20 * inArt * (0.35 + 0.65 * luma) + 0.52 * borderEdge);
-      col += oldGold * (brassSpec + fresnel * 0.30) * (0.35 + 0.65 * borderEdge);
-    } else if (uRarity < 3.5) {
-      // RARE (3): Crystalline jewel lacquer — crisp faceted sapphire-gold specular reflections & pinpoint sparkle
-      vec3 softbox = sampleStudioSoftboxes(R, 14.0);
-      vec2 pUv = vUv + viewTan * 0.016;
-      float facet = 0.5 + 0.5 * sin((pUv.x * 52.0 - pUv.y * 52.0) + tiltX * 9.5 + tiltY * 5.0);
-      vec3 jewelTint = mix(vec3(0.76, 0.93, 1.0), vec3(1.0, 0.91, 0.70), facet);
-      float sharpGlint = D_GGX(ndothKey, 0.14) * 0.22;
-      col += jewelTint * softbox * inArt * (0.22 + 0.42 * luma) * (0.88 + 0.32 * uHover);
-      col += mix(vec3(0.95, 0.98, 1.0), jewelTint, 0.45) * borderEdge * (softbox * 0.65 + fresnel * 0.45 + sharpGlint);
-      col += vec3(1.0, 0.98, 0.94) * clearcoatSpec * 0.95;
-    } else if (uRarity < 4.5) {
-      // S RANK (4): Heavy 24k molten gold leaf — anisotropic brushed metallic GGX + warm HDR gallery lightformers
-      vec3 softbox = sampleStudioSoftboxes(R, 11.0);
-      vec2 pUv = vUv + viewTan * 0.018;
-      // Anisotropic micro-brushed gold grain catching light along diagonal sweep
-      float brush = 0.72 + 0.28 * sin((pUv.x * 110.0 + pUv.y * 44.0) + tiltX * 14.0);
-      float flake = pow(hash21(floor(pUv * vec2(126.0, 176.0))), 16.0) * (0.25 + 1.55 * dot(softbox, vec3(0.33)));
-      vec3 goldRich = mix(vec3(0.92, 0.64, 0.14), vec3(1.0, 0.95, 0.68), clamp(dot(softbox, vec3(0.4)) + fresnel * 0.55, 0.0, 1.0));
-      float goldSpec = D_GGX(ndothKey, 0.18) * 0.24;
-
-      // Heavy hot-stamped 24k gold frame gleaming dramatically with studio softboxes
-      col += goldRich * borderEdge * (0.16 + softbox * 0.78 + fresnel * 0.48 + goldSpec * 0.8) * brush;
-      // Molten gilded foil lifting portrait highlights while preserving deep oil shadows
-      col += goldRich * inArt * (softbox * (0.18 + 0.62 * luma) * brush + flake * 0.65);
-      col += vec3(1.0, 0.96, 0.80) * clearcoatSpec * 1.1;
-    } else {
-      // ULTRA RARE (5): True optical thin-film parallax hologram (old Yu-Gi-Oh Ultra/Secret foil + HDR studio softboxes!)
-      vec3 softbox = sampleStudioSoftboxes(R, 12.5);
-      // Parallax-shifted foil plane sitting microscopically beneath the gloss lacquer
-      vec2 holoUv = vUv + viewTan * 0.026;
-      vec2 sparkUv = vUv + viewTan * 0.040;
-
-      // Dual crossed micro-diffraction grating (authentic Secret/Ultra diagonal etched pattern)
-      float diagA = 0.5 + 0.5 * sin((holoUv.x * 124.0 + holoUv.y * 96.0) + tiltX * 18.0 + tiltY * 8.0);
-      float diagB = 0.5 + 0.5 * sin((holoUv.x * 88.0 - holoUv.y * 112.0) - tiltX * 14.0 + tiltY * 12.0);
-      float grating = mix(diagA, diagA * diagB, 0.54);
-
-      // True angle-dependent thin-film optical path difference (OPD shifts smoothly across full prism on tilt!)
-      float opd = 0.82 * ndotv + (holoUv.x * 0.58 - holoUv.y * 0.42) + tiltX * 1.35 + tiltY * 0.78 + sin(uTime * 0.55) * 0.03;
-      vec3 prism1 = thinFilmSpectrum(opd);
-      vec3 prism2 = thinFilmSpectrum(opd + 0.22 + diagB * 0.14);
-      vec3 prism = mix(prism1, prism2, 0.45);
-
-      // Pinpoint holographic starlight micro-flakes embedded at deeper parallax layer
-      vec2 cell = floor(sparkUv * vec2(84.0, 118.0));
-      float rnd = hash21(cell);
-      float sparkWave = sin(rnd * 32.0 + tiltX * 19.0 + tiltY * 13.0 + uTime * 1.4);
-      float sparkle = step(0.94, rnd) * smoothstep(0.65, 1.0, sparkWave);
-
-      float softLuma = dot(softbox, vec3(0.34, 0.34, 0.32));
-      float anglePower = clamp(0.22 + abs(tiltX) * 1.35 + abs(tiltY) * 1.05 + softLuma * 0.65 + uHover * 0.22, 0.22, 1.35);
-
-      // Deep oil shadows stay rich obsidian; midtones & highlights ignite with moving thin-film prism + HDR studio beams
-      float artFoil = inArt * (0.14 + 0.86 * luma);
-      col += prism * artFoil * ((0.11 + 0.34 * grating) * anglePower + softbox * 0.52);
-      col += mix(prism, vec3(1.0, 0.97, 0.88), 0.48) * inArt * sparkle * (0.62 + 0.65 * anglePower);
-
-      // Raised embossed prism-gold outer border + seal catching razor-sharp HDR studio light
-      col += mix(vec3(1.0, 0.88, 0.48), prism, 0.50) * borderEdge * (0.20 + softbox * 0.85 + fresnel * 0.52);
-      col += vec3(1.0, 0.98, 0.92) * clearcoatSpec * 1.25;
+    float cardAspect = 0.715;
+    // Optional 2.38x Optical Jeweler's Loupe UV magnification (active inside 3D Loupe when toggled)
+    vec2 baseUv = vUv;
+    float lensOpen = clamp(uLoupe.z, 0.0, 1.0);
+    float lensR = 0.215 * lensOpen;
+    vec2 dLensVec = vec2((vUv.x - uLoupe.x) * cardAspect, vUv.y - uLoupe.y);
+    float rLens = length(dLensVec);
+    float inLens = 0.0;
+    if (lensOpen > 0.005 && rLens < lensR) {
+      inLens = 1.0;
+      float rNorm = rLens / max(lensR, 0.001);
+      float magInv = mix(0.41, 0.465, rNorm * rNorm);
+      baseUv = clamp(uLoupe.xy + (vUv - uLoupe.xy) * magInv, vec2(0.006), vec2(0.994));
     }
 
-    // Grazing Fresnel studio rim light kissing the card's raised edges
-    float rimCatch = pow(clamp(dot(N, normalize(rimDir + V)), 0.0, 1.0), 5.0) * fresnel;
-    col += mix(vec3(1.0, 0.94, 0.82), uTeamColor, 0.55) * rimCatch * (uRarity > 0.5 ? 0.58 : 0.14);
+    // Region masks matching paintCardFaceTexture UV layout
+    float artX = smoothstep(0.059, 0.068, baseUv.x) * (1.0 - smoothstep(0.932, 0.941, baseUv.x));
+    float artY = smoothstep(0.228, 0.237, baseUv.y) * (1.0 - smoothstep(0.948, 0.956, baseUv.y));
+    float inArt = artX * artY;
+    float inFrame = clamp(1.0 - inArt, 0.0, 1.0);
+    float inNameplate = (1.0 - smoothstep(0.205, 0.23, baseUv.y)) * smoothstep(0.045, 0.075, baseUv.y)
+                      * smoothstep(0.08, 0.14, baseUv.x) * (1.0 - smoothstep(0.86, 0.92, baseUv.x));
+    float borderEdge = clamp(inFrame - inNameplate * 0.86, 0.0, 1.0);
 
-    gl_FragColor = vec4(col, tex.a);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
+    // Pin stamped cost seal & house gem so numbers stay razor-sharp while painting glides in 3D behind them
+    float sealDist = length((baseUv - vec2(0.879, 0.911)) * vec2(1.0, 1.4));
+    float gemDist  = length((baseUv - vec2(0.109, 0.919)) * vec2(1.0, 1.4));
+    float sealPin  = clamp(smoothstep(0.068, 0.048, sealDist) + smoothstep(0.036, 0.022, gemDist), 0.0, 1.0);
+
+    // Tangent-space perspective view vector driven by physical card rotation + hover tilt
+    vec2 artUv = clamp((baseUv - ART_MIN) / ART_SIZE, vec2(0.0), vec2(1.0));
+    vec2 imgUv = vec2(artUv.x, CROP_BOT + artUv.y * CROP_VIS);
+    vec2 tilt = clamp(uTilt, vec2(-1.45), vec2(1.45));
+    vec2 centered = artUv - 0.5;
+    vec3 camPos = vec3(-tilt.x * 1.12, tilt.y * 1.12, 1.25);
+    vec3 Vtan = normalize(camPos - vec3(centered.x * 0.42 * 0.75, centered.y * 0.42, 0.0));
+
+    // Per-rarity POM depth amplitude (stronger in Loupe, crisp on table)
+    float tierDepth = uRarity >= 4.5 ? 0.072
+                    : uRarity >= 3.5 ? 0.066
+                    : uRarity >= 2.5 ? 0.060
+                    : uRarity >= 1.5 ? 0.052
+                    : uRarity >= 0.5 ? 0.052
+                    : 0.036;
+    float pomDepth = tierDepth * mix(0.62, 1.0, uIsLoupe) * inArt;
+
+    float hitDepth = 0.5;
+    vec2 pomImgUv = parallaxOcclusion(imgUv, artUv, Vtan, pomDepth, sealPin, hitDepth);
+    vec2 pomArtUv = vec2(pomImgUv.x, (pomImgUv.y - CROP_BOT) / CROP_VIS);
+    vec2 pomFaceUv = mix(baseUv, ART_MIN + clamp(pomArtUv, vec2(0.002), vec2(0.998)) * ART_SIZE, inArt * (1.0 - sealPin));
+
+    // Decode linear texture sample back to perceptual sRGB so banana-relight-card glare-free sculpting preserves 1:1 oil pigment color!
+    vec4 texPom = texture2D(uMap, pomFaceUv);
+    vec4 texFlat = texture2D(uMap, baseUv);
+    vec3 albedo = pow(max(texPom.rgb, vec3(0.0)), vec3(1.0 / 2.2));
+    vec3 flat2D = pow(max(texFlat.rgb, vec3(0.0)), vec3(1.0 / 2.2));
+
+    // Sample calibrated G-Buffer (normal, depth, foreground subject mask, bevel)
+    vec3 rawN = sampleGBufNormal(pomImgUv);
+    vec3 aux  = sampleGBufAux(pomImgUv);
+    float mask = mix(0.5, aux.g, uHasGBuf);
+
+    float normalScale = uRarity >= 3.5 ? 1.30 : uRarity >= 1.5 ? 1.16 : uRarity >= 0.5 ? 1.08 : 0.86;
+    vec3 N_art = normalize(vec3((rawN.xy * 2.0 - 1.0) * normalScale, max(rawN.z * 2.0 - 1.0, 0.22)));
+
+    // Outer frame & cost seal embossed normal
+    float eps = 0.0032;
+    float hF = frameRelief(baseUv);
+    float dFx = (frameRelief(baseUv + vec2(eps, 0.0)) - hF) / eps;
+    float dFy = (frameRelief(baseUv + vec2(0.0, eps)) - hF) / eps;
+    float fStrength = uRarity > 0.5 ? 0.024 : 0.011;
+    vec3 N_frame = normalize(vec3(-dFx * fStrength, -dFy * fStrength, 1.0));
+
+    float artActive = inArt * (1.0 - sealPin) * uHasGBuf;
+    vec3 N = normalize(mix(N_frame, N_art, artActive));
+
+    // Dynamic spotlight orbits with card tilt + gentle gallery lantern drift
+    vec3 lightPos = vec3(
+      -0.46 + tilt.x * 1.15 + sin(uTime * 0.45) * 0.12,
+      0.58 - tilt.y * 0.95 + cos(uTime * 0.35) * 0.08,
+      1.35
+    );
+    vec3 surfPos = vec3(centered.x * 1.5, centered.y * 2.0, (hitDepth - 0.45) * 0.42 * artActive);
+    vec3 toLight = lightPos - surfPos;
+    float dist = length(toLight);
+    vec3 L = toLight / max(dist, 0.001);
+    vec3 H = normalize(Vtan + L);
+
+    float atten = 1.0 / (1.0 + 0.18 * dist * dist);
+    float spotBeam = smoothstep(2.6, 0.15, dist) * 0.62 + 0.38;
+    float NdotL = max(dot(N, L), 0.0);
+    float ndh = max(dot(N, H), 0.0);
+    float ndotv = clamp(dot(N, Vtan), 0.001, 1.0);
+    float fresnel = pow(1.0 - ndotv, 3.0);
+
+    // Relief self-shadowing inside art window
+    float shadowStr = uRarity >= 2.5 ? 0.58 : uRarity >= 0.5 ? 0.48 : 0.34;
+    float shadow = mix(1.0, reliefShadow(pomImgUv, hitDepth, L, pomDepth, shadowStr), artActive);
+
+    // Glare-free perceptual guards (banana-relight-card inkGuard, hiGuard & porcelain/warm skinGuard!)
+    float luma = dot(albedo, vec3(0.299, 0.587, 0.114));
+    float maxC = max(albedo.r, max(albedo.g, albedo.b));
+    float minC = min(albedo.r, min(albedo.g, albedo.b));
+    float sat  = (maxC - minC) / (maxC + 0.001);
+    float slopeMag  = length(N.xy);
+    float bevelMask = smoothstep(0.14, 0.66, slopeMag);
+    float inkGuard  = smoothstep(0.045, 0.23, luma);
+    float hiGuard   = 1.0 - smoothstep(0.79, 0.97, luma) * 0.78;
+
+    float skinHue = step(albedo.g, albedo.r) * step(albedo.b, albedo.g)
+                  * (1.0 - smoothstep(0.14, 0.36, albedo.r - albedo.b))
+                  * smoothstep(0.32, 0.84, luma);
+    float skinGuard  = clamp(skinHue * (1.0 - smoothstep(0.18, 0.38, slopeMag)), 0.0, 1.0);
+    float specSafety = 1.0 - skinGuard * 0.82;
+
+    // Angle-awakened intensity: crystal-clear painting at 0° rest, ignites dramatically as you tilt!
+    float tiltMag = length(tilt);
+    float angleWake = smoothstep(0.03, 0.44, tiltMag + uHover * 0.24);
+    float diag = dot(pomArtUv, vec2(0.72, 0.69));
+    float normalWarp = dot(N.xy, vec2(0.72, -0.58));
+    float phase = diag * 1.55 + normalWarp * 0.80 + tilt.x * 1.48 - tilt.y * 1.18;
+
+    vec3 lightColor = vec3(1.0, 0.95, 0.84);
+    vec3 rimColor = mix(vec3(0.56, 0.84, 1.0), uTeamColor, 0.48);
+    vec3 rimDir = normalize(vec3(-lightPos.x, -lightPos.y * 0.55, 0.65));
+    float rimAlign = clamp(dot(N, rimDir) * 0.5 + 0.5, 0.0, 1.0);
+
+    // View-space reflection vector for outer frame softbox catchlights
+    vec3 N0 = normalize(vViewNormal);
+    vec3 Tv = normalize(vViewTangent);
+    vec3 Bv = normalize(vViewBitangent);
+    vec3 Vview = normalize(vViewPos);
+    vec3 Nview = normalize(N0 + Tv * N.x * 0.65 + Bv * N.y * 0.65);
+    vec3 Rview = reflect(-Vview, Nview);
+
+    vec3 artCol = albedo;
+
+    if (artActive > 0.01) {
+      float relDot = dot(N, L);
+      if (uRarity < 0.5 || (uRarity >= 1.5 && uRarity < 2.5)) {
+        // FINE-ART MATTE PORTRAIT MODE (Common 0 & Elder 2): velvety museum 3D sculptural depth, zero plastic washout
+        float sculptDiff = smoothstep(-0.28, 0.84, relDot);
+        float sculptShade = mix(0.72, 1.04, mix(0.48 + 0.52 * sculptDiff, sculptDiff, mask));
+        float reliefCast = mix(1.0, shadow, mix(0.32, 0.70, mask));
+        vec3 shadowTint = mix(vec3(0.93, 0.95, 0.99), vec3(1.0), reliefCast);
+        float depthPop = mix(0.88, 1.04, smoothstep(0.08, 0.82, hitDepth));
+        float bgRecede = mix(0.92, 1.0, smoothstep(0.15, 0.85, mask));
+        artCol = albedo * sculptShade * reliefCast * shadowTint * mix(1.0, depthPop * bgRecede, 0.68);
+
+        float ridgeOnly = smoothstep(0.32, 0.76, slopeMag);
+        float metalAmt = uRarity >= 1.5 ? 0.58 : 0.24;
+        float metalCatch = clamp(mask * ridgeOnly * metalAmt, 0.0, 1.0);
+        float softSpec = ggxSpecular(N, Vtan, L, 0.28) * metalCatch * NdotL * 0.24 * shadow;
+        artCol += mix(vec3(1.0), lightColor, 0.55) * min(softSpec, 0.16) * hiGuard * specSafety;
+        artCol += rimColor * fresnel * ridgeOnly * mask * (0.35 + 0.65 * rimAlign) * (uRarity >= 1.5 ? 0.22 : 0.10) * hiGuard * specSafety;
+
+        if (uRarity >= 1.5) {
+          // Elder (2): Subtle antique museum gilded sheen along sculptural contours
+          float beam = exp(-pow((diag - 0.50 + tilt.x * 0.40 - tilt.y * 0.28), 2.0) * 28.0);
+          float bgZone = 1.0 - mask * 0.84;
+          vec3 oldGold = mix(vec3(0.96, 0.78, 0.40), vec3(1.0, 0.94, 0.76), pow(ndh, 6.0));
+          artCol += oldGold * (beam * bgZone * 0.18 + pow(ndh, 12.0) * metalCatch * 0.34) * (0.14 + 0.86 * angleWake) * inkGuard * hiGuard * specSafety;
+        }
+      } else {
+        // COLLECTOR TCG MODE (Wild 1, Rare 3, S-Rank 4, Ultra 5): deep velvet darks + bevel-gated GGX + collector foil!
+        float diffCurve = smoothstep(-0.32, 0.86, relDot);
+        float shadowMix = mix(1.0, shadow, mix(0.30, 0.82, mask));
+        float lightGain = clamp(0.92 + 0.15 * atten * spotBeam, 0.92, 1.12);
+        float sculpt = mix(0.68, lightGain, mix(0.54 + 0.46 * diffCurve, diffCurve, mask));
+        float depthSep = mix(0.90, 1.05, smoothstep(0.08, 0.86, hitDepth));
+        float bgCalm = mix(0.93, 1.0, mask);
+        vec3 shadowTint = mix(vec3(0.92, 0.94, 1.0), vec3(1.0), shadowMix * (0.4 + 0.6 * diffCurve));
+        artCol = albedo * sculpt * shadowMix * depthSep * bgCalm * shadowTint;
+
+        float tierMetal = uRarity >= 4.5 ? 0.92 : uRarity >= 3.5 ? 0.90 : uRarity >= 2.5 ? 0.78 : 0.66;
+        float metalMask = clamp(mask * (0.14 + 0.86 * bevelMask) * (0.35 + 0.65 * smoothstep(0.14, 0.74, luma)) * tierMetal, 0.0, 1.0);
+        float roughness = mix(0.36, 0.12, metalMask);
+        float specBroad = ggxSpecular(N, Vtan, L, roughness) * metalMask;
+        float specSharp = ggxSpecular(N, Vtan, L, 0.085) * metalMask * bevelMask * 0.56;
+        vec3 metalTint = mix(lightColor, albedo * 1.30 + vec3(0.10), 0.60);
+        vec3 specContrib = (specBroad * 0.36 + specSharp * 0.44) * metalTint * NdotL * shadow * atten * 1.12;
+        artCol += min(specContrib, vec3(0.42)) * inkGuard * hiGuard * specSafety;
+
+        // Sculpted silhouette Fresnel rim light
+        artCol += rimColor * fresnel * mask * (0.22 + 0.78 * bevelMask) * (0.28 + 0.72 * rimAlign) * 0.28 * hiGuard * specSafety;
+
+        // Spot-UV selective crystal dispersion on saturated jewels, fire, embroidery & water highlights
+        float spotUvMask = smoothstep(0.44, 0.80, sat) * smoothstep(0.30, 0.86, luma) * mask * (1.0 - skinGuard);
+        if (spotUvMask > 0.01) {
+          vec3 prismGlint = holoSpectrum(phase + 0.22);
+          float crystalCatch = pow(ndh, 15.0) * (0.30 + 0.70 * angleWake);
+          artCol += mix(vec3(1.0), prismGlint, 0.62) * crystalCatch * spotUvMask * 0.34 * hiGuard;
+        }
+
+        // Tactile Japanese SAR Topographic Silk Etch ridges (Wild, S-Rank, Ultra)
+        float microRidge = sarMicroEtch(pomArtUv, hitDepth, N.xy, 0.86, inLens, tilt);
+        float bgFoilZone = 1.0 - mask * 0.82;
+        float beam1 = exp(-pow((diag - 0.50 + tilt.x * 0.42 - tilt.y * 0.32), 2.0) * 26.0);
+        float beam2 = exp(-pow((diag - 0.16 + tilt.x * 0.32 - tilt.y * 0.22), 2.0) * 38.0) * 0.55;
+
+        vec3 foilGlow = vec3(0.0);
+        if (uRarity >= 4.5) {
+          // ULTRA RARE (5): Prism Rainbow Diffraction + Cosmos Starlight + SAR Micro-Etch!
+          vec3 rainbow = holoSpectrum(phase);
+          rainbow = mix(vec3(dot(rainbow, vec3(0.333))), rainbow, 1.24);
+          float bgRibbon = bgFoilZone * (beam1 + beam2) * 0.64;
+          float heroBevelFoil = mask * bevelMask * (pow(ndh, 11.0) * 0.96 + fresnel * 0.42) * (0.35 + 0.65 * metalMask);
+          float stars = cosmosSparkle(pomArtUv, tilt, mask * 0.62, 0.86);
+          vec3 tintMix = mix(vec3(1.0), albedo * 1.32 + vec3(0.20), 0.34);
+          foilGlow = rainbow * (bgRibbon + heroBevelFoil * 0.76) * tintMix
+                   + mix(vec3(1.0, 0.98, 0.92), rainbow, 0.52) * stars * 0.95
+                   + mix(vec3(1.0, 0.95, 0.84), rainbow, 0.45) * microRidge * (beam1 * 0.55 + pow(ndh, 10.0) * 0.40) * (bgFoilZone + bevelMask * mask * 0.45) * 0.32;
+        } else if (uRarity >= 3.5) {
+          // S RANK (4): 24K Gilded Liquid Brushed Gold + SAR Topographic Etch!
+          float fineBrushed = 0.90 + 0.10 * sin((pomArtUv.x * 112.0 - pomArtUv.y * 64.0) + N.x * 8.0);
+          vec3 gold = mix(vec3(1.0, 0.78, 0.28), vec3(1.0, 0.96, 0.76), pow(ndh, 5.0));
+          float goldZone = bgFoilZone * 0.46 + mask * (0.24 + 0.76 * bevelMask) * 0.90;
+          foilGlow = gold * ((beam1 * 0.62 + pow(ndh, 10.0) * 0.98) * fineBrushed + fresnel * bevelMask * 0.34) * goldZone
+                   + mix(gold, vec3(1.0, 0.96, 0.86), 0.4) * microRidge * (beam1 + beam2 * 0.6) * goldZone * 0.28;
+        } else if (uRarity >= 2.5) {
+          // RARE (3): Vintage Cosmos Holo — 2-layer 4-point starlight + WotC circular holo bokeh orbs behind subject!
+          vec3 opal = holoSpectrum(phase * 0.85 + 0.16);
+          float stars = cosmosSparkle(pomArtUv, tilt, mask * 0.68, 0.86);
+          float orbs  = cosmosOrbs(pomArtUv, tilt, mask, 0.86);
+          foilGlow = mix(vec3(1.0, 0.98, 0.92), opal, 0.48) * stars * 1.15
+                   + mix(opal, vec3(0.75, 0.94, 1.0), 0.34) * orbs * 0.56
+                   + opal * (beam1 * bgFoilZone * 0.28 + fresnel * mask * bevelMask * 0.34);
+        } else {
+          // WILD (1): Japanese SAR Topographic Silk Foil tinted in house colour!
+          vec3 sarTint = mix(vec3(1.0, 0.96, 0.88), uTeamColor, 0.46);
+          float sarSweep = beam1 * 0.82 + beam2 * 0.54 + pow(ndh, 9.0) * 0.48;
+          float sarZone = bgFoilZone * 0.70 + mask * (0.18 + 0.82 * bevelMask) * 0.70;
+          foilGlow = sarTint * (0.18 + 0.82 * microRidge) * sarSweep * sarZone * 0.54;
+        }
+
+        artCol += foilGlow * (0.14 + 0.86 * angleWake) * 0.66 * inkGuard * hiGuard * specSafety;
+
+        // Narrow diagonal UV-varnish clear-coat glint only while tilting
+        float clearCoatBand = exp(-pow((diag - 0.50 + tilt.x * 0.52 - tilt.y * 0.38) * 9.5, 2.0));
+        artCol += mix(vec3(1.0), holoSpectrum(tilt.x + artUv.y), 0.24) * clearCoatBand * angleWake * 0.11 * hiGuard;
+      }
+    }
+
+    // Outer embossed collector border, cost seal, house jewel & Fraunces nameplate lighting
+    vec3 frameCol = flat2D;
+    vec3 softbox = sampleStudioSoftboxes(Rview, uRarity >= 3.5 ? 11.5 : 8.0);
+    float frameNdotL = clamp(dot(N_frame, L), 0.0, 1.0);
+    frameCol *= mix(0.84, 1.06, frameNdotL);
+    if (uRarity < 0.5) {
+      float tooth = (hash21(floor(baseUv * vec2(260.0, 360.0))) - 0.5) * 0.028;
+      frameCol += vec3(tooth) + vec3(1.0, 0.96, 0.88) * ggxSpecular(N_frame, Vtan, L, 0.65) * 0.05;
+    } else if (uRarity >= 4.5) {
+      vec3 prism = holoSpectrum(phase * 0.9);
+      frameCol += mix(vec3(1.0, 0.88, 0.48), prism, 0.48) * (borderEdge + sealPin * 0.55) * (0.16 + softbox * 0.72 + fresnel * 0.42);
+    } else if (uRarity >= 3.5) {
+      vec3 goldRich = mix(vec3(0.94, 0.68, 0.18), vec3(1.0, 0.95, 0.72), clamp(dot(softbox, vec3(0.4)) + fresnel * 0.5, 0.0, 1.0));
+      frameCol += goldRich * (borderEdge + sealPin * 0.55) * (0.14 + softbox * 0.68 + fresnel * 0.42);
+    } else if (uRarity >= 2.5) {
+      vec3 jewel = mix(vec3(0.82, 0.94, 1.0), vec3(1.0, 0.92, 0.72), 0.35);
+      frameCol += jewel * (borderEdge + sealPin * 0.5) * (softbox * 0.58 + fresnel * 0.40);
+    } else if (uRarity >= 1.5) {
+      frameCol += vec3(0.95, 0.78, 0.42) * (borderEdge + sealPin * 0.45) * (softbox * 0.46 + fresnel * 0.28);
+    } else {
+      float ang = atan(baseUv.y - 0.5, baseUv.x - 0.5);
+      float pulse = 0.62 + 0.38 * sin(ang * 2.0 - uTime * 2.0 + tilt.x * 4.0);
+      frameCol += uTeamColor * (borderEdge + sealPin * 0.45) * (0.24 * pulse + softbox * 0.48 + fresnel * 0.42);
+    }
+
+    // Ultra-thin diamond-cut chamfer glint on tilted outer card edge
+    vec2 edgeVec = baseUv - 0.5;
+    float edgeAlign = clamp(dot(normalize(edgeVec + vec2(1e-4)), vec2(-tilt.x, tilt.y) + L.xy * 0.25), 0.0, 1.0);
+    float thinChamfer = smoothstep(0.010, 0.0015, min(min(baseUv.x, 1.0 - baseUv.x), min(baseUv.y, 1.0 - baseUv.y)));
+    frameCol += mix(vec3(1.0, 0.92, 0.74), rimColor, 0.40) * thinChamfer * edgeAlign * angleWake * (uRarity > 0.5 ? 0.32 : 0.12);
+
+    vec3 shadedColor = mix(frameCol, artCol, artActive);
+
+    // Saturation-preserving soft highlight shoulder above 0.84 (1:1 deep darks, zero chalky clipping!)
+    shadedColor = max(vec3(0.0), shadedColor);
+    vec3 hiPeak = max(shadedColor - vec3(0.84), vec3(0.0));
+    shadedColor = min(shadedColor, vec3(0.84)) + hiPeak / (1.0 + hiPeak * 2.4);
+
+    // 2D -> 3D Awakening Scan Wave (sweeps diagonally across card when opening Loupe!)
+    vec3 finalColor = shadedColor;
+    if (uWavePos > -0.35 && uWavePos < 1.45) {
+      float diagCoord = vUv.x * 0.55 + (1.0 - vUv.y) * 0.45;
+      float waveEdge = smoothstep(uWavePos - 0.14, uWavePos + 0.02, diagCoord);
+      float localReveal = 1.0 - waveEdge;
+      float scanGlow = exp(-pow((diagCoord - uWavePos) * 26.0, 2.0));
+      finalColor = mix(flat2D, shadedColor, localReveal);
+      finalColor += mix(vec3(0.45, 0.92, 1.0), vec3(1.0, 0.88, 0.55), 0.48) * scanGlow * 0.82;
+    }
+
+    // Optical 2.38x Jeweler's Loupe Bezel, Glass Reflection Arc & Exterior Drop Shadow
+    if (lensOpen > 0.005) {
+      if (rLens >= lensR) {
+        float extShadow = smoothstep(lensR, lensR + 0.026, rLens);
+        finalColor *= mix(0.68, 1.0, extShadow);
+      } else {
+        float glassArc = smoothstep(0.76, 0.98, rLens / max(lensR, 0.001))
+                       * clamp(dot(normalize(dLensVec + vec2(1e-5)), vec2(-0.65, 0.76)), 0.0, 1.0);
+        finalColor += vec3(0.86, 0.94, 1.0) * glassArc * 0.15;
+      }
+      float ringDist = abs(rLens - lensR);
+      float outerBezel = smoothstep(0.005, 0.0012, ringDist);
+      float innerLine  = smoothstep(0.0024, 0.0005, abs(rLens - (lensR - 0.006)));
+      float bezelAng   = 0.5 + 0.5 * cos(atan(dLensVec.y, dLensVec.x) * 2.0 - 1.1 + tilt.x * 2.0);
+      vec3 bezelCol    = mix(vec3(0.48, 0.86, 1.0), vec3(1.0, 0.88, 0.56), bezelAng);
+      finalColor = mix(finalColor, bezelCol, outerBezel * 0.92);
+      finalColor += vec3(1.0, 0.97, 0.88) * innerLine * 0.34;
+    }
+
+    gl_FragColor = vec4(clamp(finalColor, 0.0, 1.0), texFlat.a);
   }
 `;
 
@@ -1078,7 +1379,19 @@ function createEdgeMaterial(rarity, colourHex) {
   });
 }
 
-function createCardObject(card, geos, faceTex, backTex) {
+function createDefaultGBufTexture() {
+  // 2x1 neutral linear G-Buffer fallback: left = flat OpenGL normal (128,128,255), right = mid depth/mask/bevel
+  const data = new Uint8Array([128, 128, 255, 255, 128, 180, 40, 255]);
+  const tex = new THREE.DataTexture(data, 2, 1, THREE.RGBAFormat);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createCardObject(card, geos, faceTex, backTex, defaultGBuf) {
   const group = new THREE.Group();
   const rCode = RARITY_CODE[card.rarity] ?? 0;
   const teamCol = new THREE.Color(card.colour || "#e2b43a");
@@ -1091,10 +1404,16 @@ function createCardObject(card, geos, faceTex, backTex) {
     fragmentShader: FACE_FRAG,
     uniforms: {
       uMap: { value: faceTex },
+      uGBuf: { value: defaultGBuf },
+      uHasGBuf: { value: 0 },
       uRarity: { value: rCode },
       uTime: { value: 0 },
       uTeamColor: { value: teamCol },
-      uHover: { value: 0 }
+      uHover: { value: 0 },
+      uTilt: { value: new THREE.Vector2(0, 0) },
+      uIsLoupe: { value: 0 },
+      uWavePos: { value: 2.0 },
+      uLoupe: { value: new THREE.Vector3(0.5, 0.56, 0.0) }
     }
   });
   const front = new THREE.Mesh(geos.face, faceMat);
@@ -1331,11 +1650,14 @@ export function stopBetsTable() {
   cancelAnimationFrame(live.raf);
   document.removeEventListener("visibilitychange", live.onVis);
   window.removeEventListener("resize", live.onResize);
+  live.stopGyro?.();
   live.cleanupSlots();
   live.sealedPack.dispose();
   live.packTex.dispose();
   live.backTex.dispose();
+  live.defaultGBuf?.dispose();
   for (const tex of live.faceTextures.values()) tex.dispose();
+  for (const tex of live.gbufTextures.values()) tex.dispose();
   live.geos.body.dispose();
   live.geos.face.dispose();
   live.geos.aura.dispose();
@@ -1371,7 +1693,9 @@ export function mountBetsTable(canvas, rosterMap) {
   const geos = buildCardGeometries();
   const backTex = paintCardBackTexture();
   const packTex = paintSealedPackTexture();
+  const defaultGBuf = createDefaultGBufTexture();
   const faceTextures = new Map();
+  const gbufTextures = new Map();
 
   const getFaceTex = (id) => {
     if (faceTextures.has(id)) return faceTextures.get(id);
@@ -1382,13 +1706,30 @@ export function mountBetsTable(canvas, rosterMap) {
     return tex;
   };
 
-  // Single reusable instance map for all 20 champions
+  // Single reusable instance map for all 20 champions, each streaming its calibrated G-Buffer
   const cardMeshes = new Map();
   for (const [id, card] of rosterMap.entries()) {
-    const obj = createCardObject(card, geos, getFaceTex(id), backTex);
+    const obj = createCardObject(card, geos, getFaceTex(id), backTex, defaultGBuf);
     obj.group.visible = false;
     scene.add(obj.group);
     cardMeshes.set(id, obj);
+
+    if (card.gbuf) {
+      loadArtQueued(card.gbuf, (img) => {
+        if (!activeTable || activeTable.cardMeshes !== cardMeshes) return;
+        const gtex = new THREE.Texture(img);
+        gtex.colorSpace = THREE.NoColorSpace;
+        gtex.minFilter = THREE.LinearFilter;
+        gtex.magFilter = THREE.LinearFilter;
+        gtex.wrapS = THREE.ClampToEdgeWrapping;
+        gtex.wrapT = THREE.ClampToEdgeWrapping;
+        gtex.generateMipmaps = false;
+        gtex.needsUpdate = true;
+        gbufTextures.set(id, gtex);
+        obj.faceMat.uniforms.uGBuf.value = gtex;
+        obj.faceMat.uniforms.uHasGBuf.value = 1;
+      });
+    }
   }
 
   // Cohesive hand rig so tilted fanned cards stay parallel in local Z and NEVER slice into each other
@@ -1401,24 +1742,24 @@ export function mountBetsTable(canvas, rosterMap) {
 
   const slotEls = {
     stage: null,
-    miniFans: [], // [{ el, ids }]
-    sealedMinis: [], // [el]
-    handCards: [], // [{ el, rail, id, phase, tx, ty, cx, cy, th, hover }]
-    tableCards: [], // [{ el, rail, id, phase, tx, ty, cx, cy, th, hover }]
+    miniFans: [],
+    sealedMinis: [],
+    handCards: [],
+    tableCards: [],
     loupeEl: null,
     onStageTap: null
   };
 
   const stageState = {
-    mode: "sealed", // "sealed" | "dealing" | "fan"
+    mode: "empty", // "empty" | "sealed" | "dealing" | "fan"
     ids: [],
     dealStarted: 0,
     dragX: 0,
     dragY: 0,
     targetX: 0,
     targetY: 0,
-    focusIndex: 2,
-    focusWeights: [0, 0, 1, 0, 0, 0]
+    focusIndex: 0,
+    focusWeights: [1, 0, 0, 0, 0, 0]
   };
 
   const loupeState = {
@@ -1428,7 +1769,40 @@ export function mountBetsTable(canvas, rosterMap) {
     targetY: 0,
     targetX: 0,
     flipAngle: 0,
-    flipped: false
+    flipped: false,
+    magnify: false,
+    lensOpen: 0,
+    lensX: 0.5,
+    lensY: 0.56,
+    lensTargetX: 0.5,
+    lensTargetY: 0.56,
+    awakenStart: 0,
+    gyroOn: false,
+    gyroBaseBeta: null,
+    gyroBaseGamma: null,
+    gyroX: 0,
+    gyroY: 0
+  };
+
+  const onDeviceOrientation = (e) => {
+    if (!loupeState.gyroOn || e.beta == null || e.gamma == null) return;
+    if (loupeState.gyroBaseBeta === null) {
+      loupeState.gyroBaseBeta = e.beta;
+      loupeState.gyroBaseGamma = e.gamma;
+    }
+    const dg = Math.max(-35, Math.min(35, e.gamma - loupeState.gyroBaseGamma));
+    const db = Math.max(-35, Math.min(35, e.beta - loupeState.gyroBaseBeta));
+    loupeState.gyroY = (dg / 35) * 0.58;
+    loupeState.gyroX = (db / 35) * 0.36;
+  };
+
+  const stopGyro = () => {
+    loupeState.gyroOn = false;
+    loupeState.gyroBaseBeta = null;
+    loupeState.gyroBaseGamma = null;
+    loupeState.gyroX = 0;
+    loupeState.gyroY = 0;
+    window.removeEventListener("deviceorientation", onDeviceOrientation);
   };
 
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1509,18 +1883,44 @@ export function mountBetsTable(canvas, rosterMap) {
     drawFn(vwSlot, vhSlot);
   };
 
-  const renderSingleCard = (id, t, rotX, rotY, hover, scale = 1.0, pad = 1.12, frontZ = 0.24) => {
+  const renderSingleCard = (
+    id,
+    t,
+    rotX,
+    rotY,
+    hover,
+    scale = 1.0,
+    pad = 1.12,
+    frontZ = 0.24,
+    isLoupe = false,
+    wavePos = 2.0,
+    lensX = 0.5,
+    lensY = 0.56,
+    lensOpen = 0.0
+  ) => {
     const obj = cardMeshes.get(id);
     if (!obj) return;
     obj.group.visible = true;
     obj.group.position.set(0, 0, 0);
     obj.group.rotation.set(rotX, rotY, 0);
     obj.group.scale.setScalar(scale);
-    obj.faceMat.uniforms.uTime.value = t;
-    obj.faceMat.uniforms.uHover.value = hover;
+
+    const u = obj.faceMat.uniforms;
+    u.uTime.value = t;
+    u.uHover.value = hover;
+    // Pass physical yaw/pitch tilt into POM + dynamic spotlight + holo shader (exclude 180° flip offset)
+    const rawYaw = isLoupe ? (rotY - loupeState.flipAngle) : rotY;
+    u.uTilt.value.set(
+      Math.max(-1.45, Math.min(1.45, rawYaw * 2.15)),
+      Math.max(-1.45, Math.min(1.45, rotX * 2.15))
+    );
+    u.uIsLoupe.value = isLoupe ? 1.0 : 0.0;
+    u.uWavePos.value = wavePos;
+    u.uLoupe.value.set(lensX, lensY, lensOpen);
+
     if (obj.auraMat) {
       obj.auraMat.uniforms.uTime.value = t;
-      obj.auraMat.uniforms.uTilt.value = rotY * 1.45 + rotX * 0.7;
+      obj.auraMat.uniforms.uTilt.value = rawYaw * 1.45 + rotX * 0.7;
     }
     const camZ = fitDistance(0.73 * scale, 0.96 * scale, camera.aspect, pad, frontZ * scale);
     camera.position.set(0, 0, camZ);
@@ -1534,13 +1934,17 @@ export function mountBetsTable(canvas, rosterMap) {
     const count = ids.length;
     const mid = (count - 1) / 2;
     const objs = [];
-    const spreadX = compact ? (count > 5 ? 0.30 : 0.36) : (count > 5 ? 0.56 : 0.64);
-    const fanAngle = compact ? (count > 5 ? -0.105 : -0.13) : (count > 5 ? -0.088 : -0.105);
+    const spreadX = compact
+      ? (count > 5 ? 0.30 : 0.36)
+      : (count > 5 ? 0.56 : count <= 2 ? 0.86 : 0.64);
+    const fanAngle = compact
+      ? (count > 5 ? -0.105 : -0.13)
+      : (count > 5 ? -0.088 : count <= 2 ? -0.065 : -0.105);
     const arcDrop = compact ? 0.048 : 0.058;
 
     // Cohesive 3D hand rotation: entire fan tilts together so cards stay parallel in Z and NEVER clip each other!
-    const idleY = reduce ? 0 : Math.sin(t * 0.85) * (compact ? 0.075 : 0.09);
-    const idleX = reduce ? 0 : Math.cos(t * 0.62) * (compact ? 0.025 : 0.032);
+    const idleY = reduce ? 0 : Math.sin(t * 0.85) * (compact ? 0.075 : 0.11);
+    const idleX = reduce ? 0 : Math.cos(t * 0.62) * (compact ? 0.025 : 0.04);
     fanRig.position.set(0, 0, 0);
     fanRig.rotation.set(
       tiltY * (compact ? 0.42 : 0.82) + idleX,
@@ -1559,24 +1963,23 @@ export function mountBetsTable(canvas, rosterMap) {
       const absOff = Math.abs(offset);
       const focusAmt = compact
         ? (i === Math.floor(count / 2) ? 1 : 0)
-        : (focusWeights ? (focusWeights[i] || 0) : 0);
+        : (count === 1 ? 1 : (focusWeights ? (focusWeights[i] || 0) : 0));
 
-      // Cards emerge cleanly after tear strip begins ripping (from p = 0.22 -> 1.0)
-      const cardStart = compact ? 0 : 0.20 + i * 0.088;
-      const localP = compact ? 1 : Math.max(0, Math.min(1, (dealProg - cardStart) / 0.56));
+      const cardStart = compact ? 0 : 0.08 + i * 0.08;
+      const localP = compact ? 1 : Math.max(0, Math.min(1, (dealProg - cardStart) / 0.52));
       if (localP <= 0.001) continue;
       const ease = 1 - Math.pow(1 - localP, 3);
       const spreadEase = 1 - Math.pow(1 - localP, 4);
 
       const x = offset * spreadX * spreadEase;
       const baseY = -absOff * absOff * arcDrop;
-      const y = (baseY + focusAmt * (compact ? 0.05 : 0.14)) * ease - (1 - ease) * 0.36;
+      const y = (baseY + focusAmt * (compact ? 0.05 : 0.12)) * ease - (1 - ease) * 0.30;
 
-      // Strict non-intersecting Z layers (> 2.4x card thickness apart); focused card glides cleanly to +0.24 front plane
       const baseZ = -absOff * 0.095 + i * 0.012;
-      const targetZ = compact ? baseZ + (i === Math.floor(count / 2) ? 0.12 : 0) : THREE.MathUtils.lerp(baseZ, 0.24, focusAmt);
-      // During deal flip, lift each flipping card into its own clear Z lane so edges never slice neighbors
-      const dealArcZ = dealing ? Math.sin(ease * Math.PI) * (0.24 + i * 0.14) : 0;
+      const targetZ = compact
+        ? baseZ + (i === Math.floor(count / 2) ? 0.12 : 0)
+        : THREE.MathUtils.lerp(baseZ, 0.24, focusAmt);
+      const dealArcZ = dealing ? Math.sin(ease * Math.PI) * (0.22 + i * 0.12) : 0;
       const z = targetZ * ease + dealArcZ;
       if (z > maxFrontZ) maxFrontZ = z;
 
@@ -1588,8 +1991,17 @@ export function mountBetsTable(canvas, rosterMap) {
       obj.group.rotation.set(0, flipRot, offset * fanAngle * ease);
       obj.group.scale.setScalar(cardScale);
 
-      obj.faceMat.uniforms.uTime.value = t;
-      obj.faceMat.uniforms.uHover.value = compact ? 0.3 : THREE.MathUtils.lerp(0.28, 0.95, focusAmt);
+      const u = obj.faceMat.uniforms;
+      u.uTime.value = t;
+      u.uHover.value = compact ? 0.3 : THREE.MathUtils.lerp(0.28, 0.95, focusAmt);
+      u.uTilt.value.set(
+        Math.max(-1.45, Math.min(1.45, (fanRig.rotation.y + offset * 0.09) * 2.1)),
+        Math.max(-1.45, Math.min(1.45, fanRig.rotation.x * 2.1))
+      );
+      u.uIsLoupe.value = 0.0;
+      u.uWavePos.value = 2.0;
+      u.uLoupe.value.set(0.5, 0.56, 0.0);
+
       if (obj.auraMat) {
         obj.auraMat.uniforms.uTime.value = t;
         obj.auraMat.uniforms.uTilt.value = fanRig.rotation.y * 1.45 + fanRig.rotation.x * 0.6 + offset * 0.12;
@@ -1601,7 +2013,6 @@ export function mountBetsTable(canvas, rosterMap) {
 
     if (!objs.length) return;
 
-    // Account for outer cards rotated by fanAngle + aura halo margin + perspective enlargement of frontZ
     const outerAngle = Math.abs(mid * fanAngle);
     const rotCardHalfW = 0.64 * Math.cos(outerAngle) + 0.84 * Math.sin(outerAngle);
     const halfW = mid * spreadX + rotCardHalfW + (compact ? 0.12 : 0.18);
@@ -1634,7 +2045,6 @@ export function mountBetsTable(canvas, rosterMap) {
     const vw = window.innerWidth || 1;
     if (canvas.clientWidth !== vw || canvas.clientHeight !== vh) syncSize();
 
-    // Measure sticky nav bottom so cards scrolling beneath nav clip cleanly
     const navRect = navEl?.isConnected ? navEl.getBoundingClientRect() : null;
     const navClip = navRect && navRect.top <= 16 ? Math.max(0, Math.round(navRect.bottom)) : 0;
 
@@ -1642,13 +2052,22 @@ export function mountBetsTable(canvas, rosterMap) {
     renderer.clear();
     renderer.setScissorTest(true);
 
-    // If Loupe modal is open, dedicate 100% of GPU budget to the hero inspected card at 120Hz
+    // If Loupe modal is open, dedicate 100% of GPU budget to the inspected hero card at 120Hz (full 20-step POM + optical lens + awakening wave)
     if (loupeState.id && slotEls.loupeEl) {
-      loupeState.rotY = damp(loupeState.rotY, loupeState.targetY, 12, dt);
-      loupeState.rotX = damp(loupeState.rotX, loupeState.targetX, 12, dt);
+      const wantY = loupeState.targetY + (loupeState.gyroOn ? loupeState.gyroY : 0);
+      const wantX = loupeState.targetX + (loupeState.gyroOn ? loupeState.gyroX : 0);
+      loupeState.rotY = damp(loupeState.rotY, Math.max(-0.85, Math.min(0.85, wantY)), 12, dt);
+      loupeState.rotX = damp(loupeState.rotX, Math.max(-0.52, Math.min(0.52, wantX)), 12, dt);
       loupeState.flipAngle = damp(loupeState.flipAngle, loupeState.flipped ? Math.PI : 0, 10, dt);
-      const idleY = reduce ? 0 : Math.sin(t * 0.72) * 0.08;
-      const idleX = reduce ? 0 : Math.cos(t * 0.55) * 0.038;
+      loupeState.lensOpen = damp(loupeState.lensOpen, loupeState.magnify && !loupeState.flipped ? 1 : 0, 14, dt);
+      loupeState.lensX = damp(loupeState.lensX, loupeState.lensTargetX, 16, dt);
+      loupeState.lensY = damp(loupeState.lensY, loupeState.lensTargetY, 16, dt);
+
+      const waveElapsed = reduce ? 10 : (now - loupeState.awakenStart) * 0.001;
+      const wavePos = waveElapsed < 0.78 ? (-0.30 + (waveElapsed / 0.78) * 1.78) : 2.0;
+
+      const idleY = reduce || loupeState.gyroOn ? 0 : Math.sin(t * 0.72) * 0.095;
+      const idleX = reduce || loupeState.gyroOn ? 0 : Math.cos(t * 0.55) * 0.042;
       const rect = slotEls.loupeEl.getBoundingClientRect();
       renderInRect(rect, vh, () => {
         renderSingleCard(
@@ -1659,14 +2078,19 @@ export function mountBetsTable(canvas, rosterMap) {
           1.0,
           1.0,
           1.12,
-          0.48
+          0.48,
+          true,
+          wavePos,
+          loupeState.lensX,
+          loupeState.lensY,
+          loupeState.lensOpen
         );
       }, 14, 0);
       return;
     }
 
-    // 1. Hero Pack Stage
-    if (slotEls.stage) {
+    // 1. Live Draft / Team Fan Stage
+    if (slotEls.stage && stageState.mode !== "empty") {
       stageState.dragX = damp(stageState.dragX, stageState.targetX, 11, dt);
       stageState.dragY = damp(stageState.dragY, stageState.targetY, 11, dt);
       for (let i = 0; i < stageState.focusWeights.length; i += 1) {
@@ -1691,33 +2115,9 @@ export function mountBetsTable(canvas, rosterMap) {
           sealedPack.group.visible = false;
         } else {
           const p = stageState.mode === "dealing"
-            ? (reduce ? 1 : Math.max(0, Math.min(1, (now - stageState.dealStarted) / 1080)))
+            ? (reduce ? 1 : Math.max(0, Math.min(1, (now - stageState.dealStarted) / 760)))
             : 1;
           if (stageState.mode === "dealing" && p >= 1) stageState.mode = "fan";
-
-          // Phase 1 (0 -> 0.45): Slim foil wrapper rips top tear strip cleanly inside frustum & drops away
-          if (p < 0.45) {
-            sealedPack.reset();
-            sealedPack.group.visible = true;
-            const ripP = Math.min(1, p / 0.28);
-            const ripEase = 1 - Math.pow(1 - ripP, 3);
-            sealedPack.tearStrip.position.set(ripEase * 0.68, 0.725 + ripEase * 0.16, ripEase * 0.16);
-            sealedPack.tearStrip.rotation.set(ripEase * 0.35, ripEase * 0.45, -ripEase * 0.85);
-            sealedPack.tearStrip.scale.setScalar(Math.max(0.05, 1 - ripEase * 0.72));
-            if (p > 0.30) sealedPack.tearStrip.visible = false;
-
-            const dropP = Math.max(0, (p - 0.16) / 0.29);
-            const dropEase = dropP * dropP;
-            sealedPack.pouch.position.set(0, -dropEase * 1.15, -dropEase * 0.9);
-            sealedPack.pouch.rotation.set(dropEase * 0.32, (1 - ripEase) * 0.14, 0);
-            sealedPack.pouch.scale.setScalar(Math.max(0.05, 1 - dropEase * 0.75));
-
-            const camZ = fitDistance(0.74, 1.06, camera.aspect, 1.18, 0.25);
-            camera.position.set(0, 0.01, camZ);
-            camera.lookAt(0, 0, 0);
-            renderer.render(scene, camera);
-            sealedPack.group.visible = false;
-          }
 
           renderFanIds(
             stageState.ids,
@@ -1732,34 +2132,7 @@ export function mountBetsTable(canvas, rosterMap) {
       }, 0, navClip);
     }
 
-    // 2. Three Pack Comparison Tray (opened live 3D fans + unopened slim sealed foil packs)
-    for (let i = 0; i < slotEls.miniFans.length; i += 1) {
-      const mini = slotEls.miniFans[i];
-      if (!mini.el || !mini.ids?.length) continue;
-      const rect = mini.el.getBoundingClientRect();
-      renderInRect(rect, vh, () => {
-        const wave = reduce ? 0 : Math.sin(t * 0.8 + i * 1.9) * 0.13;
-        renderFanIds(mini.ids, t, wave, 0.04, 1, true, null);
-      }, 0, navClip);
-    }
-
-    for (let i = 0; i < slotEls.sealedMinis.length; i += 1) {
-      const el = slotEls.sealedMinis[i];
-      if (!el) continue;
-      const rect = el.getBoundingClientRect();
-      renderInRect(rect, vh, () => {
-        sealedPack.reset();
-        sealedPack.group.visible = true;
-        sealedPack.group.rotation.set(0.05, reduce ? 0.15 : Math.sin(t * 0.75 + i * 1.6) * 0.26, 0);
-        const camZ = fitDistance(0.70, 0.98, camera.aspect, 1.16, 0.20);
-        camera.position.set(0, 0, camZ);
-        camera.lookAt(0, 0, 0);
-        renderer.render(scene, camera);
-        sealedPack.group.visible = false;
-      }, 0, navClip);
-    }
-
-    // 3. Locked-in Hand ("Your side") — 5 or 6 real 3D cards with live auras, clipped cleanly to scroll rail
+    // 2. Locked-in Hand ("Your side") — 5 or 6 real 3D cards with live auras + POM, clipped cleanly to scroll rail
     const handRailRect = slotEls.handCards[0]?.rail?.getBoundingClientRect() || null;
     for (const slot of slotEls.handCards) {
       slot.cx = damp(slot.cx, slot.tx, 12, dt);
@@ -1769,14 +2142,14 @@ export function mountBetsTable(canvas, rosterMap) {
       renderInRect(rect, vh, () => {
         const card = rosterMap.get(slot.id);
         const rCode = RARITY_CODE[card?.rarity] ?? 0;
-        const amp = rCode >= 5 ? 0.17 : rCode >= 4 ? 0.14 : rCode >= 2 ? 0.095 : 0.05;
+        const amp = rCode >= 5 ? 0.18 : rCode >= 4 ? 0.15 : rCode >= 2 ? 0.11 : 0.06;
         const idleY = reduce ? 0 : Math.sin(t * 0.85 + slot.phase) * amp;
         const idleX = reduce ? 0 : Math.cos(t * 0.62 + slot.phase) * (amp * 0.45);
-        renderSingleCard(slot.id, t, slot.cy + idleX, slot.cx + idleY, slot.hover, 1.0, 1.12, 0.24);
+        renderSingleCard(slot.id, t, slot.cy + idleX, slot.cx + idleY, slot.hover, 1.0, 1.12, 0.24, false);
       }, 6, navClip, handRailRect);
     }
 
-    // 4. Twenty Champions on the Table (scissor-culled to visible slots & their house rail)
+    // 3. Twenty Champions Draft Market (scissor-culled to visible slots & their house rail)
     let lastRail = null;
     let railRect = null;
     for (const slot of slotEls.tableCards) {
@@ -1791,10 +2164,10 @@ export function mountBetsTable(canvas, rosterMap) {
       renderInRect(rect, vh, () => {
         const card = rosterMap.get(slot.id);
         const rCode = RARITY_CODE[card?.rarity] ?? 0;
-        const amp = rCode >= 5 ? 0.17 : rCode >= 4 ? 0.13 : rCode >= 2 ? 0.085 : 0.045;
+        const amp = rCode >= 5 ? 0.18 : rCode >= 4 ? 0.14 : rCode >= 2 ? 0.095 : 0.055;
         const idleY = reduce ? 0 : Math.sin(t * 0.75 + slot.phase) * amp;
         const idleX = reduce ? 0 : Math.cos(t * 0.55 + slot.phase) * (amp * 0.4);
-        renderSingleCard(slot.id, t, slot.cy + idleX, slot.cx + idleY, slot.hover, 1.0, 1.12, 0.24);
+        renderSingleCard(slot.id, t, slot.cy + idleX, slot.cx + idleY, slot.hover, 1.0, 1.12, 0.24, false);
       }, 4, navClip, railRect);
     }
   };
@@ -1832,7 +2205,7 @@ export function mountBetsTable(canvas, rosterMap) {
       slotEls.handCards = [];
       slotEls.tableCards = [];
 
-      // Drag/move tilt + direct tap-to-focus on the Hero Pack Stage
+      // Drag/move tilt + direct tap-to-focus on the 3D Team Draft Stage
       if (slotEls.stage) {
         let dragging = false;
         let moved = 0;
@@ -1892,18 +2265,39 @@ export function mountBetsTable(canvas, rosterMap) {
         });
       }
 
-      // Drag/move tilt on the 3D Collector Loupe
+      // Drag/move tilt + Optical 2.38x Jeweler's Loupe tracking on the 3D Collector Loupe
       if (slotEls.loupeEl) {
         let dragging = false;
         let lastX = 0;
         let lastY = 0;
+        const updateLens = (e) => {
+          const r = slotEls.loupeEl.getBoundingClientRect();
+          if (!r.width || !r.height) return;
+          // Map loupe slot coordinates cleanly to card face UV (card fills center ~70% width, ~86% height of slot)
+          const u = ((e.clientX - r.left) / r.width - 0.16) / 0.68;
+          const v = 1 - ((e.clientY - r.top) / r.height - 0.06) / 0.88;
+          loupeState.lensTargetX = Math.max(0.08, Math.min(0.92, u));
+          loupeState.lensTargetY = Math.max(0.08, Math.min(0.92, v));
+        };
         const onDown = (e) => {
           dragging = true;
           lastX = e.clientX;
           lastY = e.clientY;
+          if (loupeState.magnify) updateLens(e);
           slotEls.loupeEl.setPointerCapture?.(e.pointerId);
         };
         const onMove = (e) => {
+          if (loupeState.magnify) {
+            if (dragging || e.pointerType === "mouse") {
+              updateLens(e);
+              const r = slotEls.loupeEl.getBoundingClientRect();
+              const nx = ((e.clientX - r.left) / r.width) * 2 - 1;
+              const ny = ((e.clientY - r.top) / r.height) * 2 - 1;
+              loupeState.targetY = nx * 0.24;
+              loupeState.targetX = ny * 0.16;
+            }
+            return;
+          }
           if (dragging) {
             const dx = (e.clientX - lastX) / 110;
             const dy = (e.clientY - lastY) / 130;
@@ -1915,8 +2309,8 @@ export function mountBetsTable(canvas, rosterMap) {
             const r = slotEls.loupeEl.getBoundingClientRect();
             const nx = ((e.clientX - r.left) / r.width) * 2 - 1;
             const ny = ((e.clientY - r.top) / r.height) * 2 - 1;
-            loupeState.targetY = nx * 0.40;
-            loupeState.targetX = ny * 0.24;
+            loupeState.targetY = nx * 0.42;
+            loupeState.targetX = ny * 0.26;
           }
         };
         const onUp = () => {
@@ -1957,30 +2351,26 @@ export function mountBetsTable(canvas, rosterMap) {
       });
     },
 
-    setMiniFans(root, packs) {
-      slotEls.miniFans = [];
-      slotEls.sealedMinis = [];
-      if (!packs?.length) return;
-      root.querySelectorAll("[data-pack-fan]").forEach((el) => {
-        const idx = Number(el.dataset.packFan);
-        if (packs[idx]?.length) {
-          slotEls.miniFans.push({ el, ids: packs[idx] });
-        }
-      });
-      root.querySelectorAll("[data-pack-sealed]").forEach((el) => {
-        slotEls.sealedMinis.push(el);
-      });
+    setMiniFans() {},
+
+    showEmpty() {
+      stageState.mode = "empty";
+      stageState.ids = [];
+      stageState.focusIndex = 0;
     },
 
     showSealed() {
       stageState.mode = "sealed";
       stageState.ids = [];
       stageState.focusIndex = 2;
-      slotEls.miniFans = [];
-      slotEls.sealedMinis = [];
     },
 
     showPackFan(ids, animateDeal = false) {
+      if (!ids || !ids.length) {
+        stageState.mode = "empty";
+        stageState.ids = [];
+        return;
+      }
       stageState.ids = [...ids];
       stageState.focusIndex = Math.floor(ids.length / 2);
       stageState.focusWeights = Array.from({ length: Math.max(6, ids.length) }, (_, idx) => (idx === stageState.focusIndex ? 1 : 0));
@@ -2000,15 +2390,57 @@ export function mountBetsTable(canvas, rosterMap) {
       loupeState.targetY = 0;
       loupeState.flipAngle = 0;
       loupeState.flipped = false;
+      loupeState.magnify = false;
+      loupeState.lensOpen = 0;
+      loupeState.lensX = 0.5;
+      loupeState.lensY = 0.56;
+      loupeState.lensTargetX = 0.5;
+      loupeState.lensTargetY = 0.56;
+      loupeState.awakenStart = performance.now();
     },
 
     flipLoupe() {
       loupeState.flipped = !loupeState.flipped;
+      if (loupeState.flipped) loupeState.magnify = false;
+    },
+
+    setLoupeMagnify(on) {
+      loupeState.magnify = Boolean(on);
+      if (loupeState.magnify) {
+        loupeState.flipped = false;
+        loupeState.lensTargetX = 0.5;
+        loupeState.lensTargetY = 0.56;
+      }
+      return loupeState.magnify;
+    },
+
+    async toggleGyro() {
+      if (loupeState.gyroOn) {
+        stopGyro();
+        return "off";
+      }
+      if (typeof window.DeviceOrientationEvent === "undefined") return "unsupported";
+      try {
+        if (typeof window.DeviceOrientationEvent.requestPermission === "function") {
+          const res = await window.DeviceOrientationEvent.requestPermission();
+          if (res !== "granted") return "denied";
+        }
+        loupeState.gyroOn = true;
+        loupeState.gyroBaseBeta = null;
+        loupeState.gyroBaseGamma = null;
+        window.addEventListener("deviceorientation", onDeviceOrientation, { passive: true });
+        return "on";
+      } catch {
+        return "denied";
+      }
     },
 
     closeLoupe() {
       loupeState.id = null;
       loupeState.flipped = false;
+      loupeState.magnify = false;
+      loupeState.lensOpen = 0;
+      stopGyro();
     }
   };
 
@@ -2018,8 +2450,12 @@ export function mountBetsTable(canvas, rosterMap) {
     geos,
     backTex,
     packTex,
+    defaultGBuf,
     faceTextures,
+    gbufTextures,
+    cardMeshes,
     sealedPack,
+    stopGyro,
     cleanupSlots,
     onVis,
     onResize: syncSize,
