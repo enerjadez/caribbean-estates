@@ -301,6 +301,7 @@ export const games = [
     id: "balloons",
     name: "Water balloons",
     group: "Yard",
+    pick: true,
     unit: "Steps apart",
     blurb: "Pairs toss and step back. Last whole balloon wins.",
     how: "Seated tossing counts. Match pairs loosely by size, not by age. Write how many steps apart the last catch was."
@@ -317,6 +318,7 @@ export const games = [
     id: "cup-stack",
     name: "Cup stack",
     group: "Yard",
+    pick: true,
     unit: "Stacks won",
     blurb: "Sixty seconds. Two people a round. Seated is fine.",
     how: "Stack the cups before the minute ends. Rotate who plays. Write how many stacks the team won."
@@ -325,6 +327,7 @@ export const games = [
     id: "charades",
     name: "Charades",
     group: "Talk",
+    pick: true,
     unit: "Guessed",
     blurb: "Family prompts. Most guessed.",
     how: "Christmas, the estate, and inside jokes. Rotate actors. Write how many the team got."
@@ -333,6 +336,7 @@ export const games = [
     id: "thirty",
     name: "30 Seconds",
     group: "Talk",
+    pick: true,
     unit: "Correct",
     blurb: "Family deck. Five rounds.",
     how: "This house, the food, the drive, Christmas with Ma. Five rounds. Write the team's total correct."
@@ -342,6 +346,7 @@ export const games = [
     name: "Impostor",
     group: "Talk",
     entry: "points",
+    pick: true,
     unit: "Cup points",
     blurb: "Pass the phone. The winning side's teams get the points you type.",
     how: "Eight to ten play. Everyone else is the chorus. A round can knock you out of the round only. Type cup points for each team you want to reward."
@@ -350,6 +355,7 @@ export const games = [
     id: "pictionary",
     name: "Pictionary",
     group: "Talk",
+    pick: true,
     unit: "Guessed",
     blurb: "One drawer, sixty seconds. Elders may describe instead of draw.",
     how: "Rotate the drawer. Write how many the team guessed."
@@ -366,6 +372,7 @@ export const games = [
     id: "limbo",
     name: "Limbo",
     group: "Yard",
+    pick: true,
     unit: "Score",
     blurb: "Optional. The bar starts high.",
     how: "Points for having a go matter as much as winning. Agree a team score out of 10."
@@ -374,6 +381,7 @@ export const games = [
     id: "tug",
     name: "Tug of war",
     group: "Yard",
+    pick: true,
     unit: "Rounds won",
     blurb: "Optional. Stop if it feels wrong.",
     how: "Best of three. Max three on the rope. A seated anchor is allowed. Match people by size. Write rounds won."
@@ -390,6 +398,7 @@ export const games = [
     id: "spoon-snap",
     name: "Spoon snap",
     group: "Mind",
+    pick: true,
     unit: "Rounds won",
     blurb: "First hand on the spoon. Pair similar ages.",
     how: "A word is called. First hand on the spoon takes the round. Thatha is not across from Mahi. Write rounds won."
@@ -399,6 +408,7 @@ export const games = [
     name: "Stop on ten",
     group: "Mind",
     higher: false,
+    pick: true,
     unit: "Seconds off",
     blurb: "Eyes closed. Say stop at ten seconds.",
     how: "Each team enters their best attempt, as how many seconds they were off 10. Lower is better."
@@ -407,6 +417,7 @@ export const games = [
     id: "slow-race",
     name: "Slow race",
     group: "Yard",
+    pick: true,
     unit: "Seconds",
     blurb: "Last to arrive wins. Feet must keep moving.",
     how: "Five metres, or three steps on the short line. Write the time. Higher is better."
@@ -424,6 +435,7 @@ export const games = [
     name: "Count the jar",
     group: "Mind",
     higher: false,
+    pick: true,
     unit: "Sweets off",
     blurb: "One written guess each. Closest scores.",
     how: "After you count the jar, write how far the team's best guess was. Lower is better."
@@ -440,6 +452,7 @@ export const games = [
     id: "the-route",
     name: "The route",
     group: "Mind",
+    pick: true,
     unit: "Steps remembered",
     blurb: "Five silly steps, read once.",
     how: "One player walks them in order. The reader can stay in the chair. A point per step, max 5."
@@ -448,6 +461,7 @@ export const games = [
     id: "silent-captain",
     name: "Silent captain",
     group: "Lead",
+    pick: true,
     unit: "Score",
     blurb: "One voice directs the team.",
     how: "Build a cup tower or pass a balloon. Score out of 5. Full marks if it gets done and nobody else speaks."
@@ -456,6 +470,7 @@ export const games = [
     id: "who-goes",
     name: "Who goes",
     group: "Lead",
+    pick: true,
     unit: "Points",
     blurb: "Twenty seconds to pick the person.",
     how: "A point for the result of the little challenge, and a point if that person had not had a turn yet."
@@ -472,6 +487,7 @@ export const games = [
     id: "the-briefing",
     name: "The briefing",
     group: "Lead",
+    pick: true,
     unit: "Shapes landed",
     blurb: "Fifteen seconds with a sketch, then describe it.",
     how: "A teammate redraws six shapes. A point per shape that lands."
@@ -488,6 +504,7 @@ export const games = [
     id: "name-five",
     name: "Name five",
     group: "Person",
+    pick: true,
     unit: "Good answers",
     blurb: "One person, one category, twenty seconds.",
     how: "Something they can see from the chair. Rotate who answers. Write the count."
@@ -504,6 +521,7 @@ export const games = [
     id: "house-minute",
     name: "House minute",
     group: "Person",
+    pick: true,
     unit: "Judge score",
     blurb: "Volunteer only. Thirty seconds of something only they can do.",
     how: "A recipe step, a chorus, a knot, four lines of a story. Elders judge the delight. Score out of 10."
@@ -520,6 +538,7 @@ export const games = [
     id: "bottle-flip",
     name: "Bottle flip",
     group: "Yard",
+    pick: true,
     unit: "Landed",
     blurb: "Ten flips. A bottle that stays up counts.",
     how: "A partly filled bottle. Share the ten flips. Write how many landed."
@@ -528,6 +547,7 @@ export const games = [
     id: "paper-plane",
     name: "Paper plane",
     group: "Yard",
+    pick: true,
     unit: "Steps",
     blurb: "Three throws. Best flight, in steps.",
     how: "One plane. Measure the best throw heel to toe. Write the steps."
@@ -544,6 +564,7 @@ export const games = [
     id: "sandal-toss",
     name: "Sandal toss",
     group: "Yard",
+    pick: true,
     unit: "Steps",
     blurb: "Three throws. Furthest landing.",
     how: "One sandal. Measure the best throw in steps."
@@ -587,6 +608,7 @@ export const games = [
     id: "blind-taste",
     name: "Blind taste",
     group: "Mind",
+    pick: true,
     unit: "Correct",
     blurb: "Three bites, eyes closed.",
     how: "Food from this house. Write how many the team named, out of 3."
@@ -603,6 +625,7 @@ export const games = [
     id: "who-am-i",
     name: "Who am I",
     group: "Mind",
+    pick: true,
     unit: "Named",
     blurb: "Yes or no, then the name.",
     how: "Someone this family knows. Five turns. Write how many the team named."

@@ -1,8 +1,9 @@
-import { teams, games, players, teamById } from "./house.js";
+import { teams, games, players, teamById } from "./house.js?v=15";
 import { rankEntries } from "./score.js";
 
 export const BANK = 10;
 export const SQUAD = 5;
+export const MAX_SQUAD = 6;
 export const PACK_TRIES = 3;
 export const LOCK_AT = "2026-12-26T10:00:00+02:00";
 
@@ -14,16 +15,19 @@ const CARD = {
   antan: { rarity: "s", price: 3, copies: 4, mult: "×1.25 every game", line: "Sounds the gilded conch." },
   mahi: { rarity: "rare", price: 2, copies: 4, mult: "×1.2 plus 3 every game", line: "Youngest on the coast. Extra on every game." },
   thatha: { rarity: "elder", price: 2, copies: 4, mult: "×2 every game", line: "A bet on him counts double." },
-  ma: { rarity: "wild", price: 1, copies: 5, mult: "×1.15 every game", line: "Keeps the house key." },
-  losh: { rarity: "wild", price: 1, copies: 5, mult: "×1.15 every game", line: "Short course, sharp eye." },
-  mike: { rarity: "wild", price: 1, copies: 5, mult: "×1.15 every game", line: "Holds the line." },
-  vassi: { rarity: "wild", price: 1, copies: 5, mult: "×1.15 every game", line: "Reads the play." },
-  angath: { rarity: "wild", price: 1, copies: 5, mult: "×1.15 every game", line: "Sets the drum." },
-  premie: { rarity: "wild", price: 1, copies: 5, mult: "×1.15 every game", line: "First to the veranda." }
+  ma: { rarity: "wild", price: 1, copies: 5, mult: "×1.15 · Wildcard +1 slot", line: "Keeps the house key. Lets your deck hold 6." },
+  losh: { rarity: "wild", price: 1, copies: 5, mult: "×1.15 · Wildcard +1 slot", line: "Short course, sharp eye. Lets your deck hold 6." },
+  mike: { rarity: "wild", price: 1, copies: 5, mult: "×1.15 · Wildcard +1 slot", line: "Holds the line. Lets your deck hold 6." },
+  shireen: { rarity: "wild", price: 1, copies: 5, mult: "×1.15 · Wildcard +1 slot", line: "Reads the room early. Lets your deck hold 6." },
+  vassi: { rarity: "wild", price: 1, copies: 5, mult: "×1.15 · Wildcard +1 slot", line: "Reads the play. Lets your deck hold 6." },
+  angath: { rarity: "wild", price: 1, copies: 5, mult: "×1.15 · Wildcard +1 slot", line: "Sets the drum. Lets your deck hold 6." },
+  premie: { rarity: "wild", price: 1, copies: 5, mult: "×1.15 · Wildcard +1 slot", line: "First to the veranda. Lets your deck hold 6." }
 };
 
 const RARITY_ORDER = { ultra: 5, s: 4, rare: 3, elder: 2, wild: 1, common: 0 };
 const PLACE = [8, 5, 3, 1];
+const PARTICIPANT_BONUS = 3;
+const TEAM_WIN_SHARE = 1;
 
 export function cardMeta(id) {
   const base = CARD[id] || { rarity: "common", price: 1, copies: 6, mult: "Standard points", line: "On the side." };
@@ -35,6 +39,14 @@ export function cardMeta(id) {
 
 export function rarityRank(id) {
   return RARITY_ORDER[cardMeta(id).rarity] ?? 0;
+}
+
+export function hasWild(squad = []) {
+  return squad.some((id) => cardMeta(id).rarity === "wild");
+}
+
+export function maxSquadFor(squad = []) {
+  return hasWild(squad) ? MAX_SQUAD : SQUAD;
 }
 
 export function isLocked(now = new Date()) {
@@ -68,25 +80,70 @@ function teamResult(game, saved) {
   );
 }
 
+function applyCardMultiplier(id, raw) {
+  const meta = cardMeta(id);
+  if (meta.rarity === "ultra") return raw * 1.5;
+  if (meta.rarity === "s") return raw * 1.25;
+  if (id === "mahi") return raw * 1.2 + 3;
+  if (id === "thatha") return raw * 2;
+  if (meta.rarity === "wild") return raw * 1.15;
+  return raw;
+}
+
 export function playerFantasy(state) {
   const totals = Object.fromEntries(players().map((player) => [player.id, 0]));
   const played = Object.fromEntries(players().map((player) => [player.id, 0]));
   for (const game of games) {
-    const ranked = teamResult(game, state.games?.[game.id] || {});
-    for (const player of players()) {
-      const info = ranked[player.teamId];
+    const saved = state.games?.[game.id] || {};
+    const ranked = teamResult(game, saved);
+    const scoredTeams = Object.entries(ranked);
+    if (!scoredTeams.length) continue;
+
+    // Identify event winner(s) for the auto +1 winning-house bench share
+    const winners = new Set();
+    if (game.entry === "points") {
+      const best = Math.max(0, ...scoredTeams.map(([, info]) => info.points || 0));
+      if (best > 0) {
+        for (const [tid, info] of scoredTeams) {
+          if (info.points === best) winners.add(tid);
+        }
+      }
+    } else {
+      for (const [tid, info] of scoredTeams) {
+        if (info.place === 1) winners.add(tid);
+      }
+    }
+
+    const whoSet = Array.isArray(saved.who) ? new Set(saved.who.map(String)) : null;
+
+    for (const team of teams) {
+      const info = ranked[team.id];
       if (!info) continue;
-      let raw = 2;
-      if (info.place) raw += PLACE[Math.min(info.place, 4) - 1] || 1;
-      else raw += Math.max(0, info.points);
-      const meta = cardMeta(player.id);
-      if (meta.rarity === "ultra") raw *= 1.5;
-      else if (meta.rarity === "s") raw *= 1.25;
-      else if (player.id === "mahi") raw = raw * 1.2 + 3;
-      else if (player.id === "thatha") raw *= 2;
-      else if (meta.rarity === "wild") raw *= 1.15;
-      totals[player.id] += raw;
-      played[player.id] += 1;
+      const picked = whoSet ? team.players.filter((p) => whoSet.has(p.id)) : [];
+      const baseEvent = info.place
+        ? (PLACE[Math.min(info.place, 4) - 1] || 1)
+        : Math.max(0, info.points);
+
+      if (picked.length > 0) {
+        // Specific participant(s) were chosen for this team: participants get full event + play + spotlight bonus;
+        // non-participating teammates auto-receive +1 flat if their house won the event.
+        for (const player of team.players) {
+          if (whoSet.has(player.id)) {
+            const raw = 2 + baseEvent + PARTICIPANT_BONUS;
+            totals[player.id] += applyCardMultiplier(player.id, raw);
+            played[player.id] += 1;
+          } else if (winners.has(team.id)) {
+            totals[player.id] += TEAM_WIN_SHARE;
+          }
+        }
+      } else {
+        // Whole-team event: everyone on the team played together.
+        for (const player of team.players) {
+          const raw = 2 + baseEvent;
+          totals[player.id] += applyCardMultiplier(player.id, raw);
+          played[player.id] += 1;
+        }
+      }
     }
   }
   return { totals, played };
@@ -133,12 +190,15 @@ export function cleanBettor(raw) {
     const key = String(id);
     if (!known.has(key) || squad.includes(key)) continue;
     squad.push(key);
-    if (squad.length === SQUAD) break;
+    if (squad.length === MAX_SQUAD) break;
   }
+  while (squad.length > maxSquadFor(squad)) squad.pop();
   const house = teamById(raw?.house) ? raw.house : null;
   const stake = house ? Math.max(0, Math.min(3, Math.round(Number(raw?.stake) || 0))) : 0;
   const bettor = { name, squad, house, stake, at: String(raw?.at || "") };
-  while (squadCost(bettor.squad) > BANK && bettor.squad.length) bettor.squad.pop();
+  while ((squadCost(bettor.squad) > BANK || bettor.squad.length > maxSquadFor(bettor.squad)) && bettor.squad.length) {
+    bettor.squad.pop();
+  }
   return bettor;
 }
 
@@ -154,7 +214,7 @@ export function cleanLeague(league) {
 }
 
 function packWeight(id) {
-  // Finite collector copy scarcity: 2 per Ultra, 4 per S/Rare/Elder, 5 per Wild, 6 per Common (96-copy print run)
+  // Finite collector copy scarcity: 2 per Ultra, 4 per S/Rare/Elder, 5 per Wild, 6 per Common
   return cardMeta(id).copies;
 }
 
@@ -173,10 +233,11 @@ export function rollPack(owned = []) {
 }
 
 export function orderFan(ids) {
-  // Put the highest-rarity pull right in the center crown position of the 5-card fan
+  // Put the highest-rarity pull right in the center crown position of a 5- or 6-card fan
   const ranked = [...ids].sort((a, b) => (rarityRank(b) - rarityRank(a)) || (cardMeta(b).price - cardMeta(a).price));
-  if (ranked.length !== 5) return ranked;
-  return [ranked[3], ranked[1], ranked[0], ranked[2], ranked[4]];
+  if (ranked.length === 5) return [ranked[3], ranked[1], ranked[0], ranked[2], ranked[4]];
+  if (ranked.length === 6) return [ranked[4], ranked[2], ranked[0], ranked[1], ranked[3], ranked[5]];
+  return ranked;
 }
 
 export function dealPack(avoidSigs = new Set()) {

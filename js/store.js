@@ -1,4 +1,4 @@
-import { cleanLeague } from "./league.js?v=2";
+import { cleanLeague } from "./league.js?v=3";
 import { finds } from "./finds.js?v=1";
 
 const KEY = "caribbean-estates-v1";

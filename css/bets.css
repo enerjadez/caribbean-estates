@@ -7,6 +7,10 @@
   z-index: 25;
 }
 
+.bets-gl.is-loupe {
+  z-index: 45;
+}
+
 .nav {
   z-index: 30;
   background: rgba(7, 21, 16, 0.88);
@@ -18,7 +22,6 @@
 
 .felt {
   position: relative;
-  z-index: 1;
   padding-bottom: 44px;
 }
 
@@ -581,6 +584,195 @@
   scroll-snap-align: start;
 }
 
+.wild-note {
+  margin: 6px 0 4px;
+  text-align: center;
+  font-size: 12px;
+  color: rgba(244, 234, 210, 0.78);
+}
+
+.wild-note b {
+  color: var(--gold);
+  font-weight: 600;
+}
+
+/* Compact, clean visual overview of everyone's decks */
+.deck-ledger {
+  list-style: none;
+  margin: 10px 0 18px;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.deck-row {
+  padding: 12px 13px 13px;
+  border-radius: 20px;
+  border: 1px solid rgba(226, 180, 58, 0.22);
+  background:
+    linear-gradient(180deg, rgba(244, 234, 210, 0.055), rgba(8, 22, 16, 0.9));
+  display: grid;
+  gap: 10px;
+}
+
+.deck-row-head {
+  display: grid;
+  grid-template-columns: 22px 1fr auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.deck-rank {
+  font-family: Fraunces, Georgia, serif;
+  font-style: normal;
+  font-size: 17px;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.deck-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.deck-who b {
+  font-family: Fraunces, Georgia, serif;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.05;
+  color: #f7efe0;
+}
+
+.deck-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.deck-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  border: 1px solid rgba(244, 234, 210, 0.16);
+  background: rgba(6, 16, 12, 0.72);
+  color: #f4ead2;
+}
+
+.deck-tag.is-wild {
+  border-color: rgba(31, 154, 144, 0.65);
+  color: #9be8df;
+  background: rgba(31, 154, 144, 0.16);
+}
+
+.deck-tag.is-house i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--c, var(--gold));
+  display: block;
+}
+
+.deck-score {
+  font-family: Fraunces, Georgia, serif;
+  font-weight: 600;
+  font-size: 24px;
+  line-height: 1;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.deck-hand {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.deck-hand.is-six {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.deck-card {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 5 / 7;
+  padding: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1.5px solid rgba(244, 234, 210, 0.24);
+  background: #0a1812;
+  cursor: pointer;
+  transition: transform 140ms cubic-bezier(0.25, 1, 0.5, 1), box-shadow 180ms ease;
+}
+
+.deck-card:active { transform: scale(0.95); }
+
+.deck-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+  display: block;
+}
+
+.deck-card span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 12px 2px 4px;
+  background: linear-gradient(to top, rgba(4, 11, 8, 0.92) 15%, transparent);
+  color: #f7efe0;
+  font-family: Fraunces, Georgia, serif;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.deck-card[data-rarity="ultra"] {
+  border-color: #f7d978;
+  box-shadow: 0 0 0 1px rgba(247, 217, 120, 0.6), 0 0 14px rgba(240, 160, 210, 0.35);
+}
+
+.deck-card[data-rarity="s"] {
+  border-color: #e6b843;
+  box-shadow: 0 0 12px rgba(226, 180, 58, 0.34);
+}
+
+.deck-card[data-rarity="rare"] {
+  border-color: #9fd4ec;
+  box-shadow: 0 0 10px rgba(159, 212, 236, 0.28);
+}
+
+.deck-card[data-rarity="elder"] {
+  border-color: #c29e56;
+}
+
+.deck-card[data-rarity="wild"] {
+  border-color: var(--c, var(--gold));
+  box-shadow: 0 0 9px color-mix(in srgb, var(--c, var(--gold)) 42%, transparent);
+}
+
+.deck-waiting {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
 /* Board ledger — rich dark felt & gilded hairline, matching the parlor */
 .ledger {
   list-style: none;
@@ -672,11 +864,10 @@
   border-top: 1px solid rgba(244, 234, 210, 0.1);
 }
 
-/* 3D Collector Loupe overlay — backdrop at z:20, single WebGL canvas at z:25, HUD at z:35 */
+/* 3D Collector Loupe overlay — backdrop at z:40 (over nav), WebGL canvas at z:45, HUD at z:50 */
 .card-loupe {
   position: fixed;
   inset: 0;
-  z-index: 20;
   pointer-events: none;
 }
 
@@ -688,7 +879,7 @@
 .loupe-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 20;
+  z-index: 40;
   background:
     radial-gradient(ellipse at 50% 44%, rgba(16, 40, 30, 0.86), rgba(3, 10, 8, 0.95) 72%);
   backdrop-filter: blur(8px);
@@ -697,9 +888,10 @@
 
 .loupe-shell {
   position: relative;
-  z-index: 35;
+  z-index: 50;
   width: min(420px, calc(100% - 28px));
   max-height: calc(100dvh - 28px);
+  padding-top: env(safe-area-inset-top, 0px);
   display: grid;
   grid-template-rows: auto 1fr auto;
   gap: 10px;
@@ -948,10 +1140,17 @@
     margin: 0;
     gap: 12px;
   }
+  .hand-stage.is-six {
+    grid-template-columns: repeat(6, 1fr);
+    gap: 10px;
+  }
   .hand-card-slot {
     flex: none;
     width: 100%;
   }
+  .deck-hand { gap: 8px; }
+  .deck-hand.is-six { gap: 7px; }
+  .deck-card span { font-size: 13px; padding: 16px 4px 6px; }
   .pack-stage-slot { height: 380px; }
   .pack-stage.is-open .pack-stage-slot { height: 350px; }
   .pack-tile-gl { height: 136px; }
@@ -964,7 +1163,8 @@
   .pack-tile,
   .felt-actions button,
   .crest-bet,
-  .stake-row button {
+  .stake-row button,
+  .deck-card {
     transition-duration: 0.01ms !important;
   }
 }

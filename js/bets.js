@@ -1,10 +1,10 @@
-import { teams, players, teamById } from "./house.js?v=14";
+import { teams, players, teamById } from "./house.js?v=15";
 import { formatPoints } from "./score.js";
 import {
-  BANK, SQUAD, PACK_TRIES, cardMeta, rarityRank, isLocked, countdown,
-  playerFantasy, squadCost, cleanBettor, dealThreePacks, orderFan, standings, mvpOf, scoreOf
-} from "./league.js?v=2";
-import { mountBetsTable, stopBetsTable, canWebGL } from "./cards.js?v=1";
+  BANK, SQUAD, MAX_SQUAD, PACK_TRIES, cardMeta, rarityRank, hasWild, maxSquadFor,
+  isLocked, countdown, playerFantasy, squadCost, cleanBettor, dealThreePacks, orderFan, standings, mvpOf, scoreOf
+} from "./league.js?v=3";
+import { mountBetsTable, stopBetsTable, canWebGL } from "./cards.js?v=2";
 
 const ME = "ce-bettor";
 const PACK_STORE = "ce-pack-deal-v1";
@@ -93,7 +93,7 @@ function packAuraHint(pack) {
   if (top === "s") return "S rank pull";
   if (top === "rare") return "Rare pull";
   if (top === "elder") return "Elder pull";
-  if (top === "wild") return "Wild edge";
+  if (top === "wild") return "Wild +1 slot";
   return "Matte five";
 }
 
@@ -140,7 +140,7 @@ export function betsHtml(state, cup, spice, esc) {
   const email = currentEmail();
   const me = state.league?.bettors?.[email] || null;
   const locked = isLocked();
-  const hasFullSide = Boolean(me && me.squad.length === SQUAD);
+  const hasFullSide = Boolean(me && me.squad.length >= SQUAD);
   const clock = countdown();
   const clockText = locked
     ? "Closed Boxing Day at 10:00."
@@ -152,9 +152,11 @@ export function betsHtml(state, cup, spice, esc) {
   const opened = deal?.opened || 0;
   const selected = deal ? Math.min(deal.selected, Math.max(0, opened - 1)) : 0;
   const activePack = deal && opened > 0 ? deal.packs[selected] : null;
+  const activeHasWild = Boolean(activePack && hasWild(activePack));
+  const activeRoom = activePack ? BANK - squadCost(activePack) : 0;
   const webgl = canWebGL();
 
-  // Build unique pulled pool across all opened packs for optional "mix 5 from your pulls"
+  // Build unique pulled pool across all opened packs for mixing 5 (or 6 with a Wildcard!)
   const pulledCounts = new Map();
   if (deal && opened > 0) {
     for (let i = 0; i < opened; i += 1) {
@@ -166,6 +168,9 @@ export function betsHtml(state, cup, spice, esc) {
   const uniquePulled = [...pulledCounts.keys()].sort((a, b) => (rarityRank(b) - rarityRank(a)) || a.localeCompare(b));
   const mixPick = deal?.mixPick || [];
   const mixCost = squadCost(mixPick);
+  const mixWild = hasWild(mixPick);
+  const mixLimit = maxSquadFor(mixPick);
+  const mixCanLock = mixPick.length >= SQUAD && mixPick.length <= mixLimit && mixCost <= BANK;
 
   const houses = teams.map((team) => {
     const on = me?.house === team.id;
@@ -187,13 +192,14 @@ export function betsHtml(state, cup, spice, esc) {
         const isSel = isOpen && idx === selected && !deal.mixing;
         const top = isOpen ? topRarityOf(pack) : "sealed";
         const cost = isOpen ? squadCost(pack) : 0;
+        const wildMark = isOpen && hasWild(pack) && top !== "wild" ? " · +1" : "";
         return `<button type="button" class="pack-tile${isSel ? " is-active" : ""}${isOpen ? "" : " is-sealed"}" data-pack-tile="${idx}" data-top="${top}" aria-pressed="${isSel ? "true" : "false"}">
           <span class="pack-tile-gl" ${isOpen ? `data-pack-fan="${idx}"` : `data-pack-sealed="${idx}"`}>
             ${!webgl && isOpen ? `<span class="pack-tile-plain">${pack.map((id) => esc(person(id)?.name)).join(", ")}</span>` : ""}
           </span>
           <span class="pack-tile-foot">
             <b>Pack ${ROMAN[idx]}</b>
-            <i>${isOpen ? `${esc(packAuraHint(pack))} ${cost}/${BANK}` : "Tap to tear"}</i>
+            <i>${isOpen ? `${esc(packAuraHint(pack))} ${cost}/${BANK}${wildMark}` : "Tap to tear"}</i>
           </span>
         </button>`;
       }).join("")}
@@ -209,13 +215,14 @@ export function betsHtml(state, cup, spice, esc) {
           <span>${meta.price}</span>
         </button>`;
       }).join("")}
-    </div>` : "";
+    </div>
+    ${activeHasWild ? `<p class="wild-note">Wildcard in pack — unlocks a <b>6th player slot</b> when mixing within ${BANK} pts${opened >= 2 && activeRoom >= 1 ? ` (${activeRoom} pt${activeRoom === 1 ? "" : "s"} spare)` : ""}.</p>` : ""}` : "";
 
   const mixHtml = deal?.mixing && opened >= 2 ? `
     <div class="mix-drawer" id="mix-drawer">
       <div class="mix-head">
-        <p>Pick any ${SQUAD} from your opened packs</p>
-        <b>${mixPick.length}/${SQUAD} cards   ${mixCost}/${BANK} pts</b>
+        <p>${mixWild ? `Wildcard active — draft up to ${MAX_SQUAD}` : `Pick ${SQUAD} from your packs (add a Wild for 6)`}</p>
+        <b>${mixPick.length}/${mixLimit} cards   ${mixCost}/${BANK} pts</b>
       </div>
       <div class="mix-grid">
         ${uniquePulled.map((id) => {
@@ -230,10 +237,12 @@ export function betsHtml(state, cup, spice, esc) {
         }).join("")}
       </div>
       <div class="felt-actions">
-        <button type="button" class="gold" id="mix-lock" ${mixPick.length === SQUAD && mixCost <= BANK ? "" : "disabled"}>${me ? "Lock custom five" : "Sit down to lock five"}</button>
+        <button type="button" class="gold" id="mix-lock" ${mixCanLock ? "" : "disabled"}>${me ? `Lock ${mixPick.length} champions` : `Sit down & lock ${mixPick.length}`}</button>
         <button type="button" class="ghost" id="mix-cancel">Back to packs</button>
       </div>
     </div>` : "";
+
+  const mixCtaLabel = activeHasWild && activeRoom >= 1 ? "Add 6th via Wildcard" : "Mix 5–6 from packs";
 
   const packButtonsHtml = hasFullSide
     ? `<div class="felt-actions">
@@ -249,14 +258,15 @@ export function betsHtml(state, cup, spice, esc) {
         : `<div class="felt-actions">
             ${opened < PACK_TRIES
               ? `<button type="button" class="gold" id="pack-open">Open pack ${opened + 1} of ${PACK_TRIES}</button>
-                 <button type="button" class="ghost" id="pack-lock">${me ? `Lock Pack ${ROMAN[selected]}` : `Sit down & lock Pack ${ROMAN[selected]}`}</button>`
+                 <button type="button" class="ghost" id="pack-lock">${me ? `Lock Pack ${ROMAN[selected]}` : `Sit down & lock Pack ${ROMAN[selected]}`}</button>
+                 ${opened >= 2 && activeHasWild && activeRoom >= 1 ? `<button type="button" class="ghost" id="mix-open">${mixCtaLabel}</button>` : ""}`
               : `<button type="button" class="gold" id="pack-lock">${me ? `Lock in Pack ${ROMAN[selected]}` : `Sit down & lock Pack ${ROMAN[selected]}`}</button>
-                 <button type="button" class="ghost" id="mix-open">Mix 5 from packs</button>`}
+                 <button type="button" class="ghost" id="mix-open">${mixCtaLabel}</button>`}
           </div>`;
 
   const lockedHandHtml = me
     ? (me.squad.length
-      ? `<div class="hand-stage" aria-label="Your locked side">
+      ? `<div class="hand-stage${me.squad.length === MAX_SQUAD ? " is-six" : ""}" aria-label="Your locked side">
           ${orderFan(me.squad).map((id) => {
             const p = person(id);
             const meta = cardMeta(id);
@@ -267,7 +277,7 @@ export function betsHtml(state, cup, spice, esc) {
             </button>`;
           }).join("")}
         </div>`
-      : `<p class="side-empty">Your side is still clear. Tear open three packs above and lock in the five you want for the duel.</p>`)
+      : `<p class="side-empty">Your side is still clear. Tear open three packs above and lock in the side you want for the duel.</p>`)
     : "";
 
   const cloth = teams.map((team) => `
@@ -290,24 +300,54 @@ export function betsHtml(state, cup, spice, esc) {
       </div>
     </section>`).join("");
 
+  const deckRows = rows.map((row, index) => {
+    const houseObj = row.house ? teamById(row.house) : null;
+    const cardsOrdered = [...row.squad].sort((a, b) => (rarityRank(b) - rarityRank(a)) || a.localeCompare(b));
+    const handMini = cardsOrdered.length
+      ? `<div class="deck-hand${cardsOrdered.length === MAX_SQUAD ? " is-six" : ""}" aria-label="${esc(row.name)}'s deck">
+          ${cardsOrdered.map((id) => {
+            const p = person(id);
+            if (!p) return "";
+            const meta = cardMeta(id);
+            const col = teamColour(p.teamId);
+            return `<button type="button" class="deck-card" data-inspect="${id}" data-rarity="${meta.rarity}" style="--c:${col}" aria-label="${esc(p.name)}, ${esc(rarityName(id))}. Tap to inspect.">
+              <img src="${esc(meta.art)}" alt="" width="120" height="160" loading="lazy">
+              <span>${esc(p.name)}</span>
+            </button>`;
+          }).join("")}
+        </div>`
+      : `<p class="deck-waiting">Seated — still picking a pack.</p>`;
+    return `
+      <li class="deck-row">
+        <div class="deck-row-head">
+          <i class="deck-rank">${index + 1}</i>
+          <div class="deck-who">
+            <b>${esc(row.name)}</b>
+            <div class="deck-tags">
+              ${row.squad.length === MAX_SQUAD ? `<span class="deck-tag is-wild">6 · Wild</span>` : ""}
+              ${houseObj && row.stake ? `<span class="deck-tag is-house" style="--c:${houseObj.colour}"><i></i>${esc(houseObj.name)} ×${row.stake}</span>` : ""}
+            </div>
+          </div>
+          ${row.score > 0 ? `<strong class="deck-score">${row.score}</strong>` : ""}
+        </div>
+        ${handMini}
+      </li>`;
+  }).join("");
+
   const board = rows.length
-    ? `<ol class="ledger">${rows.map((row, index) => {
-        const names = row.squad.map((id) => person(id)?.name).filter(Boolean);
-        const house = row.house ? teamById(row.house)?.name : "";
-        const backed = [names.join(", "), house && row.stake ? `${house} ×${row.stake}` : ""].filter(Boolean).join("   ");
-        return `<li><i>${index + 1}</i><span><b>${esc(row.name)}</b>${backed ? `<small>${esc(backed)}</small>` : ""}</span><strong>${row.score}</strong></li>`;
-      }).join("")}</ol>`
+    ? `<ol class="deck-ledger">${deckRows}</ol>`
     : `<div class="ledger ledger-empty"><p>The cloth is clear.</p></div>`;
 
+  const sideCountWord = me?.squad.length === MAX_SQUAD ? "Locked six (Wildcard)" : "Locked five";
   const seated = me ? `
     <div class="bet-strip">
-      <p><b>${esc(me.name)}</b><span>${hasFullSide ? `Locked five (${squadCost(me.squad)}/${BANK})` : `${me.squad.length}/${SQUAD} locked`}${me.house && me.stake ? `  ${esc(teamById(me.house)?.name)} ×${me.stake}` : ""}</span></p>
-      <p class="bet-score"><b>${mine.points}</b><span>score</span></p>
+      <p><b>${esc(me.name)}</b><span>${hasFullSide ? `${sideCountWord} (${squadCost(me.squad)}/${BANK})` : `${me.squad.length}/${maxSquadFor(me.squad)} locked`}${me.house && me.stake ? `  ${esc(teamById(me.house)?.name)} ×${me.stake}` : ""}</span></p>
+      ${mine.points > 0 ? `<p class="bet-score"><b>${mine.points}</b><span>score</span></p>` : ""}
     </div>` : "";
 
   const sit = me ? "" : `
     <details class="sit-drawer" id="sit-drawer">
-      <summary><span>Sit down</span><i>Save your five to the board</i></summary>
+      <summary><span>Sit down</span><i>Save your deck to the board</i></summary>
       <form id="bet-join">
         <div class="field">
           <label for="bet-email">Email</label>
@@ -334,7 +374,7 @@ export function betsHtml(state, cup, spice, esc) {
       ${!hasFullSide ? `
         <div class="pack-stage${opened > 0 ? " is-open" : ""}">
           <div id="pack-stage-slot" class="pack-stage-slot" aria-label="${opened > 0 ? `Pack ${ROMAN[selected]} fanned cards. Drag to tilt.` : "Sealed foil pack. Tap open pack to unwrap."}"></div>
-          <p class="stage-cue">${opened > 0 ? "Drag across the fan to catch the light. Tap a name to inspect." : "Slim foil pack. Three tries of five. Choose with your eyes."}</p>
+          <p class="stage-cue">${opened > 0 ? (deal.mixing ? "Live 3D preview of your custom deck. Drag to tilt." : "Drag to tilt foil. Tap a card to bring it forward.") : "Slim foil pack. Three tries of five. Wildcards unlock a 6th slot."}</p>
         </div>
         ${fanNamesHtml}
         ${trayHtml}
@@ -343,7 +383,7 @@ export function betsHtml(state, cup, spice, esc) {
       ` : `
         <div class="locked-banner">
           <h3>Your side</h3>
-          <p class="hint">Locked for the duel. Tap any champion to turn the foil in your hand.</p>
+          <p class="hint">${me.squad.length === MAX_SQUAD ? "Six-card Wildcard deck locked for the duel." : "Locked for the duel."} Tap any champion to turn the foil in your hand.</p>
         </div>
         ${lockedHandHtml}
         ${packButtonsHtml}
@@ -355,8 +395,16 @@ export function betsHtml(state, cup, spice, esc) {
       ${me && !hasFullSide ? `<h3>Your side</h3>${lockedHandHtml}` : ""}
 
       <div class="table-section">
+        <div class="section-head">
+          <h3>Everyone's decks</h3>
+          <p class="hint">${rows.length ? `${rows.length} ${rows.length === 1 ? "player" : "players"} seated. Tap any card to inspect in 3D.` : "Decks appear here as everyone locks in."}</p>
+        </div>
+        ${board}
+      </div>
+
+      <div class="table-section">
         <h3>The houses</h3>
-        <p class="hint">Separate from your five. Stake 1, 2, or 3 chips. If your house takes the cup, it pays four to one.</p>
+        <p class="hint">Separate from your deck. Stake 1, 2, or 3 chips. If your house takes the cup, it pays four to one.</p>
         <div class="crest-bets">${houses}</div>
         <div class="stake-row" role="group" aria-label="Stake">${stake}</div>
       </div>
@@ -367,11 +415,6 @@ export function betsHtml(state, cup, spice, esc) {
           <p class="hint">Tap any champion to hold the card under the light.</p>
         </div>
         ${cloth}
-      </div>
-
-      <div class="table-section">
-        <h3>The board</h3>
-        ${board}
       </div>
 
       ${sit}
@@ -438,9 +481,9 @@ export function finaleHtml(state, cup, spice, esc) {
       </article>
     </div>
     <h3>The board</h3>
-    ${rows.length ? `<ol class="ledger">${rows.map((row) => `<li><span><b>${esc(row.name)}</b></span><strong>${row.score}</strong></li>`).join("")}</ol>` : `<div class="ledger ledger-empty"><p>The cloth is clear.</p></div>`}
+    ${rows.length ? `<ol class="ledger">${rows.map((row, index) => `<li><i>${index + 1}</i><span><b>${esc(row.name)}</b></span><strong>${row.score}</strong></li>`).join("")}</ol>` : `<div class="ledger ledger-empty"><p>The cloth is clear.</p></div>`}
     <h3>On the field</h3>
-    <ol class="ledger">${field.map((player) => `<li><span><b>${esc(player.name)}</b><small>${esc(player.teamName)}</small></span><strong>${player.points}</strong></li>`).join("")}</ol>`;
+    <ol class="ledger">${field.map((player, index) => `<li><i>${index + 1}</i><span><b>${esc(player.name)}</b><small>${esc(player.teamName)}</small></span><strong>${player.points}</strong></li>`).join("")}</ol>`;
 }
 
 export function bindBets(root, state, hooks) {
@@ -478,17 +521,75 @@ export function bindBets(root, state, hooks) {
     say(msg || "Sit down to save your side. The table stays open either way.");
   };
 
-  // Mount initial 3D state for slots and any active pack deal
+  // 3D Collector Loupe (tap any card on the table, hand, fan, or anyone's deck to inspect up close!)
+  const loupe = root.querySelector("#card-loupe");
+  const loupeHouse = root.querySelector("#loupe-house");
+  const loupeName = root.querySelector("#loupe-name");
+  const loupeSub = root.querySelector("#loupe-sub");
+  const loupeLine = root.querySelector("#loupe-line");
+  const loupeFallback = root.querySelector("#loupe-fallback");
+
+  const closeLoupe = () => {
+    if (!loupe || loupe.hidden) return;
+    loupe.hidden = true;
+    canvas?.classList.remove("is-loupe");
+    gl?.closeLoupe();
+  };
+
+  const openLoupe = (id) => {
+    const card = roster.get(id);
+    if (!card || !loupe) return;
+    if (loupeHouse) {
+      loupeHouse.textContent = card.teamName;
+      loupeHouse.style.setProperty("--c", card.colour);
+    }
+    if (loupeName) loupeName.textContent = card.name;
+    if (loupeSub) {
+      loupeSub.textContent = `${rarityName(id)}   Cost ${card.price}   ${card.mult}   ${card.copies} in deck`;
+    }
+    if (loupeLine) loupeLine.textContent = card.line;
+    if (loupeFallback) {
+      loupeFallback.hidden = Boolean(gl);
+      if (!gl) {
+        loupeFallback.innerHTML = `<img src="${card.art}" alt="${card.name}" width="300" height="400">`;
+      }
+    }
+    loupe.hidden = false;
+    canvas?.classList.add("is-loupe");
+    gl?.openLoupe(id);
+  };
+
+  const focusChip = (idx) => {
+    root.querySelectorAll("[data-fan-focus]").forEach((b) => {
+      b.classList.toggle("is-focused", Number(b.dataset.fanFocus) === idx);
+    });
+    gl?.focusFanCard(idx);
+  };
+
+  let activeFocusIdx = 2;
+
+  // Mount initial 3D state for slots and any active pack deal (or live Mix preview!)
   if (gl) {
-    gl.bindSlots(root);
+    gl.bindSlots(root, (idx, id) => {
+      if (idx === activeFocusIdx) {
+        openLoupe(id);
+        return;
+      }
+      activeFocusIdx = idx;
+      focusChip(idx);
+    });
     const currentMe = me();
-    const hasFull = Boolean(currentMe && currentMe.squad.length === SQUAD);
+    const hasFull = Boolean(currentMe && currentMe.squad.length >= SQUAD);
     const deal = hasFull ? null : loadDeal();
     if (deal && deal.opened > 0) {
       const sel = Math.min(deal.selected, deal.opened - 1);
       const animateDeal = Boolean(sessionStorage.getItem("ce-pack-animate"));
       sessionStorage.removeItem("ce-pack-animate");
-      gl.showPackFan(deal.packs[sel], animateDeal);
+      const stageCards = deal.mixing && deal.mixPick.length
+        ? orderFan(deal.mixPick)
+        : deal.packs[sel];
+      activeFocusIdx = Math.floor(stageCards.length / 2);
+      gl.showPackFan(stageCards, animateDeal);
       gl.setMiniFans(root, deal.packs.slice(0, deal.opened));
     } else if (!hasFull) {
       gl.showSealed();
@@ -501,8 +602,9 @@ export function bindBets(root, state, hooks) {
       return;
     }
     const ordered = orderFan(ids);
-    if (ordered.length !== SQUAD || squadCost(ordered) > BANK) {
-      say("Pick five champions within ten points.");
+    const limit = maxSquadFor(ordered);
+    if (ordered.length < SQUAD || ordered.length > limit || squadCost(ordered) > BANK) {
+      say(hasWild(ordered) ? "Pick 5 or 6 champions within ten points." : "Pick five champions within ten points.");
       return;
     }
     const email = currentEmail();
@@ -513,12 +615,12 @@ export function bindBets(root, state, hooks) {
         deal.pendingLock = ordered;
         saveDeal(deal);
       }
-      askSeat("Sit down below and your five will lock straight in.");
+      askSeat(`Sit down below and your ${ordered.length} will lock straight in.`);
       return;
     }
     const next = cleanBettor({ ...current, squad: ordered, at: new Date().toISOString() });
-    if (!next || next.squad.length !== SQUAD) {
-      say("That five does not fit in ten points.");
+    if (!next || next.squad.length < SQUAD) {
+      say("That deck does not fit in ten points.");
       return;
     }
     state.league.bettors[email] = next;
@@ -580,7 +682,7 @@ export function bindBets(root, state, hooks) {
     const deal = loadDeal();
     if (!deal || deal.opened < 2) return;
     deal.mixing = true;
-    if (!deal.mixPick.length) deal.mixPick = [...deal.packs[deal.selected]];
+    deal.mixPick = [...deal.packs[Math.min(deal.selected, deal.opened - 1)]];
     saveDeal(deal);
     hooks.render();
   });
@@ -601,14 +703,22 @@ export function bindBets(root, state, hooks) {
       const cur = new Set(deal.mixPick || []);
       if (cur.has(id)) {
         cur.delete(id);
-      } else {
-        if (cur.size >= SQUAD) {
-          say("Five is the side. Tap a picked card to swap.");
+        const remaining = [...cur];
+        if (remaining.length > maxSquadFor(remaining)) {
+          say("Removing your last Wildcard drops max size to 5. Drop one more card or keep a Wild.");
           return;
         }
+      } else {
         const nextArr = [...cur, id];
+        const nextLimit = maxSquadFor(nextArr);
+        if (nextArr.length > nextLimit) {
+          say(nextLimit === MAX_SQUAD
+            ? "Six is the max with a Wildcard. Tap a picked card to swap."
+            : "Five is the standard side. Include a Wildcard to unlock a 6th slot.");
+          return;
+        }
         if (squadCost(nextArr) > BANK) {
-          say(`${person(id)?.name} costs ${cardMeta(id).price}. Keep the five within ${BANK} points.`);
+          say(`${person(id)?.name} costs ${cardMeta(id).price}. Keep your deck within ${BANK} points.`);
           return;
         }
         cur.add(id);
@@ -625,7 +735,7 @@ export function bindBets(root, state, hooks) {
     lockSquad(deal.mixPick || []);
   });
 
-  // Sit down drawer (auto-locks pending chosen pack on submit!)
+  // Sit down drawer (auto-locks pending chosen 5- or 6-card deck on submit!)
   root.querySelector("#bet-join")?.addEventListener("submit", (event) => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -647,8 +757,11 @@ export function bindBets(root, state, hooks) {
     }
     state.league = state.league || { bettors: {} };
     const deal = loadDeal();
-    const pending = deal?.pendingLock && deal.pendingLock.length === SQUAD && squadCost(deal.pendingLock) <= BANK
-      ? orderFan(deal.pendingLock)
+    const pendingList = deal?.pendingLock || [];
+    const pending = pendingList.length >= SQUAD
+      && pendingList.length <= maxSquadFor(pendingList)
+      && squadCost(pendingList) <= BANK
+      ? orderFan(pendingList)
       : null;
 
     if (!state.league.bettors[email]) {
@@ -723,42 +836,6 @@ export function bindBets(root, state, hooks) {
     });
   });
 
-  // 3D Collector Loupe (tap any card on the table, hand, or fan chip to inspect up close!)
-  const loupe = root.querySelector("#card-loupe");
-  const loupeHouse = root.querySelector("#loupe-house");
-  const loupeName = root.querySelector("#loupe-name");
-  const loupeSub = root.querySelector("#loupe-sub");
-  const loupeLine = root.querySelector("#loupe-line");
-  const loupeFallback = root.querySelector("#loupe-fallback");
-
-  const closeLoupe = () => {
-    if (!loupe || loupe.hidden) return;
-    loupe.hidden = true;
-    gl?.closeLoupe();
-  };
-
-  const openLoupe = (id) => {
-    const card = roster.get(id);
-    if (!card || !loupe) return;
-    if (loupeHouse) {
-      loupeHouse.textContent = card.teamName;
-      loupeHouse.style.setProperty("--c", card.colour);
-    }
-    if (loupeName) loupeName.textContent = card.name;
-    if (loupeSub) {
-      loupeSub.textContent = `${rarityName(id)}   Cost ${card.price}   ${card.mult}   ${card.copies} in deck`;
-    }
-    if (loupeLine) loupeLine.textContent = card.line;
-    if (loupeFallback) {
-      loupeFallback.hidden = Boolean(gl);
-      if (!gl) {
-        loupeFallback.innerHTML = `<img src="${card.art}" alt="${card.name}" width="300" height="400">`;
-      }
-    }
-    loupe.hidden = false;
-    gl?.openLoupe(id);
-  };
-
   root.querySelectorAll("[data-fan-focus]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const idx = Number(btn.dataset.fanFocus);
@@ -767,16 +844,15 @@ export function bindBets(root, state, hooks) {
         openLoupe(id);
         return;
       }
-      root.querySelectorAll("[data-fan-focus]").forEach((b) => b.classList.remove("is-focused"));
-      btn.classList.add("is-focused");
-      gl?.focusFanCard(idx);
+      activeFocusIdx = idx;
+      focusChip(idx);
     });
   });
   // Highlight center card chip by default
-  const midChip = root.querySelector('[data-fan-focus="2"]');
+  const midChip = root.querySelector(`[data-fan-focus="${activeFocusIdx}"]`);
   if (midChip) midChip.classList.add("is-focused");
 
-  root.querySelectorAll(".card-slot[data-inspect]").forEach((btn) => {
+  root.querySelectorAll(".card-slot[data-inspect], .deck-card[data-inspect]").forEach((btn) => {
     btn.addEventListener("click", () => openLoupe(btn.dataset.inspect));
   });
 

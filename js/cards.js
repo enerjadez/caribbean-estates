@@ -75,7 +75,7 @@ function buildCardGeometries() {
   }
   face.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
 
-  const aura = new THREE.PlaneGeometry(CARD_W * 1.36, CARD_H * 1.30);
+  const aura = new THREE.PlaneGeometry(CARD_W * 1.48, CARD_H * 1.38);
   return { body, face, aura };
 }
 
@@ -690,12 +690,16 @@ function paintSealedPackTexture() {
 const FACE_VERT = /* glsl */ `
   varying vec2 vUv;
   varying vec3 vViewNormal;
+  varying vec3 vViewTangent;
+  varying vec3 vViewBitangent;
   varying vec3 vViewPos;
   void main() {
     vUv = uv;
     vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
     vViewPos = -mvPos.xyz;
     vViewNormal = normalize(normalMatrix * normal);
+    vViewTangent = normalize(normalMatrix * vec3(1.0, 0.0, 0.0));
+    vViewBitangent = normalize(normalMatrix * vec3(0.0, 1.0, 0.0));
     gl_Position = projectionMatrix * mvPos;
   }
 `;
@@ -709,7 +713,11 @@ const FACE_FRAG = /* glsl */ `
   uniform float uHover;
   varying vec2 vUv;
   varying vec3 vViewNormal;
+  varying vec3 vViewTangent;
+  varying vec3 vViewBitangent;
   varying vec3 vViewPos;
+
+  const float PI = 3.14159265;
 
   float hash21(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
@@ -717,125 +725,212 @@ const FACE_FRAG = /* glsl */ `
     return fract(p.x * p.y);
   }
 
-  vec3 prismSpectrum(float t) {
-    return 0.5 + 0.5 * cos(6.28318 * (t + vec3(0.0, 0.33, 0.67)));
+  // Physically inspired Airy thin-film optical interference across RGB wavelengths (650nm, 510nm, 440nm)
+  vec3 thinFilmSpectrum(float opd) {
+    vec3 phase = (6.28318 * opd) / vec3(0.65, 0.51, 0.44);
+    vec3 irid = 0.5 + 0.5 * cos(phase + vec3(0.0, 0.35, 0.75));
+    // Boost chromatic purity slightly while keeping highlights luminous champagne-white
+    return mix(vec3(dot(irid, vec3(0.3, 0.59, 0.11))), irid, 1.28);
+  }
+
+  // GGX / Trowbridge-Reitz microfacet specular distribution for authentic studio foil & clearcoat
+  float D_GGX(float ndoth, float roughness) {
+    float a = roughness * roughness;
+    float a2 = a * a;
+    float d = (ndoth * ndoth) * (a2 - 1.0) + 1.0;
+    return a2 / max(PI * d * d, 0.0008);
+  }
+
+  float F_Schlick(float cosTheta, float f0) {
+    return f0 + (1.0 - f0) * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
+  }
+
+  // Analytical studio softbox lightformer reflection (mimics overhead & diagonal HDR gallery strip lights!)
+  vec3 sampleStudioSoftboxes(vec3 R, float sharpness) {
+    // 1. Primary overhead warm champagne gallery softbox (creates sweeping liquid sheen on tilt)
+    float s1 = exp(-pow(R.x * 1.15 - R.y * 0.42 + 0.18, 2.0) * sharpness)
+             * smoothstep(-0.35, 0.55, R.y + 0.25)
+             * smoothstep(-0.1, 0.55, R.z);
+    // 2. Narrow diagonal gold accent key strip (razor glint when turning card through light)
+    float s2 = exp(-pow(R.x * 0.65 + R.y * 1.25 - 0.55, 2.0) * (sharpness * 1.65))
+             * smoothstep(-0.2, 0.5, R.z);
+    // 3. Cool Port Edward coastal moon rim softbox from upper-right
+    float s3 = exp(-pow(R.x * 0.95 - R.y * 0.82 - 0.58, 2.0) * (sharpness * 1.15))
+             * smoothstep(-0.2, 0.5, R.z);
+    return vec3(1.0, 0.95, 0.84) * s1 * 1.15
+         + vec3(1.0, 0.87, 0.58) * s2 * 0.95
+         + vec3(0.68, 0.84, 1.0) * s3 * 0.58;
+  }
+
+  // Procedural emboss / deboss relief heightfield matching paintCardFaceTexture borders & cost seal!
+  float reliefHeight(vec2 uv) {
+    // Outer hot-stamped border frame (x/y near 0.03..0.065)
+    float outerBox = max(abs(uv.x - 0.5) * 2.0, abs(uv.y - 0.5) * 2.0);
+    float outerRidge = exp(-pow((outerBox - 0.935) * 42.0, 2.0));
+
+    // Inner recessed portrait window mat bevel (artX=32/512=0.0625, artY=[34..550]/716 -> v=[0.232..0.952])
+    float dxArt = max(0.0625 - uv.x, uv.x - 0.9375);
+    float dyArt = max(0.232 - uv.y, uv.y - 0.952);
+    float artDist = max(dxArt, dyArt);
+    float artBevel = -exp(-pow(artDist * 70.0, 2.0)) * 0.85;
+
+    // Embossed circular cost seal top-right (canvas 450, 64 -> uv 0.879, 0.911)
+    vec2 sealDelta = (uv - vec2(0.879, 0.911)) * vec2(1.0, 1.4);
+    float sealDist = length(sealDelta);
+    float sealDome = smoothstep(0.056, 0.036, sealDist) * 0.9 + exp(-pow((sealDist - 0.046) * 85.0, 2.0)) * 0.7;
+
+    // House jewel cabochon top-left (canvas 56, 58 -> uv 0.109, 0.919)
+    vec2 gemDelta = (uv - vec2(0.109, 0.919)) * vec2(1.0, 1.4);
+    float gemDome = smoothstep(0.025, 0.008, length(gemDelta)) * 0.8;
+
+    return outerRidge * 0.75 + artBevel + sealDome + gemDome;
   }
 
   void main() {
     vec4 tex = texture2D(uMap, vUv);
-    vec3 col = tex.rgb;
-    vec3 N = normalize(vViewNormal);
+    vec3 albedo = tex.rgb;
+    vec3 N0 = normalize(vViewNormal);
+    vec3 T = normalize(vViewTangent);
+    vec3 B = normalize(vViewBitangent);
     vec3 V = normalize(vViewPos);
-    float ndotv = clamp(dot(N, V), 0.0, 1.0);
-    float fresnel = pow(1.0 - ndotv, 2.2);
 
-    // View-dependent reflection vector tied directly to 3D tilt angle
+    // Region masks matching paintCardFaceTexture UV layout
+    float artX = smoothstep(0.056, 0.074, vUv.x) * (1.0 - smoothstep(0.926, 0.944, vUv.x));
+    float artY = smoothstep(0.224, 0.242, vUv.y) * (1.0 - smoothstep(0.944, 0.960, vUv.y));
+    float inArt = artX * artY;
+    float inFrame = clamp(1.0 - inArt, 0.0, 1.0);
+    float inNameplate = (1.0 - smoothstep(0.205, 0.23, vUv.y)) * smoothstep(0.045, 0.075, vUv.y)
+                      * smoothstep(0.08, 0.14, vUv.x) * (1.0 - smoothstep(0.86, 0.92, vUv.x));
+    float borderEdge = clamp(inFrame - inNameplate * 0.86, 0.0, 1.0);
+
+    // Compute procedural micro-embossed surface normal (gives raised foil frames & seals real 3D light catch!)
+    float eps = 0.0032;
+    float hC = reliefHeight(vUv);
+    float dHx = (reliefHeight(vUv + vec2(eps, 0.0)) - hC) / eps;
+    float dHy = (reliefHeight(vUv + vec2(0.0, eps)) - hC) / eps;
+    float reliefStrength = uRarity > 0.5 ? 0.022 : 0.010;
+    vec3 N = normalize(N0 - (T * dHx + B * dHy) * reliefStrength);
+
+    // Tangent-space view vector for subtle physical holographic parallax depth beneath the lacquer
+    vec2 viewTan = vec2(dot(V, T), dot(V, B));
+    float ndotv = clamp(dot(N, V), 0.001, 1.0);
+    float fresnel = F_Schlick(ndotv, 0.04);
     vec3 R = reflect(-V, N);
     float tiltX = R.x;
     float tiltY = R.y;
+    float luma = dot(albedo, vec3(0.299, 0.587, 0.114));
 
-    // Region masks matching paintCardFaceTexture UV layout
-    // Canvas y=0 is top -> UV y=1 is top. Art window y=[34..550]/716 => v=[0.232..0.952]
-    float artX = smoothstep(0.052, 0.075, vUv.x) * (1.0 - smoothstep(0.925, 0.948, vUv.x));
-    float artY = smoothstep(0.222, 0.244, vUv.y) * (1.0 - smoothstep(0.944, 0.962, vUv.y));
-    float inArt = artX * artY;
-    float inFrame = clamp(1.0 - inArt, 0.0, 1.0);
-    // Keep Fraunces name band cleanly legible
-    float inNameplate = (1.0 - smoothstep(0.20, 0.23, vUv.y)) * smoothstep(0.04, 0.07, vUv.y)
-                      * smoothstep(0.08, 0.14, vUv.x) * (1.0 - smoothstep(0.86, 0.92, vUv.x));
-    float borderEdge = clamp(inFrame - inNameplate * 0.85, 0.0, 1.0);
+    // Three-point luxury museum lighting rig (warm key, cool coastal fill, grazing rim, subtle living lantern drift)
+    vec3 keyDir = normalize(vec3(-0.42 + sin(uTime * 0.45) * 0.08, 0.58 + cos(uTime * 0.35) * 0.05, 0.69));
+    vec3 fillDir = normalize(vec3(0.62, -0.18, 0.76));
+    vec3 rimDir = normalize(vec3(0.54, 0.42, -0.45));
 
-    // Directional physical studio lighting on every card
-    vec3 keyDir = normalize(vec3(-0.35, 0.55, 0.76));
-    vec3 rimDir = normalize(vec3(0.55, -0.25, 0.55));
-    float diff = 0.78 + 0.26 * clamp(dot(N, keyDir), 0.0, 1.0);
-    vec3 H = normalize(keyDir + V);
-    float specBase = pow(clamp(dot(N, H), 0.0, 1.0), 34.0);
-    float luma = dot(col, vec3(0.299, 0.587, 0.114));
+    float ndotlKey = clamp(dot(N, keyDir), 0.0, 1.0);
+    float ndotlFill = clamp(dot(N, fillDir), 0.0, 1.0);
+
+    // Real directional sculpting (warm key + cool shadow fill -> card physically catches light & shadow as it turns!)
+    vec3 diffuseLight = vec3(0.46, 0.47, 0.49)
+                      + vec3(0.68, 0.63, 0.54) * ndotlKey
+                      + vec3(0.14, 0.19, 0.25) * ndotlFill;
+
+    // Subtle velvet shadow vignette along edges when steeply angled
+    float angleSculpt = mix(0.84, 1.04, pow(ndotv, 0.45));
+    vec3 col = albedo * diffuseLight * angleSculpt;
+
+    // GGX specular lobes (key light + fill light + analytical studio softboxes)
+    vec3 Hkey = normalize(keyDir + V);
+    float ndothKey = clamp(dot(N, Hkey), 0.0, 1.0);
+    float clearcoatSpec = D_GGX(ndothKey, 0.15) * F_Schlick(clamp(dot(Hkey, V), 0.0, 1.0), 0.05) * 0.16;
 
     if (uRarity < 0.5) {
-      // COMMON (0): Matte collector stock with fine paper tooth. No hologram, no glow.
-      float tooth = (hash21(floor(vUv * vec2(260.0, 360.0))) - 0.5) * 0.032;
-      col = col * diff + vec3(tooth) + vec3(0.045, 0.04, 0.032) * pow(clamp(dot(N, H), 0.0, 1.0), 12.0) * 0.35;
+      // COMMON (0): Fine cotton-rag matte collector cardstock with authentic tactile paper grain. Zero hologram/glow.
+      float tooth = (hash21(floor(vUv * vec2(260.0, 360.0))) - 0.5) * 0.036;
+      float paperSheen = D_GGX(ndothKey, 0.68) * 0.06;
+      col += vec3(tooth) + vec3(1.0, 0.96, 0.88) * paperSheen;
     } else if (uRarity < 1.5) {
-      // WILD (1): Living edge. Luminous team-coloured edge current + metallic trim glint. Not prismatic.
+      // WILD (1): Living emerald/house-tinted metallic rim + satin lacquer softbox sweep. Not prismatic.
+      vec3 softbox = sampleStudioSoftboxes(R, 9.5);
       float angle = atan(vUv.y - 0.5, vUv.x - 0.5);
-      float pulse = 0.55 + 0.45 * sin(angle * 2.0 - uTime * 2.1 + tiltX * 4.5);
+      float pulse = 0.58 + 0.42 * sin(angle * 2.0 - uTime * 2.1 + tiltX * 4.5);
       float outerRim = 1.0 - (smoothstep(0.02, 0.068, vUv.x) * (1.0 - smoothstep(0.932, 0.98, vUv.x))
                             * smoothstep(0.018, 0.056, vUv.y) * (1.0 - smoothstep(0.944, 0.982, vUv.y)));
-      float edgeBand = clamp(outerRim * 1.15 + borderEdge * 0.35, 0.0, 1.0);
-      float sweep = exp(-pow((vUv.x * 0.8 + vUv.y * 0.45 - 0.62) + tiltX * 1.35 + tiltY * 0.55, 2.0) * 16.0);
-      col = col * diff;
-      col += uTeamColor * edgeBand * (0.38 * pulse + 0.55 * sweep + 0.35 * fresnel);
-      col += mix(uTeamColor, vec3(1.0, 0.96, 0.86), 0.45) * inArt * sweep * luma * 0.16;
+      float edgeBand = clamp(outerRim * 1.15 + borderEdge * 0.38, 0.0, 1.0);
+      col += uTeamColor * edgeBand * (0.34 * pulse + 0.55 * fresnel + dot(softbox, vec3(0.33)) * 0.62);
+      col += mix(uTeamColor, vec3(1.0, 0.96, 0.86), 0.55) * inArt * softbox * (0.14 + 0.22 * luma);
+      col += vec3(1.0, 0.97, 0.90) * clearcoatSpec * (0.55 + 0.8 * borderEdge);
     } else if (uRarity < 2.5) {
-      // ELDER (2): Old gold. Soft antique brass luster, warm velvet sheen like a card kept in a cedar box.
-      float warmSweep = exp(-pow((vUv.x * 0.72 + vUv.y * 0.52 - 0.62) + tiltX * 1.25 + tiltY * 0.75, 2.0) * 8.5);
-      float patina = 0.78 + 0.22 * sin(vUv.x * 38.0 + vUv.y * 24.0);
-      vec3 oldGold = vec3(0.94, 0.78, 0.44);
-      col = col * (diff + 0.04);
-      col += oldGold * (warmSweep * 0.28 * patina + fresnel * 0.22) * (0.55 * inArt + 0.9 * borderEdge);
-      col += oldGold * specBase * 0.26 * (0.45 + 0.55 * borderEdge);
+      // ELDER (2): Antique museum-varnish brushed brass & cedar-box patina with warm softbox sheen
+      vec3 softbox = sampleStudioSoftboxes(R, 6.2);
+      float patina = 0.80 + 0.20 * sin(vUv.x * 46.0 + vUv.y * 28.0);
+      vec3 oldGold = vec3(0.96, 0.79, 0.42);
+      float brassSpec = D_GGX(ndothKey, 0.30) * 0.12;
+      col += oldGold * softbox * patina * (0.20 * inArt * (0.35 + 0.65 * luma) + 0.52 * borderEdge);
+      col += oldGold * (brassSpec + fresnel * 0.30) * (0.35 + 0.65 * borderEdge);
     } else if (uRarity < 3.5) {
-      // RARE (3): Clear jewel shine. Crisp crystalline refraction across art & silver-gold bevel, quieter than Ultra.
-      float band = exp(-pow((vUv.x * 0.9 - vUv.y * 0.55 - 0.16) + tiltX * 1.85 + tiltY * 0.85, 2.0) * 24.0);
-      float glint = exp(-pow((vUv.x * 0.6 + vUv.y * 0.8 - 0.72) - tiltX * 1.4 + tiltY * 0.9, 2.0) * 32.0);
-      float facet = 0.5 + 0.5 * sin((vUv.x * 42.0 - vUv.y * 42.0) + tiltX * 9.0);
-      vec3 jewelTint = mix(vec3(0.86, 0.95, 1.0), vec3(1.0, 0.92, 0.74), facet);
-      col = col * diff;
-      col += jewelTint * inArt * (band * (0.28 + 0.34 * luma) + glint * 0.18) * (0.8 + 0.35 * uHover);
-      col += vec3(0.95, 0.97, 1.0) * borderEdge * (band * 0.52 + fresnel * 0.35 + specBase * 0.42);
+      // RARE (3): Crystalline jewel lacquer — crisp faceted sapphire-gold specular reflections & pinpoint sparkle
+      vec3 softbox = sampleStudioSoftboxes(R, 14.0);
+      vec2 pUv = vUv + viewTan * 0.016;
+      float facet = 0.5 + 0.5 * sin((pUv.x * 52.0 - pUv.y * 52.0) + tiltX * 9.5 + tiltY * 5.0);
+      vec3 jewelTint = mix(vec3(0.76, 0.93, 1.0), vec3(1.0, 0.91, 0.70), facet);
+      float sharpGlint = D_GGX(ndothKey, 0.14) * 0.22;
+      col += jewelTint * softbox * inArt * (0.22 + 0.42 * luma) * (0.88 + 0.32 * uHover);
+      col += mix(vec3(0.95, 0.98, 1.0), jewelTint, 0.45) * borderEdge * (softbox * 0.65 + fresnel * 0.45 + sharpGlint);
+      col += vec3(1.0, 0.98, 0.94) * clearcoatSpec * 0.95;
     } else if (uRarity < 4.5) {
-      // S RANK (4): Heavy warm molten gold foil & rich anisotropic specular sweep.
-      float sweep1 = exp(-pow((vUv.x * 0.85 + vUv.y * 0.45 - 0.65) + tiltX * 1.85 + tiltY * 0.85, 2.0) * 15.0);
-      float sweep2 = exp(-pow((vUv.x * 0.75 - vUv.y * 0.55 - 0.12) - tiltX * 1.45 + tiltY * 0.7, 2.0) * 24.0);
-      float microGrain = 0.68 + 0.32 * sin((vUv.x * 84.0 + vUv.y * 36.0) + tiltX * 11.0);
-      float flake = pow(hash21(floor(vUv * vec2(120.0, 168.0))), 16.0) * (0.25 + 1.35 * sweep1);
-      vec3 goldWarm = mix(vec3(0.88, 0.63, 0.16), vec3(1.0, 0.93, 0.64), clamp(sweep1 + fresnel * 0.5, 0.0, 1.0));
-      col = col * (diff + 0.04);
-      // Heavy metallic sheen on frame
-      col += goldWarm * borderEdge * (0.24 + 0.62 * sweep1 + 0.32 * sweep2 + 0.42 * fresnel) * microGrain;
-      // Warm gilded foil lifting highlights inside the painting without washing darks
-      col += goldWarm * inArt * ((sweep1 * 0.34 + sweep2 * 0.16) * (0.18 + 0.88 * luma) + flake * 0.55);
-      col += vec3(1.0, 0.95, 0.75) * specBase * 0.36;
+      // S RANK (4): Heavy 24k molten gold leaf — anisotropic brushed metallic GGX + warm HDR gallery lightformers
+      vec3 softbox = sampleStudioSoftboxes(R, 11.0);
+      vec2 pUv = vUv + viewTan * 0.018;
+      // Anisotropic micro-brushed gold grain catching light along diagonal sweep
+      float brush = 0.72 + 0.28 * sin((pUv.x * 110.0 + pUv.y * 44.0) + tiltX * 14.0);
+      float flake = pow(hash21(floor(pUv * vec2(126.0, 176.0))), 16.0) * (0.25 + 1.55 * dot(softbox, vec3(0.33)));
+      vec3 goldRich = mix(vec3(0.92, 0.64, 0.14), vec3(1.0, 0.95, 0.68), clamp(dot(softbox, vec3(0.4)) + fresnel * 0.55, 0.0, 1.0));
+      float goldSpec = D_GGX(ndothKey, 0.18) * 0.24;
+
+      // Heavy hot-stamped 24k gold frame gleaming dramatically with studio softboxes
+      col += goldRich * borderEdge * (0.16 + softbox * 0.78 + fresnel * 0.48 + goldSpec * 0.8) * brush;
+      // Molten gilded foil lifting portrait highlights while preserving deep oil shadows
+      col += goldRich * inArt * (softbox * (0.18 + 0.62 * luma) * brush + flake * 0.65);
+      col += vec3(1.0, 0.96, 0.80) * clearcoatSpec * 1.1;
     } else {
-      // ULTRA RARE (5): Authentic old Yu-Gi-Oh Ultra/Secret Rare view-dependent prismatic hologram!
-      float diagA = 0.5 + 0.5 * sin((vUv.x * 118.0 + vUv.y * 92.0) + tiltX * 18.0 + tiltY * 7.0);
-      float diagB = 0.5 + 0.5 * sin((vUv.x * 82.0 - vUv.y * 106.0) - tiltX * 14.0 + tiltY * 12.0);
-      float grating = mix(diagA, diagA * diagB, 0.52);
+      // ULTRA RARE (5): True optical thin-film parallax hologram (old Yu-Gi-Oh Ultra/Secret foil + HDR studio softboxes!)
+      vec3 softbox = sampleStudioSoftboxes(R, 12.5);
+      // Parallax-shifted foil plane sitting microscopically beneath the gloss lacquer
+      vec2 holoUv = vUv + viewTan * 0.026;
+      vec2 sparkUv = vUv + viewTan * 0.040;
 
-      // View-dependent rainbow dispersion shifts dramatically as card tilts under light
-      float phase = (vUv.x * 1.12 - vUv.y * 0.76) + tiltX * 2.75 + tiltY * 1.55 + sin(uTime * 0.65) * 0.055;
-      vec3 holo = prismSpectrum(phase);
-      vec3 holo2 = prismSpectrum(phase + 0.28 + diagB * 0.16);
-      vec3 prism = mix(holo, holo2, 0.42);
+      // Dual crossed micro-diffraction grating (authentic Secret/Ultra diagonal etched pattern)
+      float diagA = 0.5 + 0.5 * sin((holoUv.x * 124.0 + holoUv.y * 96.0) + tiltX * 18.0 + tiltY * 8.0);
+      float diagB = 0.5 + 0.5 * sin((holoUv.x * 88.0 - holoUv.y * 112.0) - tiltX * 14.0 + tiltY * 12.0);
+      float grating = mix(diagA, diagA * diagB, 0.54);
 
-      // Sweeping mirror specular beam tied to camera angle
-      float beam1 = exp(-pow((vUv.x * 0.85 - vUv.y * 0.58 - 0.15) + tiltX * 2.15 + tiltY * 1.05, 2.0) * 18.0);
-      float beam2 = exp(-pow((vUv.x * 0.65 + vUv.y * 0.72 - 0.68) - tiltX * 1.75 + tiltY * 0.95, 2.0) * 22.0);
+      // True angle-dependent thin-film optical path difference (OPD shifts smoothly across full prism on tilt!)
+      float opd = 0.82 * ndotv + (holoUv.x * 0.58 - holoUv.y * 0.42) + tiltX * 1.35 + tiltY * 0.78 + sin(uTime * 0.55) * 0.03;
+      vec3 prism1 = thinFilmSpectrum(opd);
+      vec3 prism2 = thinFilmSpectrum(opd + 0.22 + diagB * 0.14);
+      vec3 prism = mix(prism1, prism2, 0.45);
 
-      // Secret-rare micro-starlight foil sparkles activated by tilt
-      vec2 cell = floor(vUv * vec2(78.0, 110.0));
+      // Pinpoint holographic starlight micro-flakes embedded at deeper parallax layer
+      vec2 cell = floor(sparkUv * vec2(84.0, 118.0));
       float rnd = hash21(cell);
-      float sparkPhase = sin(rnd * 28.0 + tiltX * 16.0 + tiltY * 11.0 + uTime * 1.3);
-      float sparkle = step(0.945, rnd) * smoothstep(0.68, 1.0, sparkPhase);
+      float sparkWave = sin(rnd * 32.0 + tiltX * 19.0 + tiltY * 13.0 + uTime * 1.4);
+      float sparkle = step(0.94, rnd) * smoothstep(0.65, 1.0, sparkWave);
 
-      float anglePower = clamp(0.24 + abs(tiltX) * 1.45 + abs(tiltY) * 1.15 + uHover * 0.24, 0.24, 1.15);
+      float softLuma = dot(softbox, vec3(0.34, 0.34, 0.32));
+      float anglePower = clamp(0.22 + abs(tiltX) * 1.35 + abs(tiltY) * 1.05 + softLuma * 0.65 + uHover * 0.22, 0.22, 1.35);
 
-      col = col * (diff + 0.05);
-      // Keep deep oil shadows rich while highlights ignite with prismatic hologram fire
+      // Deep oil shadows stay rich obsidian; midtones & highlights ignite with moving thin-film prism + HDR studio beams
       float artFoil = inArt * (0.14 + 0.86 * luma);
-      col += prism * artFoil * ((0.12 + 0.34 * grating) * anglePower + beam1 * 0.44 + beam2 * 0.24);
-      col += mix(prism, vec3(1.0, 0.96, 0.84), 0.45) * inArt * sparkle * (0.55 + 0.55 * anglePower);
+      col += prism * artFoil * ((0.11 + 0.34 * grating) * anglePower + softbox * 0.52);
+      col += mix(prism, vec3(1.0, 0.97, 0.88), 0.48) * inArt * sparkle * (0.62 + 0.65 * anglePower);
 
-      // Prismatic-gold etched outer border & cost seal
-      col += mix(vec3(1.0, 0.88, 0.48), prism, 0.52) * borderEdge * (0.24 + 0.58 * beam1 + 0.42 * fresnel + 0.28 * beam2);
-      col += vec3(1.0, 0.97, 0.9) * specBase * 0.45;
+      // Raised embossed prism-gold outer border + seal catching razor-sharp HDR studio light
+      col += mix(vec3(1.0, 0.88, 0.48), prism, 0.50) * borderEdge * (0.20 + softbox * 0.85 + fresnel * 0.52);
+      col += vec3(1.0, 0.98, 0.92) * clearcoatSpec * 1.25;
     }
 
-    // Subtle rim light kiss along edge normal
-    float rim = pow(clamp(dot(N, rimDir), 0.0, 1.0), 8.0) * fresnel;
-    col += uTeamColor * rim * (uRarity > 0.5 ? 0.32 : 0.08);
+    // Grazing Fresnel studio rim light kissing the card's raised edges
+    float rimCatch = pow(clamp(dot(N, normalize(rimDir + V)), 0.0, 1.0), 5.0) * fresnel;
+    col += mix(vec3(1.0, 0.94, 0.82), uTeamColor, 0.55) * rimCatch * (uRarity > 0.5 ? 0.58 : 0.14);
 
     gl_FragColor = vec4(col, tex.a);
     #include <tonemapping_fragment>
@@ -870,16 +965,16 @@ const AURA_FRAG = /* glsl */ `
 
   void main() {
     if (uRarity < 0.5) discard;
-    vec2 p = (vUv - 0.5) * vec2(1.36, 1.30);
-    float d = sdRoundedBox(p, vec2(0.50, 0.70), 0.075);
+    vec2 p = (vUv - 0.5) * vec2(1.48, 1.932);
+    float d = sdRoundedBox(p, vec2(0.50, 0.70), 0.072);
     float outside = max(d, 0.0);
     float angle = atan(p.y, p.x);
 
-    // Smooth boundary feather so aura strictly reaches 0.0 before quad edge (never a hard box!)
-    float edgeFade = smoothstep(0.0, 0.24, vUv.x)
-                   * smoothstep(0.0, 0.24, 1.0 - vUv.x)
-                   * smoothstep(0.0, 0.22, vUv.y)
-                   * smoothstep(0.0, 0.22, 1.0 - vUv.y);
+    // Smooth boundary feather so aura strictly reaches 0.0 well before every quad edge (zero clipping!)
+    float edgeFade = smoothstep(0.0, 0.22, vUv.x)
+                   * smoothstep(0.0, 0.22, 1.0 - vUv.x)
+                   * smoothstep(0.0, 0.18, vUv.y)
+                   * smoothstep(0.0, 0.18, 1.0 - vUv.y);
 
     vec3 col = vec3(0.0);
     float alpha = 0.0;
@@ -887,34 +982,34 @@ const AURA_FRAG = /* glsl */ `
     if (uRarity >= 4.5) {
       // ULTRA AURA: Liquid sovereign prism-gold corona with rising luminous waves
       float wave = 0.5 + 0.5 * sin(angle * 4.0 - uTime * 2.2 + uTilt * 4.0);
-      float wave2 = 0.5 + 0.5 * sin(angle * 7.0 + uTime * 3.1 - p.y * 6.0);
-      float glow = exp(-outside * 14.5) * (0.72 + 0.28 * wave) + exp(-outside * 30.0) * 0.68;
-      vec3 spectrum = prismSpectrum(angle * 0.32 + uTime * 0.22 + uTilt * 0.85 + p.y * 0.4);
-      col = mix(vec3(1.0, 0.84, 0.38), spectrum, 0.62) * (0.95 + 0.3 * wave2);
-      alpha = glow * 0.82 * smoothstep(-0.06, 0.012, d);
+      float wave2 = 0.5 + 0.5 * sin(angle * 7.0 + uTime * 3.1 - p.y * 5.0);
+      float glow = exp(-outside * 14.0) * (0.74 + 0.26 * wave) + exp(-outside * 30.0) * 0.65;
+      vec3 spectrum = prismSpectrum(angle * 0.32 + uTime * 0.22 + uTilt * 0.85 + p.y * 0.35);
+      col = mix(vec3(1.0, 0.84, 0.38), spectrum, 0.62) * (0.95 + 0.28 * wave2);
+      alpha = glow * 0.82 * smoothstep(-0.055, 0.014, d);
     } else if (uRarity >= 3.5) {
       // S RANK: Heavy molten warm 24k gold aura
       float shimmer = 0.78 + 0.22 * sin(angle * 3.0 - uTime * 1.7 + uTilt * 3.0);
-      float glow = exp(-outside * 16.5) * shimmer + exp(-outside * 32.0) * 0.58;
+      float glow = exp(-outside * 15.5) * shimmer + exp(-outside * 30.0) * 0.56;
       col = mix(vec3(0.92, 0.64, 0.14), vec3(1.0, 0.90, 0.54), exp(-outside * 18.0));
-      alpha = glow * 0.74 * smoothstep(-0.06, 0.012, d);
+      alpha = glow * 0.74 * smoothstep(-0.055, 0.014, d);
     } else if (uRarity >= 2.5) {
       // RARE: Clear cool jewel halo
       float pulse = 0.82 + 0.18 * sin(angle * 2.0 + uTime * 1.5);
-      float glow = exp(-outside * 20.0) * pulse;
+      float glow = exp(-outside * 18.5) * pulse;
       col = mix(vec3(0.76, 0.92, 1.0), vec3(1.0, 0.91, 0.68), 0.32);
-      alpha = glow * 0.52 * smoothstep(-0.05, 0.012, d);
+      alpha = glow * 0.54 * smoothstep(-0.045, 0.014, d);
     } else if (uRarity >= 1.5) {
       // ELDER: Soft antique gold whisper
-      float glow = exp(-outside * 21.0) * (0.85 + 0.15 * sin(uTime * 1.1));
+      float glow = exp(-outside * 19.5) * (0.85 + 0.15 * sin(uTime * 1.1));
       col = vec3(0.84, 0.68, 0.36);
-      alpha = glow * 0.40 * smoothstep(-0.05, 0.012, d);
+      alpha = glow * 0.42 * smoothstep(-0.045, 0.014, d);
     } else {
       // WILD: Tight living edge hugging the rim in team colour
       float flow = 0.58 + 0.42 * sin(angle * 2.0 - uTime * 2.4 + uTilt * 3.5);
-      float glow = exp(-outside * 28.0) * flow;
+      float glow = exp(-outside * 24.0) * flow;
       col = uTeamColor;
-      alpha = glow * 0.52 * smoothstep(-0.04, 0.010, d);
+      alpha = glow * 0.55 * smoothstep(-0.038, 0.012, d);
     }
 
     alpha *= edgeFade;
@@ -1052,29 +1147,67 @@ function createCardObject(card, geos, faceTex, backTex) {
 }
 
 function applyStudioEnv(renderer, scene) {
+  // True product-photography darkroom studio: dark negative-fill walls + over-bright HDR lightformer strips!
+  // Metals & foil only look liquid when high-contrast HDR softboxes reflect against rich dark shadows.
   const room = new THREE.Scene();
-  const geo = new THREE.BoxGeometry(16, 16, 16);
-  const mats = [0xf7e3b2, 0x9ec4ea, 0xfff2cc, 0x16120c, 0xfff8ea, 0xd8933e].map(
-    (color) => new THREE.MeshBasicMaterial({ color, side: THREE.BackSide })
-  );
-  room.add(new THREE.Mesh(geo, mats));
+  const geo = new THREE.BoxGeometry(20, 20, 20);
+  const wallMats = [
+    0x121916, // +X deep darkroom emerald
+    0x0d151a, // -X deep twilight slate
+    0x1c1812, // +Y dark velvet ceiling
+    0x070a08, // -Y dark felt floor
+    0x161b18, // +Z behind camera
+    0x0a1410  // -Z backdrop
+  ].map((color) => new THREE.MeshBasicMaterial({ color, side: THREE.BackSide }));
+  room.add(new THREE.Mesh(geo, wallMats));
+
+  const lightformers = [];
+  const addLightformer = (w, h, r, g, b, px, py, pz) => {
+    const gPlane = new THREE.PlaneGeometry(w, h);
+    const mat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color().setRGB(r, g, b),
+      side: THREE.DoubleSide,
+      toneMapped: false
+    });
+    const m = new THREE.Mesh(gPlane, mat);
+    m.position.set(px, py, pz);
+    m.lookAt(0, 0, 0);
+    room.add(m);
+    lightformers.push({ gPlane, mat });
+  };
+
+  // Overhead warm champagne gallery softbox (HDR radiance > 1.0 for crisp specular sweeps!)
+  addLightformer(12, 3.2, 4.6, 4.0, 2.9, 0, 8.2, 3.4);
+  // Left warm-gold vertical strip lightformer (creates classic metallic bevel gleam)
+  addLightformer(2.6, 13, 3.8, 2.9, 1.5, -7.2, 1.4, 5.2);
+  // Right cool Port Edward moonlight rim strip (creates chromatic metal separation)
+  addLightformer(2.8, 12, 1.7, 2.7, 4.2, 7.6, 2.2, 3.8);
+  // Subtle front ring fill strip near camera so flat card faces still catch silk highlights
+  addLightformer(5.5, 1.4, 2.4, 2.1, 1.6, -1.6, 3.8, 8.5);
+  // Warm amber bounce strip from lower table lantern
+  addLightformer(9.0, 1.6, 1.8, 1.25, 0.55, 0, -6.5, 4.5);
+
   const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(room, 0.04).texture;
+  scene.environment = pmrem.fromScene(room, 0.032).texture;
   pmrem.dispose();
   geo.dispose();
-  mats.forEach((m) => m.dispose());
+  wallMats.forEach((m) => m.dispose());
+  lightformers.forEach(({ gPlane, mat }) => {
+    gPlane.dispose();
+    mat.dispose();
+  });
 }
 
 function buildLights(scene) {
-  scene.add(new THREE.AmbientLight(0xfff5e4, 0.42));
-  const key = new THREE.DirectionalLight(0xfff2d2, 2.9);
-  key.position.set(-1.8, 3.0, 2.8);
+  scene.add(new THREE.HemisphereLight(0xfff1d4, 0x0b1c18, 0.55));
+  const key = new THREE.DirectionalLight(0xfff1d0, 3.4);
+  key.position.set(-2.2, 3.4, 3.2);
   scene.add(key);
-  const rim = new THREE.DirectionalLight(0x9ec4ea, 1.35);
-  rim.position.set(2.8, 0.9, -1.8);
+  const rim = new THREE.DirectionalLight(0x90c4f4, 2.1);
+  rim.position.set(3.2, 1.4, -2.0);
   scene.add(rim);
-  const gold = new THREE.PointLight(0xe2b43a, 3.0, 9);
-  gold.position.set(0, 1.1, 2.6);
+  const gold = new THREE.PointLight(0xf0c24b, 3.8, 11);
+  gold.position.set(-0.4, 1.5, 3.0);
   scene.add(gold);
 }
 
@@ -1258,6 +1391,10 @@ export function mountBetsTable(canvas, rosterMap) {
     cardMeshes.set(id, obj);
   }
 
+  // Cohesive hand rig so tilted fanned cards stay parallel in local Z and NEVER slice into each other
+  const fanRig = new THREE.Group();
+  scene.add(fanRig);
+
   const sealedPack = buildSealedPack(packTex);
   sealedPack.group.visible = false;
   scene.add(sealedPack.group);
@@ -1266,9 +1403,10 @@ export function mountBetsTable(canvas, rosterMap) {
     stage: null,
     miniFans: [], // [{ el, ids }]
     sealedMinis: [], // [el]
-    handCards: [], // [{ el, id, phase, tx, ty, cx, cy, hover }]
-    tableCards: [], // [{ el, id, phase, tx, ty, cx, cy, hover }]
-    loupeEl: null
+    handCards: [], // [{ el, rail, id, phase, tx, ty, cx, cy, th, hover }]
+    tableCards: [], // [{ el, rail, id, phase, tx, ty, cx, cy, th, hover }]
+    loupeEl: null,
+    onStageTap: null
   };
 
   const stageState = {
@@ -1279,7 +1417,8 @@ export function mountBetsTable(canvas, rosterMap) {
     dragY: 0,
     targetX: 0,
     targetY: 0,
-    focusIndex: 2
+    focusIndex: 2,
+    focusWeights: [0, 0, 1, 0, 0, 0]
   };
 
   const loupeState = {
@@ -1288,12 +1427,17 @@ export function mountBetsTable(canvas, rosterMap) {
     rotX: 0,
     targetY: 0,
     targetX: 0,
+    flipAngle: 0,
     flipped: false
   };
 
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const clock = new THREE.Clock();
+  const navEl = document.querySelector(".nav");
   const pointerCleanup = [];
+  let lastNow = 0;
+  let elapsed = 0;
+
+  const damp = (cur, target, lambda, dt) => cur + (target - cur) * (1 - Math.exp(-lambda * dt));
 
   const syncSize = () => {
     const vw = window.innerWidth || 1;
@@ -1304,7 +1448,7 @@ export function mountBetsTable(canvas, rosterMap) {
   };
   syncSize();
 
-  const attachTilt = (el, slotObj, maxY = 0.34, maxX = 0.24) => {
+  const attachTilt = (el, slotObj, maxY = 0.30, maxX = 0.20) => {
     const onMove = (e) => {
       const r = el.getBoundingClientRect();
       if (!r.width || !r.height) return;
@@ -1312,43 +1456,46 @@ export function mountBetsTable(canvas, rosterMap) {
       const ny = ((e.clientY - r.top) / r.height) * 2 - 1;
       slotObj.tx = Math.max(-1, Math.min(1, nx)) * maxY;
       slotObj.ty = Math.max(-1, Math.min(1, ny)) * maxX;
-      slotObj.hover = 1;
+      slotObj.th = 1;
     };
     const onLeave = () => {
       slotObj.tx = 0;
       slotObj.ty = 0;
-      slotObj.hover = 0;
+      slotObj.th = 0;
     };
-    el.addEventListener("pointermove", onMove);
-    el.addEventListener("pointerleave", onLeave);
+    el.addEventListener("pointermove", onMove, { passive: true });
+    el.addEventListener("pointerleave", onLeave, { passive: true });
     pointerCleanup.push(() => {
       el.removeEventListener("pointermove", onMove);
       el.removeEventListener("pointerleave", onLeave);
     });
   };
 
-  const fitDistance = (halfW, halfH, aspect, pad = 1.08) => {
+  const fitDistance = (halfW, halfH, aspect, pad = 1.12, frontZ = 0) => {
     const zH = halfH / tanHalfFov;
     const zW = halfW / (tanHalfFov * Math.max(0.35, aspect));
-    return Math.max(zH, zW) * pad;
+    return Math.max(zH, zW) * pad + frontZ;
   };
 
-  const renderInRect = (rect, vh, drawFn, bleed = 0, clipTop = 0) => {
+  const renderInRect = (rect, vh, drawFn, bleed = 0, clipTop = 0, clipBounds = null) => {
     const vw = window.innerWidth || 1;
     if (rect.width < 2 || rect.height < 2) return;
     const left = rect.left - bleed;
     const right = rect.right + bleed;
     const top = rect.top - bleed;
     const bottom = rect.bottom + bleed;
-    if (bottom <= clipTop || top >= vh || right <= 0 || left >= vw) return;
+
+    const minX = clipBounds ? Math.max(0, Math.floor(clipBounds.left - bleed)) : 0;
+    const maxX = clipBounds ? Math.min(vw, Math.ceil(clipBounds.right + bleed)) : vw;
+    if (bottom <= clipTop || top >= vh || right <= minX || left >= maxX) return;
 
     const vx = Math.round(left);
     const vy = Math.round(vh - bottom);
     const vwSlot = Math.max(1, Math.round(right - left));
     const vhSlot = Math.max(1, Math.round(bottom - top));
 
-    const sx0 = Math.max(0, Math.round(left));
-    const sx1 = Math.min(vw, Math.round(right));
+    const sx0 = Math.max(minX, Math.round(left));
+    const sx1 = Math.min(maxX, Math.round(right));
     const syTop = Math.max(clipTop, Math.round(top));
     const syBot = Math.min(vh, Math.round(bottom));
     const sw = sx1 - sx0;
@@ -1362,7 +1509,7 @@ export function mountBetsTable(canvas, rosterMap) {
     drawFn(vwSlot, vhSlot);
   };
 
-  const renderSingleCard = (id, t, rotX, rotY, hover, scale = 1.0, pad = 1.1) => {
+  const renderSingleCard = (id, t, rotX, rotY, hover, scale = 1.0, pad = 1.12, frontZ = 0.24) => {
     const obj = cardMeshes.get(id);
     if (!obj) return;
     obj.group.visible = true;
@@ -1375,21 +1522,34 @@ export function mountBetsTable(canvas, rosterMap) {
       obj.auraMat.uniforms.uTime.value = t;
       obj.auraMat.uniforms.uTilt.value = rotY * 1.45 + rotX * 0.7;
     }
-    const camZ = fitDistance(0.70 * scale, 0.94 * scale, camera.aspect, pad);
+    const camZ = fitDistance(0.73 * scale, 0.96 * scale, camera.aspect, pad, frontZ * scale);
     camera.position.set(0, 0, camZ);
     camera.lookAt(0, 0, 0);
     renderer.render(scene, camera);
     obj.group.visible = false;
   };
 
-  const renderFanIds = (ids, t, tiltX, tiltY, dealProg, compact, focusIndex = 2) => {
+  const renderFanIds = (ids, t, tiltX, tiltY, dealProg, compact, focusWeights = null) => {
     if (!ids || !ids.length) return;
     const count = ids.length;
     const mid = (count - 1) / 2;
     const objs = [];
-    const spreadX = compact ? 0.36 : 0.62;
-    const fanAngle = compact ? -0.145 : -0.11;
-    const arcDrop = compact ? 0.055 : 0.068;
+    const spreadX = compact ? (count > 5 ? 0.30 : 0.36) : (count > 5 ? 0.56 : 0.64);
+    const fanAngle = compact ? (count > 5 ? -0.105 : -0.13) : (count > 5 ? -0.088 : -0.105);
+    const arcDrop = compact ? 0.048 : 0.058;
+
+    // Cohesive 3D hand rotation: entire fan tilts together so cards stay parallel in Z and NEVER clip each other!
+    const idleY = reduce ? 0 : Math.sin(t * 0.85) * (compact ? 0.075 : 0.09);
+    const idleX = reduce ? 0 : Math.cos(t * 0.62) * (compact ? 0.025 : 0.032);
+    fanRig.position.set(0, 0, 0);
+    fanRig.rotation.set(
+      tiltY * (compact ? 0.42 : 0.82) + idleX,
+      tiltX * (compact ? 0.52 : 0.92) + idleY,
+      0
+    );
+
+    const dealing = !compact && dealProg < 0.999;
+    let maxFrontZ = 0.08;
 
     for (let i = 0; i < count; i += 1) {
       const id = ids[i];
@@ -1397,136 +1557,163 @@ export function mountBetsTable(canvas, rosterMap) {
       if (!obj) continue;
       const offset = i - mid;
       const absOff = Math.abs(offset);
-      const isFocused = !compact && i === focusIndex;
+      const focusAmt = compact
+        ? (i === Math.floor(count / 2) ? 1 : 0)
+        : (focusWeights ? (focusWeights[i] || 0) : 0);
 
-      // Cards emerge cleanly after tear strip begins ripping (from p = 0.24 -> 1.0)
-      const cardStart = compact ? 0 : 0.22 + i * 0.095;
-      const localP = compact ? 1 : Math.max(0, Math.min(1, (dealProg - cardStart) / Math.max(0.01, 0.62)));
+      // Cards emerge cleanly after tear strip begins ripping (from p = 0.22 -> 1.0)
+      const cardStart = compact ? 0 : 0.20 + i * 0.088;
+      const localP = compact ? 1 : Math.max(0, Math.min(1, (dealProg - cardStart) / 0.56));
       if (localP <= 0.001) continue;
       const ease = 1 - Math.pow(1 - localP, 3);
+      const spreadEase = 1 - Math.pow(1 - localP, 4);
 
-      const x = offset * spreadX * ease;
-      const y = (-absOff * absOff * arcDrop + (isFocused ? 0.13 : 0)) * ease - (1 - ease) * 0.45;
-      const z = (-absOff * 0.12 + (isFocused ? 0.28 : 0)) * ease;
+      const x = offset * spreadX * spreadEase;
+      const baseY = -absOff * absOff * arcDrop;
+      const y = (baseY + focusAmt * (compact ? 0.05 : 0.14)) * ease - (1 - ease) * 0.36;
+
+      // Strict non-intersecting Z layers (> 2.4x card thickness apart); focused card glides cleanly to +0.24 front plane
+      const baseZ = -absOff * 0.095 + i * 0.012;
+      const targetZ = compact ? baseZ + (i === Math.floor(count / 2) ? 0.12 : 0) : THREE.MathUtils.lerp(baseZ, 0.24, focusAmt);
+      // During deal flip, lift each flipping card into its own clear Z lane so edges never slice neighbors
+      const dealArcZ = dealing ? Math.sin(ease * Math.PI) * (0.24 + i * 0.14) : 0;
+      const z = targetZ * ease + dealArcZ;
+      if (z > maxFrontZ) maxFrontZ = z;
 
       const flipRot = (1 - ease) * Math.PI;
-      const idleWave = reduce ? 0 : Math.sin(t * 0.9 + i * 0.75) * (compact ? 0.075 : 0.095);
+      const cardScale = (compact ? 0.86 : THREE.MathUtils.lerp(0.94, 1.05, focusAmt)) * (0.58 + 0.42 * ease);
 
       obj.group.visible = true;
       obj.group.position.set(x, y, z);
-      obj.group.rotation.set(
-        tiltY * (compact ? 0.45 : 0.9) + (reduce ? 0 : Math.cos(t * 0.7 + i) * 0.03),
-        tiltX * (compact ? 0.55 : 1.0) + idleWave + flipRot,
-        offset * fanAngle * ease
-      );
-      obj.group.scale.setScalar((compact ? 0.88 : isFocused ? 1.05 : 0.95) * (0.52 + 0.48 * ease));
+      obj.group.rotation.set(0, flipRot, offset * fanAngle * ease);
+      obj.group.scale.setScalar(cardScale);
 
       obj.faceMat.uniforms.uTime.value = t;
-      obj.faceMat.uniforms.uHover.value = isFocused ? 0.9 : 0.28;
+      obj.faceMat.uniforms.uHover.value = compact ? 0.3 : THREE.MathUtils.lerp(0.28, 0.95, focusAmt);
       if (obj.auraMat) {
         obj.auraMat.uniforms.uTime.value = t;
-        obj.auraMat.uniforms.uTilt.value = obj.group.rotation.y * 1.45;
+        obj.auraMat.uniforms.uTilt.value = fanRig.rotation.y * 1.45 + fanRig.rotation.x * 0.6 + offset * 0.12;
       }
+
+      fanRig.add(obj.group);
       objs.push(obj);
     }
 
     if (!objs.length) return;
 
-    const halfW = mid * spreadX + (compact ? 0.56 : 0.64);
-    const halfH = compact ? 0.88 : 0.98;
-    const camZ = fitDistance(halfW, halfH, camera.aspect, compact ? 1.06 : 1.05);
-    camera.position.set(0, compact ? -0.02 : 0.04, camZ);
-    camera.lookAt(0, compact ? -0.04 : 0.02, 0);
+    // Account for outer cards rotated by fanAngle + aura halo margin + perspective enlargement of frontZ
+    const outerAngle = Math.abs(mid * fanAngle);
+    const rotCardHalfW = 0.64 * Math.cos(outerAngle) + 0.84 * Math.sin(outerAngle);
+    const halfW = mid * spreadX + rotCardHalfW + (compact ? 0.12 : 0.18);
+    const halfH = compact ? 0.96 : 1.12;
+    const frontMargin = maxFrontZ + Math.sin(Math.abs(fanRig.rotation.y)) * halfW * 0.42 + 0.12;
+    const camZ = fitDistance(halfW, halfH, camera.aspect, compact ? 1.10 : 1.10, frontMargin);
+
+    camera.position.set(0, compact ? -0.01 : 0.03, camZ);
+    camera.lookAt(0, compact ? -0.02 : 0.02, 0);
     renderer.render(scene, camera);
 
-    for (const obj of objs) obj.group.visible = false;
+    for (const obj of objs) {
+      obj.group.visible = false;
+      scene.add(obj.group);
+    }
   };
 
   let paused = document.hidden;
 
-  const tick = () => {
+  const tick = (now) => {
     if (!activeTable || paused) return;
     activeTable.raf = requestAnimationFrame(tick);
 
-    const t = clock.getElapsedTime();
+    const dt = lastNow ? Math.min(0.05, Math.max(0.001, (now - lastNow) * 0.001)) : 0.00833;
+    lastNow = now;
+    elapsed += dt;
+    const t = elapsed;
+
     const vh = window.innerHeight || 1;
     const vw = window.innerWidth || 1;
     if (canvas.clientWidth !== vw || canvas.clientHeight !== vh) syncSize();
 
-    // Measure sticky nav bottom so cards scrolling beneath mobile/desktop nav clip smoothly
-    const navEl = document.querySelector(".nav");
-    const navRect = navEl ? navEl.getBoundingClientRect() : null;
+    // Measure sticky nav bottom so cards scrolling beneath nav clip cleanly
+    const navRect = navEl?.isConnected ? navEl.getBoundingClientRect() : null;
     const navClip = navRect && navRect.top <= 16 ? Math.max(0, Math.round(navRect.bottom)) : 0;
 
     renderer.setScissorTest(false);
     renderer.clear();
     renderer.setScissorTest(true);
 
-    // If Loupe modal is open, dedicate 100% of GPU budget to the hero inspected card
+    // If Loupe modal is open, dedicate 100% of GPU budget to the hero inspected card at 120Hz
     if (loupeState.id && slotEls.loupeEl) {
-      loupeState.rotY += (loupeState.targetY - loupeState.rotY) * 0.14;
-      loupeState.rotX += (loupeState.targetX - loupeState.rotX) * 0.14;
-      const idleY = reduce ? 0 : Math.sin(t * 0.72) * 0.085;
-      const idleX = reduce ? 0 : Math.cos(t * 0.55) * 0.04;
-      const flipOffset = loupeState.flipped ? Math.PI : 0;
+      loupeState.rotY = damp(loupeState.rotY, loupeState.targetY, 12, dt);
+      loupeState.rotX = damp(loupeState.rotX, loupeState.targetX, 12, dt);
+      loupeState.flipAngle = damp(loupeState.flipAngle, loupeState.flipped ? Math.PI : 0, 10, dt);
+      const idleY = reduce ? 0 : Math.sin(t * 0.72) * 0.08;
+      const idleX = reduce ? 0 : Math.cos(t * 0.55) * 0.038;
       const rect = slotEls.loupeEl.getBoundingClientRect();
       renderInRect(rect, vh, () => {
         renderSingleCard(
           loupeState.id,
           t,
           loupeState.rotX + idleX,
-          loupeState.rotY + idleY + flipOffset,
+          loupeState.rotY + idleY + loupeState.flipAngle,
           1.0,
           1.0,
-          1.12
+          1.12,
+          0.48
         );
-      }, 12, 0);
+      }, 14, 0);
       return;
     }
 
     // 1. Hero Pack Stage
     if (slotEls.stage) {
-      stageState.dragX += (stageState.targetX - stageState.dragX) * 0.12;
-      stageState.dragY += (stageState.targetY - stageState.dragY) * 0.12;
+      stageState.dragX = damp(stageState.dragX, stageState.targetX, 11, dt);
+      stageState.dragY = damp(stageState.dragY, stageState.targetY, 11, dt);
+      for (let i = 0; i < stageState.focusWeights.length; i += 1) {
+        const want = i === stageState.focusIndex ? 1 : 0;
+        stageState.focusWeights[i] = reduce ? want : damp(stageState.focusWeights[i], want, 14, dt);
+      }
+
       const rect = slotEls.stage.getBoundingClientRect();
       renderInRect(rect, vh, () => {
         if (stageState.mode === "sealed") {
           sealedPack.reset();
           sealedPack.group.visible = true;
-          const idleY = reduce ? 0 : Math.sin(t * 0.68) * 0.34;
-          const idleX = reduce ? 0 : Math.sin(t * 0.44) * 0.065;
-          const bob = reduce ? 0 : Math.sin(t * 1.15) * 0.032;
+          const idleY = reduce ? 0 : Math.sin(t * 0.68) * 0.30;
+          const idleX = reduce ? 0 : Math.sin(t * 0.44) * 0.06;
+          const bob = reduce ? 0 : Math.sin(t * 1.15) * 0.028;
           sealedPack.group.position.set(0, bob, 0);
-          sealedPack.group.rotation.set(idleX + stageState.dragY * 0.6, idleY + stageState.dragX * 1.1, 0);
-          const camZ = fitDistance(0.68, 0.94, camera.aspect, 1.14);
-          camera.position.set(0, 0.02, camZ);
+          sealedPack.group.rotation.set(idleX + stageState.dragY * 0.55, idleY + stageState.dragX * 1.0, 0);
+          const camZ = fitDistance(0.72, 1.02, camera.aspect, 1.16, 0.25);
+          camera.position.set(0, 0.01, camZ);
           camera.lookAt(0, 0, 0);
           renderer.render(scene, camera);
           sealedPack.group.visible = false;
         } else {
           const p = stageState.mode === "dealing"
-            ? (reduce ? 1 : Math.min(1, (performance.now() - stageState.dealStarted) / 1150))
+            ? (reduce ? 1 : Math.max(0, Math.min(1, (now - stageState.dealStarted) / 1080)))
             : 1;
           if (stageState.mode === "dealing" && p >= 1) stageState.mode = "fan";
 
-          // Phase 1 (0 -> 0.48): Slim foil wrapper rips top tear strip off & slides away
-          if (p < 0.48) {
+          // Phase 1 (0 -> 0.45): Slim foil wrapper rips top tear strip cleanly inside frustum & drops away
+          if (p < 0.45) {
             sealedPack.reset();
             sealedPack.group.visible = true;
             const ripP = Math.min(1, p / 0.28);
             const ripEase = 1 - Math.pow(1 - ripP, 3);
-            sealedPack.tearStrip.position.set(ripEase * 1.15, 0.725 + ripEase * 0.45, ripEase * 0.25);
-            sealedPack.tearStrip.rotation.set(ripEase * 0.4, ripEase * 0.5, -ripEase * 0.95);
-            if (p > 0.32) sealedPack.tearStrip.visible = false;
+            sealedPack.tearStrip.position.set(ripEase * 0.68, 0.725 + ripEase * 0.16, ripEase * 0.16);
+            sealedPack.tearStrip.rotation.set(ripEase * 0.35, ripEase * 0.45, -ripEase * 0.85);
+            sealedPack.tearStrip.scale.setScalar(Math.max(0.05, 1 - ripEase * 0.72));
+            if (p > 0.30) sealedPack.tearStrip.visible = false;
 
-            const dropP = Math.max(0, (p - 0.18) / 0.30);
+            const dropP = Math.max(0, (p - 0.16) / 0.29);
             const dropEase = dropP * dropP;
-            sealedPack.pouch.position.set(0, -dropEase * 1.65, -dropEase * 1.1);
-            sealedPack.pouch.rotation.set(dropEase * 0.35, (1 - ripEase) * 0.15, 0);
-            sealedPack.pouch.scale.setScalar(Math.max(0.1, 1 - dropEase * 0.45));
+            sealedPack.pouch.position.set(0, -dropEase * 1.15, -dropEase * 0.9);
+            sealedPack.pouch.rotation.set(dropEase * 0.32, (1 - ripEase) * 0.14, 0);
+            sealedPack.pouch.scale.setScalar(Math.max(0.05, 1 - dropEase * 0.75));
 
-            const camZ = fitDistance(0.68, 0.94, camera.aspect, 1.14);
-            camera.position.set(0, 0.02, camZ);
+            const camZ = fitDistance(0.74, 1.06, camera.aspect, 1.18, 0.25);
+            camera.position.set(0, 0.01, camZ);
             camera.lookAt(0, 0, 0);
             renderer.render(scene, camera);
             sealedPack.group.visible = false;
@@ -1539,7 +1726,7 @@ export function mountBetsTable(canvas, rosterMap) {
             stageState.dragY,
             p,
             false,
-            stageState.focusIndex
+            stageState.focusWeights
           );
         }
       }, 0, navClip);
@@ -1551,8 +1738,8 @@ export function mountBetsTable(canvas, rosterMap) {
       if (!mini.el || !mini.ids?.length) continue;
       const rect = mini.el.getBoundingClientRect();
       renderInRect(rect, vh, () => {
-        const wave = reduce ? 0 : Math.sin(t * 0.8 + i * 1.9) * 0.14;
-        renderFanIds(mini.ids, t, wave, 0.04, 1, true, 2);
+        const wave = reduce ? 0 : Math.sin(t * 0.8 + i * 1.9) * 0.13;
+        renderFanIds(mini.ids, t, wave, 0.04, 1, true, null);
       }, 0, navClip);
     }
 
@@ -1563,8 +1750,8 @@ export function mountBetsTable(canvas, rosterMap) {
       renderInRect(rect, vh, () => {
         sealedPack.reset();
         sealedPack.group.visible = true;
-        sealedPack.group.rotation.set(0.05, reduce ? 0.15 : Math.sin(t * 0.75 + i * 1.6) * 0.28, 0);
-        const camZ = fitDistance(0.66, 0.92, camera.aspect, 1.12);
+        sealedPack.group.rotation.set(0.05, reduce ? 0.15 : Math.sin(t * 0.75 + i * 1.6) * 0.26, 0);
+        const camZ = fitDistance(0.70, 0.98, camera.aspect, 1.16, 0.20);
         camera.position.set(0, 0, camZ);
         camera.lookAt(0, 0, 0);
         renderer.render(scene, camera);
@@ -1572,41 +1759,50 @@ export function mountBetsTable(canvas, rosterMap) {
       }, 0, navClip);
     }
 
-    // 3. Locked-in Hand ("Your side") — 5 real 3D cards with live auras
+    // 3. Locked-in Hand ("Your side") — 5 or 6 real 3D cards with live auras, clipped cleanly to scroll rail
+    const handRailRect = slotEls.handCards[0]?.rail?.getBoundingClientRect() || null;
     for (const slot of slotEls.handCards) {
-      slot.cx += (slot.tx - slot.cx) * 0.15;
-      slot.cy += (slot.ty - slot.cy) * 0.15;
+      slot.cx = damp(slot.cx, slot.tx, 12, dt);
+      slot.cy = damp(slot.cy, slot.ty, 12, dt);
+      slot.hover = damp(slot.hover, slot.th, 12, dt);
       const rect = slot.el.getBoundingClientRect();
       renderInRect(rect, vh, () => {
         const card = rosterMap.get(slot.id);
         const rCode = RARITY_CODE[card?.rarity] ?? 0;
-        const amp = rCode >= 5 ? 0.18 : rCode >= 4 ? 0.15 : rCode >= 2 ? 0.10 : 0.055;
+        const amp = rCode >= 5 ? 0.17 : rCode >= 4 ? 0.14 : rCode >= 2 ? 0.095 : 0.05;
         const idleY = reduce ? 0 : Math.sin(t * 0.85 + slot.phase) * amp;
         const idleX = reduce ? 0 : Math.cos(t * 0.62 + slot.phase) * (amp * 0.45);
-        renderSingleCard(slot.id, t, slot.cy + idleX, slot.cx + idleY, slot.hover, 1.0, 1.08);
-      }, 8, navClip);
+        renderSingleCard(slot.id, t, slot.cy + idleX, slot.cx + idleY, slot.hover, 1.0, 1.12, 0.24);
+      }, 6, navClip, handRailRect);
     }
 
-    // 4. Twenty Champions on the Table (scissor-culled to visible slots only)
+    // 4. Twenty Champions on the Table (scissor-culled to visible slots & their house rail)
+    let lastRail = null;
+    let railRect = null;
     for (const slot of slotEls.tableCards) {
-      slot.cx += (slot.tx - slot.cx) * 0.14;
-      slot.cy += (slot.ty - slot.cy) * 0.14;
+      slot.cx = damp(slot.cx, slot.tx, 12, dt);
+      slot.cy = damp(slot.cy, slot.ty, 12, dt);
+      slot.hover = damp(slot.hover, slot.th, 12, dt);
+      if (slot.rail !== lastRail) {
+        lastRail = slot.rail;
+        railRect = lastRail ? lastRail.getBoundingClientRect() : null;
+      }
       const rect = slot.el.getBoundingClientRect();
       renderInRect(rect, vh, () => {
         const card = rosterMap.get(slot.id);
         const rCode = RARITY_CODE[card?.rarity] ?? 0;
-        const amp = rCode >= 5 ? 0.18 : rCode >= 4 ? 0.14 : rCode >= 2 ? 0.09 : 0.045;
+        const amp = rCode >= 5 ? 0.17 : rCode >= 4 ? 0.13 : rCode >= 2 ? 0.085 : 0.045;
         const idleY = reduce ? 0 : Math.sin(t * 0.75 + slot.phase) * amp;
         const idleX = reduce ? 0 : Math.cos(t * 0.55 + slot.phase) * (amp * 0.4);
-        renderSingleCard(slot.id, t, slot.cy + idleX, slot.cx + idleY, slot.hover, 1.0, 1.08);
-      }, 6, navClip);
+        renderSingleCard(slot.id, t, slot.cy + idleX, slot.cx + idleY, slot.hover, 1.0, 1.12, 0.24);
+      }, 4, navClip, railRect);
     }
   };
 
   const onVis = () => {
     paused = document.hidden;
     if (!paused && activeTable) {
-      clock.getDelta();
+      lastNow = 0;
       activeTable.raf = requestAnimationFrame(tick);
     } else if (activeTable) {
       cancelAnimationFrame(activeTable.raf);
@@ -1619,28 +1815,32 @@ export function mountBetsTable(canvas, rosterMap) {
     while (pointerCleanup.length) pointerCleanup.pop()();
     for (const o of cardMeshes.values()) {
       scene.remove(o.group);
+      fanRig.remove(o.group);
       o.dispose();
     }
     cardMeshes.clear();
   };
 
   const api = {
-    bindSlots(root) {
+    bindSlots(root, onStageTap = null) {
       while (pointerCleanup.length) pointerCleanup.pop()();
       slotEls.stage = root.querySelector("#pack-stage-slot");
       slotEls.loupeEl = root.querySelector("#loupe-card-slot");
+      slotEls.onStageTap = onStageTap;
       slotEls.miniFans = [];
       slotEls.sealedMinis = [];
       slotEls.handCards = [];
       slotEls.tableCards = [];
 
-      // Drag/move tilt on the Hero Pack Stage
+      // Drag/move tilt + direct tap-to-focus on the Hero Pack Stage
       if (slotEls.stage) {
         let dragging = false;
+        let moved = 0;
         let startX = 0;
         let startY = 0;
         const onDown = (e) => {
           dragging = true;
+          moved = 0;
           startX = e.clientX;
           startY = e.clientY;
         };
@@ -1648,33 +1848,47 @@ export function mountBetsTable(canvas, rosterMap) {
           const r = slotEls.stage.getBoundingClientRect();
           if (!r.width || !r.height) return;
           if (dragging) {
-            const dx = (e.clientX - startX) / Math.max(120, r.width * 0.5);
-            const dy = (e.clientY - startY) / Math.max(120, r.height * 0.5);
-            stageState.targetX = Math.max(-0.55, Math.min(0.55, dx * 0.5));
-            stageState.targetY = Math.max(-0.32, Math.min(0.32, dy * 0.35));
+            const dxPx = e.clientX - startX;
+            const dyPx = e.clientY - startY;
+            moved = Math.max(moved, Math.hypot(dxPx, dyPx));
+            const dx = dxPx / Math.max(120, r.width * 0.5);
+            const dy = dyPx / Math.max(120, r.height * 0.5);
+            stageState.targetX = Math.max(-0.46, Math.min(0.46, dx * 0.45));
+            stageState.targetY = Math.max(-0.26, Math.min(0.26, dy * 0.30));
           } else if (e.pointerType === "mouse") {
             const nx = ((e.clientX - r.left) / r.width) * 2 - 1;
             const ny = ((e.clientY - r.top) / r.height) * 2 - 1;
-            stageState.targetX = nx * 0.28;
-            stageState.targetY = ny * 0.16;
+            stageState.targetX = nx * 0.24;
+            stageState.targetY = ny * 0.14;
           }
         };
-        const onUp = () => {
+        const onUp = (e) => {
+          if (dragging && moved < 9 && stageState.mode === "fan" && stageState.ids.length && slotEls.onStageTap) {
+            const r = slotEls.stage.getBoundingClientRect();
+            const nx = Math.max(0, Math.min(0.999, (e.clientX - r.left) / Math.max(1, r.width)));
+            const idx = Math.floor(nx * stageState.ids.length);
+            slotEls.onStageTap(idx, stageState.ids[idx]);
+          }
+          dragging = false;
+          stageState.targetX = 0;
+          stageState.targetY = 0;
+        };
+        const onStageLeave = () => {
           dragging = false;
           stageState.targetX = 0;
           stageState.targetY = 0;
         };
         slotEls.stage.addEventListener("pointerdown", onDown);
-        slotEls.stage.addEventListener("pointermove", onMove);
+        slotEls.stage.addEventListener("pointermove", onMove, { passive: true });
         slotEls.stage.addEventListener("pointerup", onUp);
-        slotEls.stage.addEventListener("pointercancel", onUp);
-        slotEls.stage.addEventListener("pointerleave", onUp);
+        slotEls.stage.addEventListener("pointercancel", onStageLeave);
+        slotEls.stage.addEventListener("pointerleave", onStageLeave);
         pointerCleanup.push(() => {
           slotEls.stage?.removeEventListener("pointerdown", onDown);
           slotEls.stage?.removeEventListener("pointermove", onMove);
           slotEls.stage?.removeEventListener("pointerup", onUp);
-          slotEls.stage?.removeEventListener("pointercancel", onUp);
-          slotEls.stage?.removeEventListener("pointerleave", onUp);
+          slotEls.stage?.removeEventListener("pointercancel", onStageLeave);
+          slotEls.stage?.removeEventListener("pointerleave", onStageLeave);
         });
       }
 
@@ -1696,13 +1910,13 @@ export function mountBetsTable(canvas, rosterMap) {
             lastX = e.clientX;
             lastY = e.clientY;
             loupeState.targetY = Math.max(-0.85, Math.min(0.85, loupeState.targetY + dx));
-            loupeState.targetX = Math.max(-0.55, Math.min(0.55, loupeState.targetX + dy));
+            loupeState.targetX = Math.max(-0.52, Math.min(0.52, loupeState.targetX + dy));
           } else if (e.pointerType === "mouse") {
             const r = slotEls.loupeEl.getBoundingClientRect();
             const nx = ((e.clientX - r.left) / r.width) * 2 - 1;
             const ny = ((e.clientY - r.top) / r.height) * 2 - 1;
-            loupeState.targetY = nx * 0.42;
-            loupeState.targetX = ny * 0.26;
+            loupeState.targetY = nx * 0.40;
+            loupeState.targetX = ny * 0.24;
           }
         };
         const onUp = () => {
@@ -1715,7 +1929,7 @@ export function mountBetsTable(canvas, rosterMap) {
           }
         };
         slotEls.loupeEl.addEventListener("pointerdown", onDown);
-        slotEls.loupeEl.addEventListener("pointermove", onMove);
+        slotEls.loupeEl.addEventListener("pointermove", onMove, { passive: true });
         slotEls.loupeEl.addEventListener("pointerup", onUp);
         slotEls.loupeEl.addEventListener("pointercancel", onUp);
         slotEls.loupeEl.addEventListener("pointerleave", onLeave);
@@ -1729,14 +1943,16 @@ export function mountBetsTable(canvas, rosterMap) {
       }
 
       root.querySelectorAll("[data-hand-card]").forEach((el, idx) => {
-        const slot = { el, id: el.dataset.handCard, phase: idx * 1.25, tx: 0, ty: 0, cx: 0, cy: 0, hover: 0 };
-        attachTilt(el, slot, 0.36, 0.24);
+        const rail = el.closest(".hand-stage");
+        const slot = { el, rail, id: el.dataset.handCard, phase: idx * 1.25, tx: 0, ty: 0, cx: 0, cy: 0, th: 0, hover: 0 };
+        attachTilt(el, slot, 0.30, 0.20);
         slotEls.handCards.push(slot);
       });
 
       root.querySelectorAll("[data-table-card]").forEach((el, idx) => {
-        const slot = { el, id: el.dataset.tableCard, phase: idx * 0.72, tx: 0, ty: 0, cx: 0, cy: 0, hover: 0 };
-        attachTilt(el, slot, 0.34, 0.22);
+        const rail = el.closest(".mint-rail");
+        const slot = { el, rail, id: el.dataset.tableCard, phase: idx * 0.72, tx: 0, ty: 0, cx: 0, cy: 0, th: 0, hover: 0 };
+        attachTilt(el, slot, 0.28, 0.18);
         slotEls.tableCards.push(slot);
       });
     },
@@ -1767,6 +1983,7 @@ export function mountBetsTable(canvas, rosterMap) {
     showPackFan(ids, animateDeal = false) {
       stageState.ids = [...ids];
       stageState.focusIndex = Math.floor(ids.length / 2);
+      stageState.focusWeights = Array.from({ length: Math.max(6, ids.length) }, (_, idx) => (idx === stageState.focusIndex ? 1 : 0));
       stageState.mode = animateDeal ? "dealing" : "fan";
       stageState.dealStarted = performance.now();
     },
@@ -1781,6 +1998,7 @@ export function mountBetsTable(canvas, rosterMap) {
       loupeState.rotY = -0.35;
       loupeState.targetX = 0;
       loupeState.targetY = 0;
+      loupeState.flipAngle = 0;
       loupeState.flipped = false;
     },
 

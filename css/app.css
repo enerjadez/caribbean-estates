@@ -212,8 +212,82 @@ input:focus-visible, select:focus-visible, button:focus-visible {
 
 .team-grid { display: grid; gap: 10px; }
 
+.who-pick {
+  width: 100%;
+  margin-top: 4px;
+  display: grid;
+  gap: 6px;
+}
+
+.who-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0.03em;
+}
+
+.who-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.who-pill {
+  min-height: 36px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 110ms ease, background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.who-pill:active { transform: scale(0.96); }
+
+.who-pill.is-on {
+  background: var(--c, var(--gold));
+  color: var(--ink, #1a1404);
+  border-color: transparent;
+}
+
+.who-fold {
+  margin: 4px 0 12px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.who-fold summary {
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--gold);
+}
+
+.who-fold-grid {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.who-team-name {
+  display: flex;
+  align-items: center;
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 650;
+}
+
 @media (min-width: 700px) {
   .team-grid { grid-template-columns: 1fr 1fr; }
+  .who-fold-grid { grid-template-columns: 1fr 1fr; }
 }
 
 .shot {
