@@ -1,16 +1,17 @@
 import { teams, poses, bounties, games, groups, players, teamById, gameById } from "./house.js?v=15";
 import { wordForDate } from "./words.js";
 import { rankEntries, formatPoints } from "./score.js";
-import { loadState, saveState, emptyState, sharedBoard, applyShared, mergeBoards } from "./store.js?v=19";
+import { loadState, saveState, emptyState, sharedBoard, applyShared, mergeBoards } from "./store.js?v=20";
 import { pullBoard, pushBoard } from "./cloud.js?v=2";
-import { wallHtml, bindWall, installWall, wallSpice } from "./gallery.js?v=6";
+import { wallHtml, bindWall, installWall, wallSpice } from "./gallery.js?v=7";
 import { mountStage, stopStage, toggleStage, stageIsPaused, playGift, stopGift, heroOf } from "./show.js?v=5";
-import { betsHtml, bindBets, finaleHtml } from "./bets.js?v=10";
-import { mountTokens, stopTokens, stopPack } from "./tokens.js?v=16";
+import { betsHtml, bindBets, finaleHtml } from "./bets.js?v=11";
+import { mountTokens, stopTokens, stopPack } from "./tokens.js?v=17";
 import { mountCurtainCloth, stopCurtain } from "./curtain.js?v=2";
-import { isLocked } from "./league.js?v=4";
+import { isLocked } from "./league.js?v=5";
 
 const PIN = "0000";
+const QUESTS_LOCKED = true;
 const view = { page: "home", gameId: null, group: "All", query: "", voter: null, reading: null, poster: "", letterDraft: "", letterStatus: "", dropping: false };
 const drafts = { games: {}, spirit: null, pose: {} };
 let state = loadState();
@@ -347,8 +348,8 @@ function houseHtml() {
         </button>
         <button type="button" class="pulse-tile" data-jump="quests">
           <span>Quests</span>
-          <b>${bountiesDone} / ${bounties.length}</b>
-          <em>Photo bounties</em>
+          <b>${QUESTS_LOCKED ? "Locked" : `${bountiesDone} / ${bounties.length}`}</b>
+          <em>${QUESTS_LOCKED ? "Not open yet" : "Photo bounties"}</em>
         </button>
         <button type="button" class="pulse-tile" data-jump="wall">
           <span>The wall</span>
@@ -545,6 +546,26 @@ function gameHtml(id) {
 }
 
 function questsHtml() {
+  if (QUESTS_LOCKED) {
+    return `
+      <section class="quests-locked" aria-labelledby="quests-locked-title">
+        <div class="quests-lock-seal" aria-hidden="true">
+          <svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="11" y="21" width="26" height="19" rx="5" />
+            <path d="M16 21v-5a8 8 0 0 1 16 0v5" />
+            <circle cx="24" cy="30" r="2.2" fill="currentColor" stroke="none" />
+            <path d="M24 32v3.5" />
+          </svg>
+        </div>
+        <p class="quests-lock-kicker">Port Edward · 23–26 Dec</p>
+        <h2 id="quests-locked-title">Quests are locked</h2>
+        <p class="lede">Photo bounties and daily poses aren't available right now. They'll open once the house gathers on the coast.</p>
+        <div class="quests-lock-actions">
+          <button type="button" class="gold" data-jump="bets">Draft your team</button>
+          <button type="button" class="ghost" data-jump="games">Browse games</button>
+        </div>
+      </section>`;
+  }
   const date = todayKey();
   const pose = poseToday();
   if (!drafts.pose[date]) drafts.pose[date] = { ...(state.pose?.[date] || {}) };
@@ -706,7 +727,15 @@ function render() {
     if (view.page === "house") bindHome();
     if (view.page === "bets") bindBets(viewRoot, state, { save: () => saveState(state), publish, render, openFinale });
     if (view.page === "wall") bindWall(viewRoot, state, wallHooks);
-    if (view.page === "quests") hydrateQuestMedia();
+    if (view.page === "quests" && !QUESTS_LOCKED) hydrateQuestMedia();
+    viewRoot.querySelectorAll("[data-jump]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        view.page = btn.dataset.jump;
+        view.gameId = null;
+        render();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+    });
     if (document.querySelector("#award-dialog")?.open) fillAwardRecap();
   };
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -938,14 +967,6 @@ function bindHome() {
   enlivenCards();
   const tokenCanvas = document.querySelector("#token-canvas");
   if (tokenCanvas) mountTokens(tokenCanvas);
-  document.querySelectorAll("[data-jump]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      view.page = btn.dataset.jump;
-      view.gameId = null;
-      render();
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    });
-  });
   document.querySelector("#finale-open")?.addEventListener("click", () => openFinale());
   const grid = document.querySelector(".crest-grid");
   if (!fine || !motion || !grid) return;
