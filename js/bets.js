@@ -1,14 +1,13 @@
 import { teams, players, teamById } from "./house.js?v=15";
 import { formatPoints } from "./score.js";
 import {
-  BANK, SQUAD, MAX_SQUAD, PACK_TRIES, cardMeta, rarityRank, hasWild, maxSquadFor,
-  isLocked, countdown, playerFantasy, squadCost, cleanBettor, dealThreePacks, orderFan, standings, mvpOf, scoreOf
-} from "./league.js?v=4";
-import { mountBetsTable, stopBetsTable, canWebGL } from "./cards.js?v=2";
+  BANK, SQUAD, MAX_SQUAD, cardMeta, rarityRank, hasWild, maxSquadFor,
+  isLocked, countdown, playerFantasy, squadCost, cleanBettor, orderFan, standings, mvpOf, scoreOf
+} from "./league.js?v=5";
+import { mountBetsTable, stopBetsTable, canWebGL } from "./cards.js?v=3";
 
 const ME = "ce-bettor";
-const PACK_STORE = "ce-pack-deal-v1";
-const ROMAN = ["I", "II", "III"];
+const DRAFT_STORE = "ce-draft-v2";
 
 export function currentEmail() {
   try {
@@ -24,35 +23,34 @@ function remember(email) {
   } catch { /* private mode */ }
 }
 
-function loadDeal() {
+function loadDraft() {
   try {
-    const raw = sessionStorage.getItem(PACK_STORE);
-    if (!raw) return null;
+    const raw = sessionStorage.getItem(DRAFT_STORE);
+    if (!raw) return { picks: [], editing: false, filter: "all", pendingLock: null };
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed?.packs) || parsed.packs.length !== PACK_TRIES) return null;
     const known = new Set(players().map((p) => p.id));
-    for (const pack of parsed.packs) {
-      if (!Array.isArray(pack) || pack.length !== SQUAD) return null;
-      if (pack.some((id) => !known.has(id))) return null;
-      if (squadCost(pack) > BANK) return null;
-    }
+    const picks = Array.isArray(parsed?.picks)
+      ? [...new Set(parsed.picks.filter((id) => known.has(id)))]
+      : [];
+    const filter = parsed?.filter === "all" || teamById(parsed?.filter) ? parsed.filter : "all";
+    const pendingLock = Array.isArray(parsed?.pendingLock)
+      ? [...new Set(parsed.pendingLock.filter((id) => known.has(id)))]
+      : null;
     return {
-      packs: parsed.packs,
-      opened: Math.max(0, Math.min(PACK_TRIES, Number(parsed.opened) || 0)),
-      selected: Math.max(0, Math.min(PACK_TRIES - 1, Number(parsed.selected) || 0)),
-      mixing: Boolean(parsed.mixing),
-      mixPick: Array.isArray(parsed.mixPick) ? parsed.mixPick.filter((id) => known.has(id)) : [],
-      pendingLock: Array.isArray(parsed.pendingLock) ? parsed.pendingLock.filter((id) => known.has(id)) : null
+      picks,
+      editing: Boolean(parsed?.editing),
+      filter,
+      pendingLock
     };
   } catch {
-    return null;
+    return { picks: [], editing: false, filter: "all", pendingLock: null };
   }
 }
 
-function saveDeal(deal) {
+function saveDraft(draft) {
   try {
-    if (!deal) sessionStorage.removeItem(PACK_STORE);
-    else sessionStorage.setItem(PACK_STORE, JSON.stringify(deal));
+    if (!draft) sessionStorage.removeItem(DRAFT_STORE);
+    else sessionStorage.setItem(DRAFT_STORE, JSON.stringify(draft));
   } catch { /* private mode */ }
 }
 
@@ -74,29 +72,6 @@ function teamColour(id) {
   return teamById(id)?.colour || "#e2b43a";
 }
 
-function topRarityOf(pack) {
-  let best = "common";
-  let bestScore = -1;
-  for (const id of pack) {
-    const score = rarityRank(id);
-    if (score > bestScore) {
-      bestScore = score;
-      best = cardMeta(id).rarity;
-    }
-  }
-  return best;
-}
-
-function packAuraHint(pack) {
-  const top = topRarityOf(pack);
-  if (top === "ultra") return "Ultra pull";
-  if (top === "s") return "S rank pull";
-  if (top === "rare") return "Rare pull";
-  if (top === "elder") return "Elder pull";
-  if (top === "wild") return "Wild +1 slot";
-  return "Matte five";
-}
-
 function buildRosterMap() {
   const map = new Map();
   for (const team of teams) {
@@ -113,11 +88,43 @@ function buildRosterMap() {
         copies: meta.copies,
         mult: meta.mult,
         line: meta.line,
-        art: meta.art
+        art: meta.art,
+        gbuf: meta.gbuf
       });
     }
   }
   return map;
+}
+
+// Check if adding champion `id` fits within 10-pt budget, 5/6 slot cap, and leaves >= 1 pt per required open slot
+function pickCheck(id, picks) {
+  if (picks.includes(id)) return { ok: true, action: "remove", reason: "" };
+  const cost = cardMeta(id).price;
+  const next = [...picks, id];
+  const nextLimit = maxSquadFor(next);
+  if (next.length > nextLimit) {
+    return {
+      ok: false,
+      reason: nextLimit === MAX_SQUAD
+        ? `Board full (${MAX_SQUAD}/${MAX_SQUAD} with Wildcard). Remove a card to swap.`
+        : `Board full (${SQUAD}/${SQUAD}). Include a Wildcard to unlock a 6th slot.`
+    };
+  }
+  const remAfter = BANK - squadCost(next);
+  if (remAfter < 0) {
+    return {
+      ok: false,
+      reason: `${person(id)?.name} costs ${cost} pts — only ${BANK - squadCost(picks)} left.`
+    };
+  }
+  const minOpenSlots = Math.max(0, SQUAD - next.length);
+  if (remAfter < minOpenSlots) {
+    return {
+      ok: false,
+      reason: `Keep at least 1 pt per open slot (${minOpenSlots} more needed to finish 5).`
+    };
+  }
+  return { ok: true, action: "add", reason: "" };
 }
 
 function fallbackCardHtml(id, esc) {
@@ -141,36 +148,132 @@ export function betsHtml(state, cup, spice, esc) {
   const me = state.league?.bettors?.[email] || null;
   const locked = isLocked();
   const hasFullSide = Boolean(me && me.squad.length >= SQUAD);
+  const draft = loadDraft();
+  const isDrafting = !locked && (!hasFullSide || draft.editing);
+
   const clock = countdown();
   const clockText = locked
     ? "Closed Boxing Day at 10:00."
     : clock
       ? `Boxing Day 10:00  ${clock.days}d ${clock.hours}h ${clock.minutes}m`
       : "Closes Boxing Day at 10:00.";
+
   const mine = me ? scoreOf(me, fantasy, state, cup, spice) : null;
-  const deal = hasFullSide ? null : loadDeal();
-  const opened = deal?.opened || 0;
-  const selected = deal ? Math.min(deal.selected, Math.max(0, opened - 1)) : 0;
-  const activePack = deal && opened > 0 ? deal.packs[selected] : null;
-  const activeHasWild = Boolean(activePack && hasWild(activePack));
-  const activeRoom = activePack ? BANK - squadCost(activePack) : 0;
   const webgl = canWebGL();
 
-  // Build unique pulled pool across all opened packs for mixing 5 (or 6 with a Wildcard!)
-  const pulledCounts = new Map();
-  if (deal && opened > 0) {
-    for (let i = 0; i < opened; i += 1) {
-      for (const id of deal.packs[i]) {
-        pulledCounts.set(id, (pulledCounts.get(id) || 0) + 1);
-      }
-    }
-  }
-  const uniquePulled = [...pulledCounts.keys()].sort((a, b) => (rarityRank(b) - rarityRank(a)) || a.localeCompare(b));
-  const mixPick = deal?.mixPick || [];
-  const mixCost = squadCost(mixPick);
-  const mixWild = hasWild(mixPick);
-  const mixLimit = maxSquadFor(mixPick);
-  const mixCanLock = mixPick.length >= SQUAD && mixPick.length <= mixLimit && mixCost <= BANK;
+  const picks = isDrafting ? draft.picks : [];
+  const usedPts = squadCost(picks);
+  const leftPts = Math.max(0, BANK - usedPts);
+  const draftWild = hasWild(picks);
+  const draftLimit = maxSquadFor(picks);
+  const canLockDraft = picks.length >= SQUAD && picks.length <= draftLimit && usedPts <= BANK;
+  const orderedPicks = orderFan(picks);
+
+  const coinPips = Array.from({ length: BANK }, (_, i) =>
+    `<i class="coin-pip${i < leftPts ? " is-full" : ""}" aria-hidden="true"></i>`
+  ).join("");
+
+  const draftHudHtml = isDrafting ? `
+    <div class="draft-hud" aria-label="Draft budget and team slots">
+      <div class="draft-stat">
+        <span class="draft-label">Balance</span>
+        <div class="draft-balance-row">
+          <b class="draft-val">${leftPts}<em>/${BANK} pts</em></b>
+          <span class="coin-bar" aria-hidden="true">${coinPips}</span>
+        </div>
+      </div>
+      <div class="draft-stat is-slots">
+        <span class="draft-label">Team slots</span>
+        <b class="draft-val${draftWild ? " is-wild" : ""}">${picks.length}/${draftLimit}${draftWild ? ` <em>Wild +1</em>` : ""}</b>
+      </div>
+    </div>` : "";
+
+  const fanChipsHtml = isDrafting && orderedPicks.length ? `
+    <div class="fan-strip" role="group" aria-label="Your drafted champions">
+      ${orderedPicks.map((id, idx) => {
+        const p = person(id);
+        const meta = cardMeta(id);
+        return `<span class="fan-chip-wrap" data-rarity="${meta.rarity}" style="--c:${teamColour(p.teamId)}">
+          <button type="button" class="fan-chip" data-fan-focus="${idx}" data-inspect="${id}">
+            <b>${esc(p.name)}</b>
+            <span>${meta.price}</span>
+          </button>
+          <button type="button" class="fan-remove" data-draft-remove="${id}" aria-label="Remove ${esc(p.name)}">×</button>
+        </span>`;
+      }).join("")}
+    </div>` : "";
+
+  const draftHintText = !picks.length
+    ? "Pick 5 champions below within 10 points. Any Wildcard unlocks a 6th slot."
+    : draftWild && picks.length === SQUAD && leftPts >= 1
+      ? `Wildcard active — lock your 5 now, or spend ${leftPts} pt${leftPts === 1 ? "" : "s"} left on a 6th player!`
+      : picks.length < SQUAD
+        ? `Pick ${SQUAD - picks.length} more champion${SQUAD - picks.length === 1 ? "" : "s"} (${leftPts} pt${leftPts === 1 ? "" : "s"} left). Tap a card above to inspect in 3D.`
+        : `Squad ready (${picks.length}/${draftLimit} · ${usedPts}/${BANK} pts). Lock in when you're happy.`;
+
+  const lockBtnLabel = me
+    ? `Lock ${picks.length} champions`
+    : `Sit down & lock ${picks.length}`;
+
+  const draftActionsHtml = isDrafting ? `
+    <div class="felt-actions">
+      <button type="button" class="gold" id="draft-lock" ${canLockDraft ? "" : "disabled"}>${lockBtnLabel}</button>
+      ${picks.length ? `<button type="button" class="ghost" id="draft-clear">Clear</button>` : ""}
+      ${draft.editing && hasFullSide ? `<button type="button" class="ghost" id="draft-cancel">Cancel edit</button>` : ""}
+      <button type="button" class="ghost" id="finale-open">${locked ? "The awards" : "Preview the night"}</button>
+    </div>` : `
+    <div class="felt-actions">
+      ${!locked && hasFullSide ? `<button type="button" class="gold" id="draft-edit">Edit team</button>` : ""}
+      <button type="button" class="ghost" id="finale-open">${locked ? "The awards" : "Preview the night"}</button>
+    </div>`;
+
+  const lockedHandHtml = me && me.squad.length ? `
+    <div class="hand-stage${me.squad.length === MAX_SQUAD ? " is-six" : ""}" aria-label="Your locked side">
+      ${orderFan(me.squad).map((id) => {
+        const p = person(id);
+        const meta = cardMeta(id);
+        const pts = Math.round(fantasy.totals[id] || 0);
+        return `<button type="button" class="card-slot hand-card-slot" data-hand-card="${id}" data-inspect="${id}" data-rarity="${meta.rarity}" aria-label="${esc(p.name)}, ${esc(rarityName(id))}, ${esc(p.teamName)}. Tap to inspect in 3D.">
+          ${webgl ? "" : fallbackCardHtml(id, esc)}
+          ${pts ? `<em class="card-pts">${esc(formatPoints(pts))}</em>` : ""}
+        </button>`;
+      }).join("")}
+    </div>` : "";
+
+  const filterBarHtml = `
+    <div class="market-filters" role="group" aria-label="Filter by house">
+      <button type="button" class="market-tab${draft.filter === "all" ? " is-on" : ""}" data-market-filter="all">All (20)</button>
+      ${teams.map((t) => `<button type="button" class="market-tab${draft.filter === t.id ? " is-on" : ""}" data-market-filter="${t.id}" style="--c:${t.colour}"><i></i>${esc(t.name)}</button>`).join("")}
+    </div>
+    <p class="market-key"><span>Ultra <b>4</b></span><span>S rank <b>3</b></span><span>Rare / Elder <b>2</b></span><span>Wild <b>1</b> (+6th slot)</span><span>Common <b>1</b></span></p>`;
+
+  const visibleTeams = draft.filter === "all" ? teams : teams.filter((t) => t.id === draft.filter);
+
+  const marketHtml = visibleTeams.map((team) => `
+    <section class="house-mint">
+      <header>
+        <img src="${esc(team.crest)}" alt="" width="88" height="88">
+        <h3>${esc(team.name)}</h3>
+      </header>
+      <div class="mint-rail" data-rail-id="${team.id}">
+        ${team.players.map((player) => {
+          const meta = cardMeta(player.id);
+          const inDraft = isDrafting && picks.includes(player.id);
+          const heldLocked = !isDrafting && me?.squad?.includes(player.id);
+          const check = isDrafting ? pickCheck(player.id, picks) : { ok: true, reason: "" };
+          const dimmed = isDrafting && !inDraft && !check.ok;
+          const pts = Math.round(fantasy.totals[player.id] || 0);
+          return `<div class="market-item${inDraft ? " is-picked" : ""}${dimmed ? " is-dim" : ""}" style="--c:${team.colour}">
+            <button type="button" class="card-slot table-card-slot${inDraft || heldLocked ? " is-held" : ""}" data-table-card="${player.id}" ${isDrafting ? `data-draft-toggle="${player.id}"` : `data-inspect="${player.id}"`} data-rarity="${meta.rarity}" style="--c:${team.colour}" aria-pressed="${inDraft ? "true" : "false"}" aria-label="${esc(player.name)}, ${esc(rarityName(player.id))}, costs ${meta.price}. ${isDrafting ? (inDraft ? "In team. Tap to remove." : check.ok ? "Tap to add to team." : check.reason) : "Tap to inspect in 3D."}">
+              ${webgl ? "" : fallbackCardHtml(player.id, esc)}
+              ${inDraft ? `<span class="held-mark">In team ✓</span>` : heldLocked ? `<span class="held-mark">Yours</span>` : ""}
+              ${pts ? `<em class="card-pts">${esc(formatPoints(pts))}</em>` : ""}
+            </button>
+            ${isDrafting ? `<button type="button" class="inspect-mini" data-inspect="${player.id}" aria-label="Inspect ${esc(player.name)} in 3D"><span>${inDraft ? "Remove above" : `${meta.price} pt${meta.price === 1 ? "" : "s"}`}</span><b>3D</b></button>` : ""}
+          </div>`;
+        }).join("")}
+      </div>
+    </section>`).join("");
 
   const houses = teams.map((team) => {
     const on = me?.house === team.id;
@@ -184,121 +287,6 @@ export function betsHtml(state, cup, spice, esc) {
     const on = me?.stake === value;
     return `<button type="button" data-stake="${value}" aria-pressed="${on ? "true" : "false"}">${value}</button>`;
   }).join("");
-
-  const trayHtml = !hasFullSide && opened > 0 ? `
-    <div class="pack-tray" role="group" aria-label="Three packs">
-      ${deal.packs.map((pack, idx) => {
-        const isOpen = idx < opened;
-        const isSel = isOpen && idx === selected && !deal.mixing;
-        const top = isOpen ? topRarityOf(pack) : "sealed";
-        const cost = isOpen ? squadCost(pack) : 0;
-        const wildMark = isOpen && hasWild(pack) && top !== "wild" ? " · +1" : "";
-        return `<button type="button" class="pack-tile${isSel ? " is-active" : ""}${isOpen ? "" : " is-sealed"}" data-pack-tile="${idx}" data-top="${top}" aria-pressed="${isSel ? "true" : "false"}">
-          <span class="pack-tile-gl" ${isOpen ? `data-pack-fan="${idx}"` : `data-pack-sealed="${idx}"`}>
-            ${!webgl && isOpen ? `<span class="pack-tile-plain">${pack.map((id) => esc(person(id)?.name)).join(", ")}</span>` : ""}
-          </span>
-          <span class="pack-tile-foot">
-            <b>Pack ${ROMAN[idx]}</b>
-            <i>${isOpen ? `${esc(packAuraHint(pack))} ${cost}/${BANK}${wildMark}` : "Tap to tear"}</i>
-          </span>
-        </button>`;
-      }).join("")}
-    </div>` : "";
-
-  const fanNamesHtml = activePack && !deal.mixing ? `
-    <div class="fan-strip" role="group" aria-label="Cards in Pack ${ROMAN[selected]}">
-      ${activePack.map((id, idx) => {
-        const p = person(id);
-        const meta = cardMeta(id);
-        return `<button type="button" class="fan-chip" data-fan-focus="${idx}" data-inspect="${id}" data-rarity="${meta.rarity}" style="--c:${teamColour(p.teamId)}">
-          <b>${esc(p.name)}</b>
-          <span>${meta.price}</span>
-        </button>`;
-      }).join("")}
-    </div>
-    ${activeHasWild ? `<p class="wild-note">Wildcard in pack — unlocks a <b>6th player slot</b> when mixing within ${BANK} pts${opened >= 2 && activeRoom >= 1 ? ` (${activeRoom} pt${activeRoom === 1 ? "" : "s"} spare)` : ""}.</p>` : ""}` : "";
-
-  const mixHtml = deal?.mixing && opened >= 2 ? `
-    <div class="mix-drawer" id="mix-drawer">
-      <div class="mix-head">
-        <p>${mixWild ? `Wildcard active — draft up to ${MAX_SQUAD}` : `Pick ${SQUAD} from your packs (add a Wild for 6)`}</p>
-        <b>${mixPick.length}/${mixLimit} cards   ${mixCost}/${BANK} pts</b>
-      </div>
-      <div class="mix-grid">
-        ${uniquePulled.map((id) => {
-          const p = person(id);
-          const meta = cardMeta(id);
-          const on = mixPick.includes(id);
-          const dupes = pulledCounts.get(id) || 1;
-          return `<button type="button" class="mix-pill${on ? " is-picked" : ""}" data-mix-toggle="${id}" data-rarity="${meta.rarity}" aria-pressed="${on ? "true" : "false"}" style="--c:${teamColour(p.teamId)}">
-            <b>${esc(p.name)}</b>
-            <span>${esc(rarityName(id))} ${meta.price}${dupes > 1 ? ` (×${dupes})` : ""}</span>
-          </button>`;
-        }).join("")}
-      </div>
-      <div class="felt-actions">
-        <button type="button" class="gold" id="mix-lock" ${mixCanLock ? "" : "disabled"}>${me ? `Lock ${mixPick.length} champions` : `Sit down & lock ${mixPick.length}`}</button>
-        <button type="button" class="ghost" id="mix-cancel">Back to packs</button>
-      </div>
-    </div>` : "";
-
-  const mixCtaLabel = activeHasWild && activeRoom >= 1 ? "Add 6th via Wildcard" : "Mix 5–6 from packs";
-
-  const packButtonsHtml = hasFullSide
-    ? `<div class="felt-actions">
-        <button type="button" class="ghost" id="finale-open">${locked ? "The awards" : "Preview the night"}</button>
-      </div>`
-    : opened === 0
-      ? `<div class="felt-actions">
-          <button type="button" class="gold" id="pack-open">${locked ? "Table closed" : "Open pack 1 of 3"}</button>
-          <button type="button" class="ghost" id="finale-open">${locked ? "The awards" : "Preview the night"}</button>
-        </div>`
-      : deal.mixing
-        ? ""
-        : `<div class="felt-actions">
-            ${opened < PACK_TRIES
-              ? `<button type="button" class="gold" id="pack-open">Open pack ${opened + 1} of ${PACK_TRIES}</button>
-                 <button type="button" class="ghost" id="pack-lock">${me ? `Lock Pack ${ROMAN[selected]}` : `Sit down & lock Pack ${ROMAN[selected]}`}</button>
-                 ${opened >= 2 && activeHasWild && activeRoom >= 1 ? `<button type="button" class="ghost" id="mix-open">${mixCtaLabel}</button>` : ""}`
-              : `<button type="button" class="gold" id="pack-lock">${me ? `Lock in Pack ${ROMAN[selected]}` : `Sit down & lock Pack ${ROMAN[selected]}`}</button>
-                 <button type="button" class="ghost" id="mix-open">${mixCtaLabel}</button>`}
-          </div>`;
-
-  const lockedHandHtml = me
-    ? (me.squad.length
-      ? `<div class="hand-stage${me.squad.length === MAX_SQUAD ? " is-six" : ""}" aria-label="Your locked side">
-          ${orderFan(me.squad).map((id) => {
-            const p = person(id);
-            const meta = cardMeta(id);
-            const pts = Math.round(fantasy.totals[id] || 0);
-            return `<button type="button" class="card-slot hand-card-slot" data-hand-card="${id}" data-inspect="${id}" data-rarity="${meta.rarity}" aria-label="${esc(p.name)}, ${esc(rarityName(id))}, ${esc(p.teamName)}. Tap to inspect.">
-              ${webgl ? "" : fallbackCardHtml(id, esc)}
-              ${pts ? `<em class="card-pts">${esc(formatPoints(pts))}</em>` : ""}
-            </button>`;
-          }).join("")}
-        </div>`
-      : `<p class="side-empty">Your side is still clear. Tear open three packs above and lock in the side you want for the duel.</p>`)
-    : "";
-
-  const cloth = teams.map((team) => `
-    <section class="house-mint">
-      <header>
-        <img src="${esc(team.crest)}" alt="" width="88" height="88">
-        <h3>${esc(team.name)}</h3>
-      </header>
-      <div class="mint-rail">
-        ${team.players.map((player) => {
-          const meta = cardMeta(player.id);
-          const held = me?.squad?.includes(player.id);
-          const pts = Math.round(fantasy.totals[player.id] || 0);
-          return `<button type="button" class="card-slot table-card-slot${held ? " is-held" : ""}" data-table-card="${player.id}" data-inspect="${player.id}" data-rarity="${meta.rarity}" style="--c:${team.colour}" aria-label="${esc(player.name)}, ${esc(rarityName(player.id))}, costs ${meta.price}. Tap to inspect.">
-            ${webgl ? "" : fallbackCardHtml(player.id, esc)}
-            ${held ? `<span class="held-mark">Yours</span>` : ""}
-            ${pts ? `<em class="card-pts">${esc(formatPoints(pts))}</em>` : ""}
-          </button>`;
-        }).join("")}
-      </div>
-    </section>`).join("");
 
   const deckRows = rows.map((row, index) => {
     const houseObj = row.house ? teamById(row.house) : null;
@@ -316,7 +304,7 @@ export function betsHtml(state, cup, spice, esc) {
             </button>`;
           }).join("")}
         </div>`
-      : `<p class="deck-waiting">Seated — still picking a pack.</p>`;
+      : `<p class="deck-waiting">Seated — still picking their team.</p>`;
     return `
       <li class="deck-row">
         <div class="deck-row-head">
@@ -341,13 +329,13 @@ export function betsHtml(state, cup, spice, esc) {
   const sideCountWord = me?.squad.length === MAX_SQUAD ? "Locked six (Wildcard)" : "Locked five";
   const seated = me ? `
     <div class="bet-strip">
-      <p><b>${esc(me.name)}</b><span>${hasFullSide ? `${sideCountWord} (${squadCost(me.squad)}/${BANK})` : `${me.squad.length}/${maxSquadFor(me.squad)} locked`}${me.house && me.stake ? `  ${esc(teamById(me.house)?.name)} ×${me.stake}` : ""}</span></p>
+      <p><b>${esc(me.name)}</b><span>${hasFullSide ? `${sideCountWord} (${squadCost(me.squad)}/${BANK} pts)` : `${me.squad.length}/${maxSquadFor(me.squad)} locked`}${me.house && me.stake ? `  ·  ${esc(teamById(me.house)?.name)} ×${me.stake}` : ""}</span></p>
       ${mine.points > 0 ? `<p class="bet-score"><b>${mine.points}</b><span>score</span></p>` : ""}
     </div>` : "";
 
   const sit = me ? "" : `
     <details class="sit-drawer" id="sit-drawer">
-      <summary><span>Sit down</span><i>Save your deck to the board</i></summary>
+      <summary><span>Sit down</span><i>Save your team to the board</i></summary>
       <form id="bet-join">
         <div class="field">
           <label for="bet-email">Email</label>
@@ -371,28 +359,40 @@ export function betsHtml(state, cup, spice, esc) {
         <p id="bet-clock">${esc(clockText)}</p>
       </header>
 
-      ${!hasFullSide ? `
-        <div class="pack-stage${opened > 0 ? " is-open" : ""}">
-          <div id="pack-stage-slot" class="pack-stage-slot" aria-label="${opened > 0 ? `Pack ${ROMAN[selected]} fanned cards. Drag to tilt.` : "Sealed foil pack. Tap open pack to unwrap."}"></div>
-          <p class="stage-cue">${opened > 0 ? (deal.mixing ? "Live 3D preview of your custom deck. Drag to tilt." : "Drag to tilt foil. Tap a card to bring it forward.") : "Slim foil pack. Three tries of five. Wildcards unlock a 6th slot."}</p>
+      ${isDrafting ? `
+        ${draftHudHtml}
+        <div class="pack-stage${orderedPicks.length ? " is-open" : " is-empty"}">
+          <div id="pack-stage-slot" class="pack-stage-slot" aria-label="${orderedPicks.length ? "Your drafted team fanned in 3D. Drag to tilt." : "Empty draft bench. Pick champions below."}">
+            ${!orderedPicks.length ? `
+              <div class="draft-empty-prompt">
+                <b>${BANK} points · ${SQUAD} slots</b>
+                <p>Tap champions below to draft your team.<br>Add any Wildcard to unlock a 6th slot.</p>
+              </div>` : ""}
+          </div>
+          <p class="stage-cue">${esc(draftHintText)}</p>
         </div>
-        ${fanNamesHtml}
-        ${trayHtml}
-        ${mixHtml}
-        ${packButtonsHtml}
+        ${fanChipsHtml}
+        ${draftActionsHtml}
       ` : `
         <div class="locked-banner">
           <h3>Your side</h3>
-          <p class="hint">${me.squad.length === MAX_SQUAD ? "Six-card Wildcard deck locked for the duel." : "Locked for the duel."} Tap any champion to turn the foil in your hand.</p>
+          <p class="hint">${me?.squad.length === MAX_SQUAD ? "Six-card Wildcard deck locked for the duel." : locked && !hasFullSide ? "The table closed on Boxing Day at 10:00." : "Locked for the duel."} Tap any champion to hold the 3D card in the light.</p>
         </div>
         ${lockedHandHtml}
-        ${packButtonsHtml}
+        ${draftActionsHtml}
       `}
 
       <p id="bet-status" class="hint bet-status" role="status"></p>
       ${seated}
 
-      ${me && !hasFullSide ? `<h3>Your side</h3>${lockedHandHtml}` : ""}
+      <div class="table-section">
+        <div class="section-head">
+          <h3>${isDrafting ? "Draft your team" : "The twenty"}</h3>
+          <p class="hint">${isDrafting ? "Tap any card to buy or refund. Tap 3D to inspect relighting up close." : "Tap any champion to hold the card under the light."}</p>
+        </div>
+        ${filterBarHtml}
+        ${marketHtml}
+      </div>
 
       <div class="table-section">
         <div class="section-head">
@@ -404,17 +404,9 @@ export function betsHtml(state, cup, spice, esc) {
 
       <div class="table-section">
         <h3>The houses</h3>
-        <p class="hint">Separate from your deck. Stake 1, 2, or 3 chips. If your house takes the cup, it pays four to one.</p>
+        <p class="hint">Separate from your 10-point team budget. Stake 1, 2, or 3 chips — if your house takes the cup, it pays four to one.</p>
         <div class="crest-bets">${houses}</div>
         <div class="stake-row" role="group" aria-label="Stake">${stake}</div>
-      </div>
-
-      <div class="table-section">
-        <div class="section-head">
-          <h3>The twenty</h3>
-          <p class="hint">Tap any champion to hold the card under the light.</p>
-        </div>
-        ${cloth}
       </div>
 
       ${sit}
@@ -427,7 +419,7 @@ export function betsHtml(state, cup, spice, esc) {
           <span id="loupe-house" class="loupe-house"></span>
           <button type="button" class="loupe-close" data-loupe-close aria-label="Close card">Close</button>
         </div>
-        <div id="loupe-card-slot" class="loupe-card-slot" aria-label="Drag card to tilt foil">
+        <div id="loupe-card-slot" class="loupe-card-slot" aria-label="Drag card to tilt 3D depth and foil">
           <div id="loupe-fallback" class="loupe-fallback" hidden></div>
         </div>
         <div class="loupe-info">
@@ -436,8 +428,10 @@ export function betsHtml(state, cup, spice, esc) {
           <p id="loupe-line" class="loupe-line"></p>
           <div class="loupe-actions">
             <button type="button" class="ghost" id="loupe-flip">Turn card</button>
-            <span class="loupe-hint">Drag card to tilt shine</span>
+            <button type="button" class="ghost" id="loupe-magnify" aria-pressed="false">2.4× Lens</button>
+            <button type="button" class="ghost" id="loupe-gyro" aria-pressed="false">Gyro</button>
           </div>
+          <p class="loupe-hint" id="loupe-hint">Drag to tilt 3D depth &amp; foil</p>
         </div>
       </div>
     </div>`;
@@ -472,7 +466,7 @@ export function finaleHtml(state, cup, spice, esc) {
       <article>
         <p>MVP</p>
         <h3>${mvp.length ? esc(mvp.map((player) => player.name).join(" and ")) : "Still quiet"}</h3>
-        <p>${mvp.length ? `${esc(mvp.map((player) => player.teamName).filter((name, index, list) => list.indexOf(name) === index).join(", "))}   ${mvp[0].points}` : "Play a game and the field starts scoring."}</p>
+        <p>${mvp.length ? `${esc(mvp.map((player) => player.teamName).filter((name, index, list) => list.indexOf(name) === index).join(", "))} · ${mvp[0].points}` : "Play a game and the field starts scoring."}</p>
       </article>
       <article class="is-gambler">
         <p>The Gambler</p>
@@ -505,6 +499,22 @@ export function bindBets(root, state, hooks) {
   const dryRun = (location.hostname === "127.0.0.1" || location.hostname === "localhost")
     && new URLSearchParams(location.search).has("dryrun");
 
+  // Preserve vertical and horizontal market-rail scroll positions across draft re-renders
+  const rerenderKeepScroll = () => {
+    const y = window.scrollY;
+    const rails = {};
+    root.querySelectorAll("[data-rail-id]").forEach((el) => {
+      rails[el.dataset.railId] = el.scrollLeft;
+    });
+    hooks.render();
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: y, behavior: "instant" });
+      document.querySelectorAll("[data-rail-id]").forEach((el) => {
+        if (rails[el.dataset.railId] != null) el.scrollLeft = rails[el.dataset.railId];
+      });
+    });
+  };
+
   const save = () => {
     hooks.save();
     if (!dryRun) hooks.publish();
@@ -518,21 +528,33 @@ export function bindBets(root, state, hooks) {
       drawer.scrollIntoView({ behavior: "smooth", block: "center" });
     }
     drawer?.querySelector("#bet-email")?.focus();
-    say(msg || "Sit down to save your side. The table stays open either way.");
+    say(msg || "Sit down to save your team. The table stays open either way.");
   };
 
-  // 3D Collector Loupe (tap any card on the table, hand, fan, or anyone's deck to inspect up close!)
+  // 3D Relight Collector Loupe
   const loupe = root.querySelector("#card-loupe");
   const loupeHouse = root.querySelector("#loupe-house");
   const loupeName = root.querySelector("#loupe-name");
   const loupeSub = root.querySelector("#loupe-sub");
   const loupeLine = root.querySelector("#loupe-line");
+  const loupeHint = root.querySelector("#loupe-hint");
   const loupeFallback = root.querySelector("#loupe-fallback");
+  const magnifyBtn = root.querySelector("#loupe-magnify");
+  const gyroBtn = root.querySelector("#loupe-gyro");
+
+  const resetLoupeControls = () => {
+    magnifyBtn?.classList.remove("is-on");
+    magnifyBtn?.setAttribute("aria-pressed", "false");
+    gyroBtn?.classList.remove("is-on");
+    gyroBtn?.setAttribute("aria-pressed", "false");
+    if (loupeHint) loupeHint.textContent = "Drag to tilt 3D depth & foil";
+  };
 
   const closeLoupe = () => {
     if (!loupe || loupe.hidden) return;
     loupe.hidden = true;
     canvas?.classList.remove("is-loupe");
+    resetLoupeControls();
     gl?.closeLoupe();
   };
 
@@ -545,7 +567,7 @@ export function bindBets(root, state, hooks) {
     }
     if (loupeName) loupeName.textContent = card.name;
     if (loupeSub) {
-      loupeSub.textContent = `${rarityName(id)}   Cost ${card.price}   ${card.mult}   ${card.copies} in deck`;
+      loupeSub.textContent = `${rarityName(id)} · Cost ${card.price} · ${card.mult}`;
     }
     if (loupeLine) loupeLine.textContent = card.line;
     if (loupeFallback) {
@@ -554,6 +576,7 @@ export function bindBets(root, state, hooks) {
         loupeFallback.innerHTML = `<img src="${card.art}" alt="${card.name}" width="300" height="400">`;
       }
     }
+    resetLoupeControls();
     loupe.hidden = false;
     canvas?.classList.add("is-loupe");
     gl?.openLoupe(id);
@@ -566,9 +589,13 @@ export function bindBets(root, state, hooks) {
     gl?.focusFanCard(idx);
   };
 
-  let activeFocusIdx = 2;
+  const currentMe = me();
+  const hasFull = Boolean(currentMe && currentMe.squad.length >= SQUAD);
+  const draft = loadDraft();
+  const isDrafting = !isLocked() && (!hasFull || draft.editing);
+  const orderedStage = isDrafting ? orderFan(draft.picks) : [];
+  let activeFocusIdx = orderedStage.length ? Math.floor(orderedStage.length / 2) : 0;
 
-  // Mount initial 3D state for slots and any active pack deal (or live Mix preview!)
   if (gl) {
     gl.bindSlots(root, (idx, id) => {
       if (idx === activeFocusIdx) {
@@ -578,23 +605,42 @@ export function bindBets(root, state, hooks) {
       activeFocusIdx = idx;
       focusChip(idx);
     });
-    const currentMe = me();
-    const hasFull = Boolean(currentMe && currentMe.squad.length >= SQUAD);
-    const deal = hasFull ? null : loadDeal();
-    if (deal && deal.opened > 0) {
-      const sel = Math.min(deal.selected, deal.opened - 1);
-      const animateDeal = Boolean(sessionStorage.getItem("ce-pack-animate"));
-      sessionStorage.removeItem("ce-pack-animate");
-      const stageCards = deal.mixing && deal.mixPick.length
-        ? orderFan(deal.mixPick)
-        : deal.packs[sel];
-      activeFocusIdx = Math.floor(stageCards.length / 2);
-      gl.showPackFan(stageCards, animateDeal);
-      gl.setMiniFans(root, deal.packs.slice(0, deal.opened));
-    } else if (!hasFull) {
-      gl.showSealed();
+    if (isDrafting) {
+      if (orderedStage.length) gl.showPackFan(orderedStage, false);
+      else gl.showEmpty();
     }
   }
+
+  const toggleDraftCard = (id) => {
+    if (isLocked()) {
+      say("The table closed on Boxing Day at 10:00.");
+      return;
+    }
+    const cur = loadDraft();
+    const list = [...cur.picks];
+    const idx = list.indexOf(id);
+    if (idx >= 0) {
+      list.splice(idx, 1);
+      // If removing the last Wildcard drops a 6-card draft over the 5-card non-wild cap, block clearly
+      if (list.length > maxSquadFor(list)) {
+        say("Removing your last Wildcard lowers max slots to 5 — remove another card first.");
+        return;
+      }
+      cur.picks = list;
+      saveDraft(cur);
+      rerenderKeepScroll();
+      return;
+    }
+    const check = pickCheck(id, list);
+    if (!check.ok) {
+      say(check.reason);
+      return;
+    }
+    list.push(id);
+    cur.picks = list;
+    saveDraft(cur);
+    rerenderKeepScroll();
+  };
 
   const lockSquad = (ids) => {
     if (isLocked()) {
@@ -604,138 +650,73 @@ export function bindBets(root, state, hooks) {
     const ordered = orderFan(ids);
     const limit = maxSquadFor(ordered);
     if (ordered.length < SQUAD || ordered.length > limit || squadCost(ordered) > BANK) {
-      say(hasWild(ordered) ? "Pick 5 or 6 champions within ten points." : "Pick five champions within ten points.");
+      say(hasWild(ordered) ? "Pick 5 or 6 champions within 10 points." : "Pick 5 champions within 10 points.");
       return;
     }
     const email = currentEmail();
     const current = me();
     if (!email || !current) {
-      const deal = loadDeal();
-      if (deal) {
-        deal.pendingLock = ordered;
-        saveDeal(deal);
-      }
-      askSeat(`Sit down below and your ${ordered.length} will lock straight in.`);
+      const cur = loadDraft();
+      cur.pendingLock = ordered;
+      saveDraft(cur);
+      askSeat(`Sit down below and your ${ordered.length}-card team locks straight in.`);
       return;
     }
     const next = cleanBettor({ ...current, squad: ordered, at: new Date().toISOString() });
     if (!next || next.squad.length < SQUAD) {
-      say("That deck does not fit in ten points.");
+      say("That team does not fit within 10 points.");
       return;
     }
     state.league.bettors[email] = next;
-    saveDeal(null);
+    saveDraft(null);
     save();
   };
 
-  const unwrapNextPack = () => {
-    if (isLocked()) {
-      say("The table closed on Boxing Day at 10:00.");
-      return;
-    }
-    let deal = loadDeal();
-    if (!deal) {
-      deal = {
-        packs: dealThreePacks(),
-        opened: 0,
-        selected: 0,
-        mixing: false,
-        mixPick: [],
-        pendingLock: null
-      };
-    }
-    if (deal.opened >= PACK_TRIES) return;
-    deal.selected = deal.opened;
-    deal.opened += 1;
-    deal.mixing = false;
-    saveDeal(deal);
-    sessionStorage.setItem("ce-pack-animate", "1");
-    hooks.render();
-  };
+  root.querySelectorAll("[data-draft-toggle]").forEach((btn) => {
+    btn.addEventListener("click", () => toggleDraftCard(btn.dataset.draftToggle));
+  });
 
-  root.querySelector("#pack-open")?.addEventListener("click", unwrapNextPack);
-
-  root.querySelectorAll("[data-pack-tile]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const idx = Number(btn.dataset.packTile);
-      const deal = loadDeal();
-      if (!deal) return;
-      if (idx >= deal.opened) {
-        unwrapNextPack();
-        return;
-      }
-      deal.selected = idx;
-      deal.mixing = false;
-      saveDeal(deal);
-      hooks.render();
+  root.querySelectorAll("[data-draft-remove]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleDraftCard(btn.dataset.draftRemove);
     });
   });
 
-  root.querySelector("#pack-lock")?.addEventListener("click", () => {
-    const deal = loadDeal();
-    if (!deal || deal.opened < 1) return;
-    const sel = Math.min(deal.selected, deal.opened - 1);
-    lockSquad(deal.packs[sel]);
-  });
-
-  root.querySelector("#mix-open")?.addEventListener("click", () => {
-    const deal = loadDeal();
-    if (!deal || deal.opened < 2) return;
-    deal.mixing = true;
-    deal.mixPick = [...deal.packs[Math.min(deal.selected, deal.opened - 1)]];
-    saveDeal(deal);
-    hooks.render();
-  });
-
-  root.querySelector("#mix-cancel")?.addEventListener("click", () => {
-    const deal = loadDeal();
-    if (!deal) return;
-    deal.mixing = false;
-    saveDeal(deal);
-    hooks.render();
-  });
-
-  root.querySelectorAll("[data-mix-toggle]").forEach((btn) => {
+  root.querySelectorAll("[data-market-filter]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const id = btn.dataset.mixToggle;
-      const deal = loadDeal();
-      if (!deal) return;
-      const cur = new Set(deal.mixPick || []);
-      if (cur.has(id)) {
-        cur.delete(id);
-        const remaining = [...cur];
-        if (remaining.length > maxSquadFor(remaining)) {
-          say("Removing your last Wildcard drops max size to 5. Drop one more card or keep a Wild.");
-          return;
-        }
-      } else {
-        const nextArr = [...cur, id];
-        const nextLimit = maxSquadFor(nextArr);
-        if (nextArr.length > nextLimit) {
-          say(nextLimit === MAX_SQUAD
-            ? "Six is the max with a Wildcard. Tap a picked card to swap."
-            : "Five is the standard side. Include a Wildcard to unlock a 6th slot.");
-          return;
-        }
-        if (squadCost(nextArr) > BANK) {
-          say(`${person(id)?.name} costs ${cardMeta(id).price}. Keep your deck within ${BANK} points.`);
-          return;
-        }
-        cur.add(id);
-      }
-      deal.mixPick = [...cur];
-      saveDeal(deal);
-      hooks.render();
+      const cur = loadDraft();
+      cur.filter = btn.dataset.marketFilter;
+      saveDraft(cur);
+      rerenderKeepScroll();
     });
   });
 
-  root.querySelector("#mix-lock")?.addEventListener("click", () => {
-    const deal = loadDeal();
-    if (!deal) return;
-    lockSquad(deal.mixPick || []);
+  root.querySelector("#draft-lock")?.addEventListener("click", () => {
+    lockSquad(loadDraft().picks);
   });
 
-  // Sit down drawer (auto-locks pending chosen 5- or 6-card deck on submit!)
+  root.querySelector("#draft-clear")?.addEventListener("click", () => {
+    const cur = loadDraft();
+    cur.picks = [];
+    cur.pendingLock = null;
+    saveDraft(cur);
+    hooks.render();
+  });
+
+  root.querySelector("#draft-edit")?.addEventListener("click", () => {
+    const current = me();
+    if (!current || isLocked()) return;
+    saveDraft({ picks: [...current.squad], editing: true, filter: "all", pendingLock: null });
+    hooks.render();
+  });
+
+  root.querySelector("#draft-cancel")?.addEventListener("click", () => {
+    saveDraft(null);
+    hooks.render();
+  });
+
+  // Sit down drawer (auto-locks pending team on submit)
   root.querySelector("#bet-join")?.addEventListener("submit", (event) => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -756,8 +737,8 @@ export function bindBets(root, state, hooks) {
       return;
     }
     state.league = state.league || { bettors: {} };
-    const deal = loadDeal();
-    const pendingList = deal?.pendingLock || [];
+    const cur = loadDraft();
+    const pendingList = cur.pendingLock || cur.picks || [];
     const pending = pendingList.length >= SQUAD
       && pendingList.length <= maxSquadFor(pendingList)
       && squadCost(pendingList) <= BANK
@@ -779,10 +760,10 @@ export function bindBets(root, state, hooks) {
     } else if (!isLocked()) {
       const existing = state.league.bettors[email];
       if (name !== existing.name) existing.name = name;
-      if (pending && existing.squad.length < SQUAD) existing.squad = pending;
+      if (pending) existing.squad = pending;
       existing.at = new Date().toISOString();
     }
-    if (pending) saveDeal(null);
+    if (pending) saveDraft(null);
     remember(email);
     save();
   });
@@ -840,7 +821,7 @@ export function bindBets(root, state, hooks) {
     btn.addEventListener("click", () => {
       const idx = Number(btn.dataset.fanFocus);
       const id = btn.dataset.inspect;
-      if (btn.classList.contains("is-focused")) {
+      if (btn.classList.contains("is-focused") || orderedStage.length === 1) {
         openLoupe(id);
         return;
       }
@@ -848,12 +829,15 @@ export function bindBets(root, state, hooks) {
       focusChip(idx);
     });
   });
-  // Highlight center card chip by default
   const midChip = root.querySelector(`[data-fan-focus="${activeFocusIdx}"]`);
   if (midChip) midChip.classList.add("is-focused");
 
-  root.querySelectorAll(".card-slot[data-inspect], .deck-card[data-inspect]").forEach((btn) => {
-    btn.addEventListener("click", () => openLoupe(btn.dataset.inspect));
+  root.querySelectorAll("[data-inspect]").forEach((btn) => {
+    if (btn.hasAttribute("data-fan-focus")) return;
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openLoupe(btn.dataset.inspect);
+    });
   });
 
   root.querySelectorAll("[data-loupe-close]").forEach((btn) => {
@@ -861,7 +845,33 @@ export function bindBets(root, state, hooks) {
   });
 
   root.querySelector("#loupe-flip")?.addEventListener("click", () => {
+    magnifyBtn?.classList.remove("is-on");
+    magnifyBtn?.setAttribute("aria-pressed", "false");
     gl?.flipLoupe();
+  });
+
+  magnifyBtn?.addEventListener("click", () => {
+    if (!gl) return;
+    const on = gl.setLoupeMagnify(magnifyBtn.getAttribute("aria-pressed") !== "true");
+    magnifyBtn.classList.toggle("is-on", on);
+    magnifyBtn.setAttribute("aria-pressed", on ? "true" : "false");
+    if (loupeHint) {
+      loupeHint.textContent = on ? "Slide finger over card to inspect 2.4× micro-relief" : "Drag to tilt 3D depth & foil";
+    }
+  });
+
+  gyroBtn?.addEventListener("click", async () => {
+    if (!gl) return;
+    const res = await gl.toggleGyro();
+    const on = res === "on";
+    gyroBtn.classList.toggle("is-on", on);
+    gyroBtn.setAttribute("aria-pressed", on ? "true" : "false");
+    if (loupeHint) {
+      if (on) loupeHint.textContent = "Tilt your phone to shift 3D depth & light";
+      else if (res === "denied") loupeHint.textContent = "Motion permission blocked — drag to tilt";
+      else if (res === "unsupported") loupeHint.textContent = "Gyro available on mobile — drag to tilt";
+      else loupeHint.textContent = "Drag to tilt 3D depth & foil";
+    }
   });
 
   const onKey = (e) => {

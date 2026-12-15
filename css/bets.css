@@ -57,7 +57,96 @@ body:has(.card-loupe:not([hidden])) .nav {
   text-align: right;
 }
 
-/* Pack ritual stage */
+/* TFT-style 10-pt draft budget & slot HUD */
+.draft-hud {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 12px 15px;
+  border-radius: 20px;
+  border: 1px solid rgba(226, 180, 58, 0.28);
+  background:
+    linear-gradient(135deg, rgba(226, 180, 58, 0.12), rgba(10, 26, 20, 0.94));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 245, 212, 0.1),
+    0 12px 28px rgba(0, 0, 0, 0.32);
+}
+
+.draft-stat {
+  display: grid;
+  gap: 4px;
+}
+
+.draft-stat.is-slots {
+  text-align: right;
+  justify-items: end;
+}
+
+.draft-label {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(244, 234, 210, 0.6);
+}
+
+.draft-balance-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.draft-val {
+  font-family: Fraunces, Georgia, serif;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.draft-val em {
+  font-style: normal;
+  font-family: Outfit, system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(244, 234, 210, 0.68);
+  margin-left: 3px;
+}
+
+.draft-val.is-wild {
+  color: #7ee3c3;
+}
+
+.draft-val.is-wild em {
+  color: #a8f0d8;
+}
+
+.coin-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.coin-pip {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(244, 234, 210, 0.14);
+  border: 1px solid rgba(226, 180, 58, 0.25);
+  transition: background-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+}
+
+.coin-pip.is-full {
+  background: radial-gradient(circle at 35% 30%, #fff6d4, #e2b43a 65%, #9a6c16);
+  border-color: rgba(255, 240, 186, 0.72);
+  box-shadow: 0 0 6px rgba(226, 180, 58, 0.45);
+}
+
+/* Live 3D draft / team stage */
 .pack-stage {
   position: relative;
   border-radius: 26px;
@@ -74,15 +163,39 @@ body:has(.card-loupe:not([hidden])) .nav {
 
 .pack-stage-slot {
   width: 100%;
-  height: 360px;
+  height: 316px;
   touch-action: pan-y;
   cursor: grab;
+  display: grid;
+  place-items: center;
 }
 
 .pack-stage-slot:active { cursor: grabbing; }
 
-.pack-stage.is-open .pack-stage-slot {
-  height: 316px;
+.pack-stage.is-empty .pack-stage-slot {
+  height: 148px;
+  cursor: default;
+}
+
+.draft-empty-prompt {
+  text-align: center;
+  padding: 12px 20px;
+  display: grid;
+  gap: 5px;
+}
+
+.draft-empty-prompt b {
+  font-family: Fraunces, Georgia, serif;
+  font-size: 24px;
+  font-weight: 560;
+  color: #f4ead2;
+}
+
+.draft-empty-prompt p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: rgba(244, 234, 210, 0.72);
 }
 
 .stage-cue {
@@ -90,10 +203,10 @@ body:has(.card-loupe:not([hidden])) .nav {
   padding: 0 16px;
   text-align: center;
   font-size: 12px;
-  color: rgba(244, 234, 210, 0.62);
+  color: rgba(244, 234, 210, 0.66);
 }
 
-/* Interactive champion chips under the active 5-card fan */
+/* Interactive drafted champion chips under the live 3D fan */
 .fan-strip {
   display: flex;
   justify-content: center;
@@ -102,19 +215,40 @@ body:has(.card-loupe:not([hidden])) .nav {
   margin: 12px 0 4px;
 }
 
+.fan-chip-wrap {
+  display: inline-flex;
+  align-items: stretch;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 234, 210, 0.18);
+  background: rgba(10, 26, 20, 0.88);
+  overflow: hidden;
+}
+
+.fan-chip-wrap[data-rarity="ultra"] {
+  border-color: rgba(244, 208, 114, 0.68);
+  box-shadow: 0 0 14px rgba(244, 208, 114, 0.18);
+}
+
+.fan-chip-wrap[data-rarity="s"] {
+  border-color: rgba(226, 180, 58, 0.54);
+}
+
+.fan-chip-wrap[data-rarity="wild"] {
+  border-color: color-mix(in srgb, var(--c, #7ee3c3) 65%, transparent);
+}
+
 .fan-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-height: 38px;
-  padding: 0 12px;
-  border-radius: 999px;
-  border: 1px solid rgba(244, 234, 210, 0.16);
-  background: rgba(10, 26, 20, 0.84);
+  padding: 0 8px 0 12px;
+  border: 0;
+  background: transparent;
   color: #f4ead2;
   font-size: 13px;
   cursor: pointer;
-  transition: transform 120ms cubic-bezier(0.25, 1, 0.5, 1), border-color 160ms ease, background-color 160ms ease;
+  transition: background-color 140ms ease;
 }
 
 .fan-chip b {
@@ -136,22 +270,29 @@ body:has(.card-loupe:not([hidden])) .nav {
   color: var(--gold);
 }
 
-.fan-chip[data-rarity="ultra"] {
-  border-color: rgba(244, 208, 114, 0.65);
-  box-shadow: 0 0 14px rgba(244, 208, 114, 0.18);
-}
-
-.fan-chip[data-rarity="s"] {
-  border-color: rgba(226, 180, 58, 0.52);
-}
-
 .fan-chip.is-focused {
-  background: rgba(226, 180, 58, 0.2);
-  border-color: var(--gold);
-  transform: translateY(-1px);
+  background: rgba(226, 180, 58, 0.22);
 }
 
-.fan-chip:active { transform: scale(0.97); }
+.fan-remove {
+  width: 32px;
+  min-height: 38px;
+  border: 0;
+  border-left: 1px solid rgba(244, 234, 210, 0.12);
+  background: transparent;
+  color: rgba(244, 234, 210, 0.66);
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.fan-remove:hover,
+.fan-remove:active {
+  background: rgba(212, 83, 76, 0.25);
+  color: #fff;
+}
 
 /* Three-pack side-by-side live 3D comparison tray */
 .pack-tray {
@@ -551,7 +692,58 @@ body:has(.card-loupe:not([hidden])) .nav {
     0 8px 20px rgba(226, 180, 58, 0.34);
 }
 
-/* The 20 Champions — horizontal swipe rail on phones (no orphan 5th card!), 5-col gallery on desktop */
+/* Draft market house filter pills & cost key */
+.market-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 8px;
+}
+
+.market-tab {
+  min-height: 36px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 234, 210, 0.16);
+  background: rgba(10, 26, 20, 0.84);
+  color: rgba(244, 234, 210, 0.78);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.market-tab i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--c, var(--gold));
+}
+
+.market-tab.is-on {
+  border-color: var(--c, var(--gold));
+  background: color-mix(in srgb, var(--c, var(--gold)) 24%, #0b1c15);
+  color: #fff8e6;
+}
+
+.market-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin: 0 0 8px;
+  font-size: 11px;
+  color: rgba(244, 234, 210, 0.62);
+}
+
+.market-key b {
+  color: var(--gold);
+  font-weight: 700;
+}
+
+/* The 20 Champions — horizontal swipe rail on phones, 5-col gallery on desktop */
 .house-mint { margin-top: 14px; }
 
 .house-mint header {
@@ -584,10 +776,58 @@ body:has(.card-loupe:not([hidden])) .nav {
 
 .mint-rail::-webkit-scrollbar { display: none; }
 
-.table-card-slot {
+.market-item {
   flex: 0 0 148px;
-  aspect-ratio: 5 / 7;
   scroll-snap-align: start;
+  display: grid;
+  gap: 6px;
+  transition: opacity 160ms ease, transform 160ms ease;
+}
+
+.market-item.is-dim {
+  opacity: 0.48;
+}
+
+.market-item.is-picked .table-card-slot {
+  border-radius: 16px;
+  box-shadow: 0 0 0 2px var(--gold), 0 10px 24px rgba(226, 180, 58, 0.24);
+}
+
+.table-card-slot {
+  width: 100%;
+  aspect-ratio: 5 / 7;
+}
+
+.inspect-mini {
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 234, 210, 0.14);
+  background: rgba(10, 26, 20, 0.86);
+  color: rgba(244, 234, 210, 0.78);
+  font-size: 11px;
+  font-weight: 600;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.inspect-mini b {
+  color: var(--gold);
+  letter-spacing: 0.08em;
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(226, 180, 58, 0.14);
+}
+
+.inspect-mini:hover,
+.inspect-mini:active {
+  border-color: rgba(226, 180, 58, 0.45);
+  background: rgba(20, 44, 34, 0.92);
 }
 
 .wild-note {
@@ -989,14 +1229,28 @@ body:has(.card-loupe:not([hidden])) .nav {
 
 .loupe-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
+}
+
+.loupe-actions .ghost {
+  min-height: 40px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
+.loupe-actions .ghost.is-on {
+  background: rgba(226, 180, 58, 0.22);
+  border-color: var(--gold);
+  color: #fff8e6;
 }
 
 .loupe-hint {
+  margin: 8px 0 0;
   font-size: 12px;
-  color: rgba(244, 234, 210, 0.52);
+  color: rgba(244, 234, 210, 0.58);
 }
 
 /* Finale dialog styles (preserved) */
@@ -1115,10 +1369,13 @@ body:has(.card-loupe:not([hidden])) .nav {
   .crest-bet img { width: 50px; height: 50px; }
   .crest-bet { min-height: 94px; }
   .crest-bet b { font-size: 11px; }
-  .pack-stage-slot { height: 320px; }
-  .pack-stage.is-open .pack-stage-slot { height: 278px; }
-  .pack-tile-gl { height: 96px; }
-  .table-card-slot { flex: 0 0 144px; }
+  .draft-hud { padding: 11px 12px; gap: 8px; }
+  .draft-val { font-size: 21px; }
+  .coin-bar { gap: 3px; }
+  .coin-pip { width: 7px; height: 7px; }
+  .pack-stage-slot { height: 278px; }
+  .pack-stage.is-empty .pack-stage-slot { height: 136px; }
+  .market-item { flex: 0 0 144px; }
   .hand-card-slot { flex: 0 0 150px; }
 }
 
@@ -1131,8 +1388,11 @@ body:has(.card-loupe:not([hidden])) .nav {
     margin: 0;
     gap: 12px;
   }
-  .table-card-slot {
+  .market-item {
     flex: none;
+    width: 100%;
+  }
+  .table-card-slot {
     width: 100%;
   }
   .hand-stage {
@@ -1154,16 +1414,16 @@ body:has(.card-loupe:not([hidden])) .nav {
   .deck-hand { gap: 8px; }
   .deck-hand.is-six { gap: 7px; }
   .deck-card span { font-size: 13px; padding: 16px 4px 6px; }
-  .pack-stage-slot { height: 380px; }
-  .pack-stage.is-open .pack-stage-slot { height: 350px; }
-  .pack-tile-gl { height: 136px; }
-  .mix-grid { grid-template-columns: repeat(3, 1fr); }
+  .pack-stage-slot { height: 350px; }
+  .pack-stage.is-empty .pack-stage-slot { height: 168px; }
   .house-mint header { margin-top: 22px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .fan-chip,
-  .pack-tile,
+  .market-tab,
+  .market-item,
+  .inspect-mini,
   .felt-actions button,
   .crest-bet,
   .stake-row button,
