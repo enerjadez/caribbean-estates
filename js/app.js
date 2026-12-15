@@ -218,20 +218,19 @@ function homeHtml() {
   let leader = "";
   if (bestCup > 0 && holders.length === 1) leader = `${holders[0].name} holds the cup.`;
   if (bestCup > 0 && holders.length > 1) leader = `${holders.map((team) => team.name).join(" and ")} share the cup.`;
-  const medals = teams.map((team, index) => `
-    <div class="medal-float" style="--i:${index}">
-      <button type="button" class="medal" data-crest="${team.id}" style="--c:${team.colour}">
-        <img src="${team.crest}" alt="" width="1024" height="1024">
-        <span class="vh">${esc(team.name)}</span>
-      </button>
-    </div>`).join("");
+  const crests = teams.map((team, index) => `
+    <button type="button" class="banner-crest" data-crest="${team.id}" style="--c:${team.colour};--i:${index}">
+      <img src="${team.crest}" alt="" width="1024" height="1024">
+      <span>${esc(team.name)}</span>
+    </button>`).join("");
   return `
     <section class="stage">
-      <canvas id="stage-canvas" aria-hidden="true"></canvas>
-      <div class="stage-glow" aria-hidden="true"></div>
-      ${leader ? `<p class="stage-leader">${esc(leader)}</p>` : ""}
-      <div class="medal-ring">${medals}</div>
-      <button type="button" class="stage-still" id="stage-still" aria-pressed="false">Still</button>
+      <img class="stage-photo" src="assets/veranda.jpg" alt="" width="1280" height="720" fetchpriority="high">
+      <div class="stage-veil" aria-hidden="true"></div>
+      <div class="banner">
+        ${leader ? `<p class="banner-leader">${esc(leader)}</p>` : `<p class="banner-kicker">Port Edward</p>`}
+        <div class="banner-row">${crests}</div>
+      </div>
     </section>`;
 }
 
@@ -1142,29 +1141,33 @@ function openCrest(teamId) {
     canvas.hidden = false;
     playGift(team, canvas, true);
   };
-  const motion = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (film && motion) {
-    if (stills) stills.hidden = true;
-    canvas.hidden = true;
-    film.hidden = false;
-    film.muted = true;
-    film.playsInline = true;
-    film.poster = `assets/gifts/${team.id}-poster.jpg?v=2`;
-    film.src = `assets/gifts/${team.id}.mp4?v=3`;
-    film.currentTime = 0;
-    const started = film.play();
-    if (started && started.catch) {
-      started.catch(() => {
-        film.hidden = true;
-        film.removeAttribute("src");
-        showStills();
-      });
-    }
-    return;
-  }
   if (stills) stills.hidden = true;
-  if (film) film.hidden = true;
-  showCrest();
+  canvas.hidden = true;
+  if (!film) return showCrest();
+  film.hidden = false;
+  film.muted = true;
+  film.defaultMuted = true;
+  film.playsInline = true;
+  film.setAttribute("playsinline", "");
+  film.preload = "auto";
+  film.poster = `assets/gifts/${team.id}-poster.jpg?v=2`;
+  const src = `assets/gifts/${team.id}.mp4?v=4`;
+  const fail = () => {
+    if (!dialog.open) return;
+    film.pause();
+    film.hidden = true;
+    film.removeAttribute("src");
+    showCrest();
+  };
+  const start = () => {
+    if (!dialog.open || film.hidden) return;
+    try { film.currentTime = 0; } catch { /* metadata not in yet */ }
+    const attempt = film.play();
+    if (attempt && attempt.catch) attempt.catch(fail);
+  };
+  film.onerror = fail;
+  film.src = src;
+  start();
 }
 
 document.querySelector("#gift-dialog")?.addEventListener("close", () => {

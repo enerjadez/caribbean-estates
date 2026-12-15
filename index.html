@@ -11,7 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,650&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/app.css?v=18">
   <link rel="stylesheet" href="css/home.css?v=23">
-  <link rel="stylesheet" href="css/stage.css?v=7">
+  <link rel="stylesheet" href="css/stage.css?v=10">
 </head>
 <body>
   <div class="wrap">
@@ -46,7 +46,9 @@
   </dialog>
 
   <dialog id="gift-dialog" class="gift" aria-labelledby="gift-title" closedby="any">
-    <video id="gift-film" playsinline preload="none" width="720" height="1280" hidden aria-hidden="true"></video>
+    <div class="gift-stage">
+      <video id="gift-film" playsinline preload="auto" width="720" height="1280" hidden aria-hidden="true"></video>
+    </div>
     <div class="gift-flash" aria-hidden="true"></div>
     <div class="gift-scrim" aria-hidden="true"></div>
     <div id="gift-stills" class="gift-stills" hidden>
@@ -109,6 +111,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="js/app.js?v=33"></script>
+  <script type="module" src="js/app.js?v=35"></script>
 </body>
 </html>
