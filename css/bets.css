@@ -864,16 +864,9 @@
   border-top: 1px solid rgba(244, 234, 210, 0.1);
 }
 
-/* 3D Collector Loupe overlay — backdrop at z:40 (over nav), WebGL canvas at z:45, HUD at z:50 */
+/* 3D Collector Loupe overlay — no stacking context on wrapper so backdrop (40) > nav (30), WebGL (45), HUD (50) */
 .card-loupe {
-  position: fixed;
-  inset: 0;
   pointer-events: none;
-}
-
-.card-loupe:not([hidden]) {
-  display: grid;
-  place-items: center;
 }
 
 .loupe-backdrop {
@@ -881,15 +874,19 @@
   inset: 0;
   z-index: 40;
   background:
-    radial-gradient(ellipse at 50% 44%, rgba(16, 40, 30, 0.86), rgba(3, 10, 8, 0.95) 72%);
+    radial-gradient(ellipse at 50% 44%, rgba(16, 40, 30, 0.88), rgba(3, 10, 8, 0.96) 72%);
   backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   pointer-events: auto;
 }
 
 .loupe-shell {
-  position: relative;
+  position: fixed;
+  inset: 0;
+  margin: auto;
   z-index: 50;
   width: min(420px, calc(100% - 28px));
+  height: fit-content;
   max-height: calc(100dvh - 28px);
   padding-top: env(safe-area-inset-top, 0px);
   display: grid;
