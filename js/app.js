@@ -247,10 +247,9 @@ function houseHtml() {
   let leader = "";
   if (bestCup > 0 && holders.length === 1) leader = `${holders[0].name} holds the cup.`;
   if (bestCup > 0 && holders.length > 1) leader = `${holders.map((team) => team.name).join(" and ")} share the cup.`;
-  const plinth = ordered.map((team) => {
-    const place = bestCup === 0 ? "—" : String(ordered.findIndex((item) => cup[item.id] === cup[team.id] && spice[item.id] === spice[team.id]) + 1);
-    const points = bestCup === 0 ? "—" : formatPoints(cup[team.id]);
-    return `<li style="--c:${team.colour}"><span class="plinth-place">${place}</span><img src="${team.crest}" alt="" width="160" height="160"><span class="plinth-name">${esc(team.name)}</span><b>${points}</b></li>`;
+  const engraved = ordered.map((team) => {
+    const points = bestCup === 0 ? "" : formatPoints(cup[team.id]);
+    return `<li><span>${esc(team.name)}</span>${points ? `<span>${points}</span>` : ""}</li>`;
   }).join("");
   const cards = ordered.map((team) => {
     const holding = bestCup > 0 && holders.some((holder) => holder.id === team.id);
@@ -282,9 +281,8 @@ function houseHtml() {
     <section class="hall">
       <img class="hero-photo" src="assets/veranda.jpg" alt="" width="1280" height="720" fetchpriority="high">
       <div class="hall-veil">
-        <p class="hall-where">Port Edward · ${esc(prettyDate(date))}</p>
-        <h2>The Cup</h2>
-        ${leader ? `<p class="hall-leader">${esc(leader)}</p>` : `<p class="hall-leader">The cup is waiting.</p>`}
+        <p class="hall-where">Port Edward</p>
+        <h2 class="hall-leader">${esc(leader || "The cup is waiting.")}</h2>
         <div class="trophy" aria-hidden="true">
           <svg viewBox="0 0 240 320" class="trophy-mark">
             <defs>
@@ -312,11 +310,11 @@ function houseHtml() {
             <rect x="40" y="252" width="160" height="22" rx="6" fill="url(#hall-gold)"/>
           </svg>
         </div>
-        <ol class="plinth">${plinth}</ol>
-        <p class="sky" id="sky"><span class="sky-status" role="status">Coast…</span></p>
-        <p class="hall-prize">The winning team takes the Cup Winners 2026 trophy. Every other team takes a badge.</p>
       </div>
     </section>
+    <ol class="engraved">${engraved}</ol>
+    <p class="sky hall-after" id="sky"><span class="sky-status" role="status">Coast…</span></p>
+    <p class="hall-prize">The winning team takes the Cup Winners 2026 trophy. Every other team takes a badge.</p>
     <h2 id="teams-title" class="section-title">The teams</h2>
     <section class="crest-grid" aria-labelledby="teams-title">${cards}</section>
     <div class="award-actions">
