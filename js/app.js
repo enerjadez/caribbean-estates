@@ -5,17 +5,17 @@ import { loadState, saveState, emptyState, sharedBoard, applyShared, mergeBoards
 import { pullBoard, pushBoard } from "./cloud.js?v=2";
 import { wallHtml, bindWall, installWall, wallSpice } from "./gallery.js?v=9";
 import { mountStage, stopStage, toggleStage, stageIsPaused, playGift, stopGift, heroOf } from "./show.js?v=5";
-import { betsHtml, bindBets, finaleHtml, mountFinaleCinema, stopFinaleCinema } from "./bets.js?v=17";
+import { betsHtml, bindBets, finaleHtml, mountFinaleCinema, stopFinaleCinema } from "./bets.js?v=18";
 import { mountTokens, stopTokens, stopPack } from "./tokens.js?v=18";
 import { mountCurtainCloth, stopCurtain } from "./curtain.js?v=2";
-import { isLocked } from "./league.js?v=6";
+import { isLocked } from "./league.js?v=7";
 import { mountSky, setSkyLead, setSkyCovered } from "./sky.js?v=1";
 import { installDock, syncDock } from "./dock.js?v=1";
 import { installSound, notifyCupLead } from "./sound.js?v=1";
 import { waxSealHtml, hydrateWaxSeals, stopWaxSeals } from "./wax.js?v=1";
 import { mountSpin } from "./spin.js?v=5";
-import { openWrapped, closeWrapped, wrappedIsOpen, houseAwardsHtml, bindHouseAwards } from "./wrapped.js?v=2";
-import { winnerHouseOf } from "./awards.js?v=1";
+import { openWrapped, closeWrapped, wrappedIsOpen, houseAwardsHtml, bindHouseAwards } from "./wrapped.js?v=4";
+import { winnerHouseOf } from "./awards.js?v=3";
 
 const PIN = "0000";
 const QUESTS_LOCKED = true;
@@ -1682,7 +1682,7 @@ function currentAward() {
 function awardFile(team, winnerId) {
   const win = team.id === winnerId;
   return {
-    href: `assets/awards/${team.id}-${win ? "winner" : "play"}.png`,
+    href: `assets/awards/${team.id}-${win ? "winner" : "play"}.png?v=3`,
     download: win ? `${team.name} Cup Winners 2026.png` : `${team.name} participation 2026.png`,
     label: win ? "Download the trophy" : "Download the badge",
     kind: win ? "Cup Winners 2026" : "Participation"
@@ -1812,8 +1812,9 @@ function openCrest(teamId) {
   film.playsInline = true;
   film.setAttribute("playsinline", "");
   film.preload = "metadata";
-  film.poster = `assets/gifts/${team.id}-poster.jpg?v=2`;
-  const src = `assets/gifts/${team.id}.mp4?v=5`;
+  const crowned = currentAward()?.winner === team.id;
+  film.poster = crowned ? `assets/videos/${team.id}-champions-poster.jpg` : `assets/gifts/${team.id}-poster.jpg?v=2`;
+  const src = crowned ? `assets/videos/${team.id}-champions.mp4` : `assets/gifts/${team.id}.mp4?v=5`;
   const fail = () => {
     if (!dialog.open) return;
     film.pause();

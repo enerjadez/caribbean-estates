@@ -1,4 +1,4 @@
-import { cleanLeague } from "./league.js?v=6";
+import { cleanLeague } from "./league.js?v=7";
 import { finds } from "./finds.js?v=1";
 import { games as builtInGames, groups } from "./house.js?v=16";
 

@@ -349,7 +349,48 @@ function paintMultBadge(ctx, x, y, text, rarity) {
   ctx.restore();
 }
 
+const LUXURY_BACK = "assets/cards/card-back-luxury.png";
+const ELDER_CREST = "assets/cards/elder-crest-medallion.png";
+let luxuryBackImg = null;
+let elderCrestImg = null;
+const cardChromeWaiters = [];
+
+function whenCardChrome(img, src, assign) {
+  if (img?.complete && img.naturalWidth) return;
+  const next = img || new Image();
+  next.decoding = "async";
+  next.onload = () => {
+    assign(next);
+    cardChromeWaiters.splice(0).forEach((fn) => fn());
+  };
+  next.onerror = () => {};
+  next.src = src;
+  assign(next);
+}
+
+function loadCardChrome() {
+  whenCardChrome(luxuryBackImg, LUXURY_BACK, (img) => { luxuryBackImg = img; });
+  whenCardChrome(elderCrestImg, ELDER_CREST, (img) => { elderCrestImg = img; });
+}
+
 function paintElderCrest(ctx, cx, y) {
+  if (elderCrestImg?.naturalWidth) {
+    const size = 86;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, y, size / 2, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(elderCrestImg, cx - size / 2, y - size / 2, size, size);
+    ctx.restore();
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, y, size / 2 + 1.5, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(243, 217, 138, 0.85)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
   const label = "ELDER  ·  ×2 MYTHIC";
   ctx.save();
   ctx.font = "700 15px Outfit, system-ui, sans-serif";
@@ -715,7 +756,8 @@ function paintCardFace(ctx, card, loadedImg, keepsake = false) {
     const multText = SHORT_MULT[rarity] || "×1";
 
     if (rarity === "elder") {
-      paintElderCrest(ctx, W / 2, 638);
+      loadCardChrome();
+      paintElderCrest(ctx, W / 2, 508);
     } else if (rarity === "wild") {
       paintRaritySigil(ctx, 78, 636, rarity, hex);
       ctx.font = "600 15px Outfit, system-ui, sans-serif";
@@ -770,6 +812,7 @@ function paintCardFaceTexture(card) {
 
   whenFontsReady(draw);
   draw();
+  cardChromeWaiters.push(draw);
 
   if (card.art) {
     loadArtQueued(card.art, (img) => {
@@ -777,6 +820,7 @@ function paintCardFaceTexture(card) {
       draw();
     });
   }
+  if ((card.rarity || "") === "elder") loadCardChrome();
 
   return texture;
 }
@@ -802,7 +846,13 @@ function fontsReadyPromise() {
 export async function downloadCardKeepsake(card) {
   if (!card) return false;
   await fontsReadyPromise();
-  const img = await loadImageOnce(card.art);
+  loadCardChrome();
+  const [img] = await Promise.all([
+    loadImageOnce(card.art),
+    (card.rarity || "") === "elder" ? loadImageOnce(ELDER_CREST).then((crest) => {
+      if (crest) elderCrestImg = crest;
+    }) : Promise.resolve()
+  ]);
   const scale = 3;
   const canvas = document.createElement("canvas");
   canvas.width = 512 * scale;
@@ -855,6 +905,12 @@ function paintCardBackTexture() {
   texture.anisotropy = 4;
 
   const draw = () => {
+    loadCardChrome();
+    if (luxuryBackImg?.naturalWidth) {
+      coverDraw(ctx, luxuryBackImg, 0, 0, W, H, 0.5);
+      texture.needsUpdate = true;
+      return;
+    }
     const bg = ctx.createRadialGradient(W / 2, H / 2, 24, W / 2, H / 2, 470);
     bg.addColorStop(0, "#16382a");
     bg.addColorStop(0.58, "#0a1c15");
@@ -962,6 +1018,8 @@ function paintCardBackTexture() {
 
   whenFontsReady(draw);
   draw();
+  cardChromeWaiters.push(draw);
+  loadCardChrome();
   return texture;
 }
 

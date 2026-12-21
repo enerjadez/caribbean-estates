@@ -33,7 +33,7 @@ export function cardMeta(id) {
   const base = CARD[id] || { rarity: "common", price: 1, copies: 6, mult: "Standard points", line: "On the side." };
   return {
     ...base,
-    art: `assets/champions/${id}.jpg?v=2`,
+    art: id === "thatha" ? "assets/cards/thatha-elder-god.png" : `assets/champions/${id}.jpg?v=2`,
     gbuf: `assets/champions/gbuf/${id}.jpg?v=1`
   };
 }

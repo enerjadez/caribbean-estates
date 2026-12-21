@@ -2,7 +2,7 @@ import { players, teamById } from "./house.js?v=15";
 import {
   computeAwards, recapStats, renderCollectorCard, renderWinnerPoster,
   downloadCanvas, downloadButtonHtml, loadArt, AWARD_DATE
-} from "./awards.js?v=1";
+} from "./awards.js?v=3";
 
 const SLIDE_MS = 9000;
 
@@ -23,10 +23,11 @@ function esc(value) {
 }
 
 function filmFor(houseId) {
-  // Champion cuts can land later as assets/gifts/${houseId}-champions.mp4.
-  // Until those files are in the repo, play the house gift film so the
-  // takeover never trips a missing-media console error.
-  return `assets/gifts/${houseId}.mp4`;
+  return `assets/videos/${houseId}-champions.mp4`;
+}
+
+function posterFor(houseId) {
+  return `assets/videos/${houseId}-champions-poster.jpg`;
 }
 
 function confettiBurst(root, colour) {
@@ -164,7 +165,7 @@ function slideHtml(kind) {
           <h2>And the champions are…</h2>
         </div>
         <div class="wrapped-takeover" id="wrapped-takeover" hidden>
-          <video id="wrapped-film" playsinline muted autoplay></video>
+          <video id="wrapped-film" playsinline muted autoplay poster="${posterFor(house.id)}"></video>
           <div class="wrapped-streaks" aria-hidden="true"></div>
           <div class="wrapped-crown" aria-hidden="true">♛</div>
           <div class="wrapped-champ-copy">
@@ -195,7 +196,7 @@ function slideHtml(kind) {
         <ol class="wrapped-podium">
           ${recap.top3.map((player, index) => `
             <li class="${index === 0 ? "is-mvp" : ""}" style="--c:${teamById(player.teamId)?.colour || "#e2b43a"}">
-              <img src="assets/champions/${player.id}.jpg?v=2" alt="" width="160" height="160">
+              <img src="${player.id === "thatha" ? "assets/cards/thatha-elder-god.png" : `assets/champions/${player.id}.jpg?v=2`}" alt="" width="160" height="160">
               <div>
                 <b>${esc(player.name)}</b>
                 <span>${esc(player.teamName)} · ${player.points}</span>
@@ -218,7 +219,7 @@ function slideHtml(kind) {
           <ul class="wrapped-squad">
             ${(gambler.squad || []).map((id) => {
               const player = roster.find((item) => item.id === id);
-              return `<li><img src="assets/champions/${id}.jpg?v=2" alt=""><span>${esc(player?.name || id)}</span></li>`;
+              return `<li><img src="${id === "thatha" ? "assets/cards/thatha-elder-god.png" : `assets/champions/${id}.jpg?v=2`}" alt=""><span>${esc(player?.name || id)}</span></li>`;
             }).join("")}
           </ul>` : `<p class="wrapped-lead">No locked squad yet. The award waits on the table.</p>`}
       </article>`;
@@ -231,7 +232,7 @@ function slideHtml(kind) {
         <ul class="wrapped-cats">
           ${recap.categories.map((row) => `
             <li style="--c:${teamById(row.player.teamId)?.colour || "#e2b43a"}">
-              <img src="assets/champions/${row.player.id}.jpg?v=2" alt="" width="72" height="72">
+              <img src="${row.player.id === "thatha" ? "assets/cards/thatha-elder-god.png" : `assets/champions/${row.player.id}.jpg?v=2`}" alt="" width="72" height="72">
               <div>
                 <p>${esc(row.title)}</p>
                 <b>${esc(row.player.name)}</b>
@@ -292,6 +293,7 @@ async function afterSlide(kind) {
       takeover?.removeAttribute("hidden");
       const src = filmFor(house.id);
       if (film) {
+        film.poster = posterFor(house.id);
         film.src = src;
         film.play().catch(() => {});
       }

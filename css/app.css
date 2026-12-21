@@ -182,6 +182,12 @@ h3 { font-size: 20px; margin: 0 0 4px; }
 @media (max-width: 800px) {
   html { scroll-padding-top: 16px; scroll-padding-bottom: 96px; }
   .wrap { padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px)); }
+  .top { align-items: flex-start; gap: 8px; }
+  .top h1 { min-width: 0; flex: 1 1 auto; font-size: 28px; }
+  .top h1 small { letter-spacing: 0.06em; white-space: nowrap; }
+  .top-actions { gap: 4px; }
+  .sound-pill, #captain-btn { min-height: 36px; padding: 0 10px; font-size: 12px; }
+  .si-spark { width: 36px; height: 36px; }
   .nav {
     position: fixed;
     top: auto;

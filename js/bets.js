@@ -4,8 +4,8 @@ import { formatPoints } from "./score.js";
 import {
   BANK, SQUAD, MAX_SQUAD, cardMeta, rarityRank, hasWild, maxSquadFor,
   isLocked, countdown, playerFantasy, squadCost, cleanBettor, orderFan, standings, mvpOf, scoreOf
-} from "./league.js?v=6";
-import { mountBetsTable, stopBetsTable, canWebGL, downloadCardKeepsake } from "./cards.js?v=8";
+} from "./league.js?v=7";
+import { mountBetsTable, stopBetsTable, canWebGL, downloadCardKeepsake } from "./cards.js?v=9";
 import { heroOf } from "./show.js?v=5";
 import { waxSealHtml, mountWaxSeal, hydrateWaxSeals, stopWaxSeals, emitWaxStamp, canWaxWebGL } from "./wax.js?v=1";
 
@@ -13,6 +13,11 @@ const ME = "ce-bettor";
 const DRAFT_STORE = "ce-draft-v2";
 const CEREMONY_STORE = "ce-lock-ceremony";
 const DECK_UI_STORE = "ce-deck-ui";
+const ENTRANCE_FILM = {
+  jaden: "assets/videos/jaden-ultra-entrance.mp4",
+  seshni: "assets/videos/seshni-ultra-entrance.mp4",
+  thatha: "assets/videos/thatha-elder-god-entrance.mp4"
+};
 const RARITY_FILTERS = ["all", "ultra", "elder", "s", "rare", "wild", "common"];
 const RARITY_PILL = {
   all: "All",
@@ -765,6 +770,10 @@ export function betsHtml(state, cup, spice, esc) {
 
     <div id="card-loupe" class="card-loupe" hidden aria-modal="true" role="dialog" aria-labelledby="loupe-name">
       <div class="loupe-backdrop" data-loupe-close></div>
+      <div id="card-entrance" class="card-entrance" hidden>
+        <video id="card-entrance-film" playsinline muted autoplay></video>
+        <button type="button" class="card-entrance-skip" id="card-entrance-skip">Skip</button>
+      </div>
       <div class="loupe-shell">
         <div class="loupe-top">
           <span id="loupe-house" class="loupe-house"></span>
@@ -845,7 +854,7 @@ export function finaleHtml(state, cup, spice, esc) {
   const { rows, mvp, awardTeam, ordered, tied, champ, gamblerTied, gambler, field } = computeFinaleData(state, cup, spice);
   const winColor = champ?.colour || "#e2b43a";
   const hero = champ ? heroOf(champ) : null;
-  const poster = champ ? `assets/gifts/${champ.id}-poster.jpg?v=2` : "assets/veranda.jpg";
+  const poster = champ ? `assets/videos/${champ.id}-champions-poster.jpg` : "assets/veranda.jpg";
   const sealTeamId = champ ? champ.id : "estate";
 
   const mvpPrimary = mvp[0] || null;
@@ -916,7 +925,7 @@ export function finaleHtml(state, cup, spice, esc) {
   }).join("");
 
   const awardDownloadHtml = awardTeam
-    ? `<a class="award-dl" href="assets/awards/${awardTeam.id}-winner.png" download="${esc(awardTeam.name)} Cup Winners 2026.png">Download ${esc(awardTeam.name)} trophy</a>`
+    ? `<a class="award-dl" href="assets/awards/${awardTeam.id}-winner.png?v=3" download="${esc(awardTeam.name)} Cup Winners 2026.png">Download ${esc(awardTeam.name)} trophy</a>`
     : "";
 
   return `
@@ -940,7 +949,7 @@ export function finaleHtml(state, cup, spice, esc) {
     <section class="finale-beat finale-hero" data-finale-beat="1" style="--win-c:${winColor}">
       <div class="finale-hero-media">
         <img class="finale-hero-poster" src="${poster}" alt="" width="720" height="1280">
-        ${champ ? `<video class="finale-hero-film" playsinline muted loop preload="metadata" poster="${poster}" data-finale-film="assets/gifts/${champ.id}.mp4?v=4" aria-hidden="true"></video>` : ""}
+        ${champ ? `<video class="finale-hero-film" playsinline muted loop preload="metadata" poster="${poster}" data-finale-film="assets/videos/${champ.id}-champions.mp4" aria-hidden="true"></video>` : ""}
       </div>
       <div class="finale-hero-scrim" aria-hidden="true"></div>
       <div class="finale-hero-content">
@@ -1739,8 +1748,37 @@ export function bindBets(root, state, hooks) {
     if (loupeHint) loupeHint.textContent = defaultLoupeHint;
   };
 
+  const entrance = root.querySelector("#card-entrance");
+  const entranceFilm = root.querySelector("#card-entrance-film");
+  const stopEntrance = () => {
+    if (entranceFilm) {
+      entranceFilm.onended = null;
+      entranceFilm.onerror = null;
+      entranceFilm.pause();
+      entranceFilm.removeAttribute("src");
+    }
+    if (entrance) entrance.hidden = true;
+  };
+  const playEntrance = (id) => {
+    const src = ENTRANCE_FILM[id];
+    if (!src || !entrance || !entranceFilm) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    entrance.hidden = false;
+    entranceFilm.muted = true;
+    entranceFilm.defaultMuted = true;
+    entranceFilm.playsInline = true;
+    entranceFilm.setAttribute("playsinline", "");
+    entranceFilm.src = src;
+    const skip = () => stopEntrance();
+    entranceFilm.onended = skip;
+    entranceFilm.onerror = skip;
+    const attempt = entranceFilm.play();
+    if (attempt && attempt.catch) attempt.catch(skip);
+  };
+
   const closeLoupe = () => {
     if (!loupe || loupe.hidden) return;
+    stopEntrance();
     loupe.hidden = true;
     loupe.classList.remove("is-zoomed");
     canvas?.classList.remove("is-loupe");
@@ -1775,6 +1813,7 @@ export function bindBets(root, state, hooks) {
     loupe.hidden = false;
     canvas?.classList.add("is-loupe");
     gl?.openLoupe(id);
+    playEntrance(id);
     document.dispatchEvent(new CustomEvent("ce:card-reveal", { detail: { rarity: cardMeta(id).rarity } }));
   };
 
@@ -2116,6 +2155,11 @@ export function bindBets(root, state, hooks) {
   root.querySelectorAll("[data-loupe-close]").forEach((btn) => {
     btn.addEventListener("click", closeLoupe);
   });
+  root.querySelector("#card-entrance-skip")?.addEventListener("click", (event) => {
+    event.stopPropagation();
+    stopEntrance();
+  });
+  entrance?.addEventListener("click", () => stopEntrance());
 
   zoomBtn?.addEventListener("click", () => {
     gl?.resetLoupeZoom();

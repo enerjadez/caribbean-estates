@@ -1,6 +1,6 @@
 import { teams, games, players, teamById, gameById } from "./house.js?v=15";
 import { rankEntries } from "./score.js";
-import { playerFantasy, standings, mvpOf, cardMeta, squadCost } from "./league.js?v=5";
+import { playerFantasy, standings, mvpOf, cardMeta, squadCost } from "./league.js?v=7";
 import { wallSpice } from "./gallery.js?v=8";
 
 export const AWARD_DATE = "26 Dec 2026";
@@ -160,9 +160,15 @@ function awardCard(partial, index) {
     players: partial.players || (partial.player ? [partial.player] : []),
     score: partial.score ?? null,
     serial: serialFor(partial.id, index),
-    portrait: partial.player ? `assets/champions/${partial.player.id}.jpg?v=2` : house.crest,
+    portrait: partial.player
+      ? (partial.player.id === "thatha" ? "assets/cards/thatha-elder-god.png" : `assets/champions/${partial.player.id}.jpg?v=2`)
+      : house.crest,
     crest: house.crest,
-    badge: `assets/awards/${house.id}-${partial.id === "cup" ? "winner" : "play"}.png`
+    badge: partial.id === "mvp"
+      ? "assets/awards/collector-trophy-mvp.png"
+      : partial.id === "gambler"
+        ? "assets/awards/collector-trophy-gambler.png"
+        : `assets/awards/${house.id}-${partial.id === "cup" ? "winner" : "play"}.png?v=3`
   };
 }
 
@@ -554,7 +560,26 @@ export async function renderCollectorCard(award, options = {}) {
   ctx.font = "650 54px Fraunces, Georgia, serif";
   ctx.fillText(award.title, 230, 186);
 
-  paintPortrait(ctx, portrait || badge, 120, 240, w - 240, 760, house.colour);
+  const trophyFirst = award.id === "mvp" || award.id === "gambler" || award.id === "cup";
+  paintPortrait(ctx, trophyFirst && badge ? badge : (portrait || badge), 120, 240, w - 240, 760, house.colour);
+  if (portrait && trophyFirst) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(w - 210, 860, 78, 0, Math.PI * 2);
+    ctx.clip();
+    cover(ctx, portrait, w - 288, 782, 156, 156);
+    ctx.restore();
+    ctx.beginPath();
+    ctx.arc(w - 210, 860, 80, 0, Math.PI * 2);
+    ctx.strokeStyle = "#f3d98a";
+    ctx.lineWidth = 5;
+    ctx.stroke();
+  } else if (badge) {
+    ctx.save();
+    ctx.globalAlpha = 0.96;
+    cover(ctx, badge, w - 340, 248, 220, 220);
+    ctx.restore();
+  }
 
   ctx.textAlign = "center";
   ctx.fillStyle = "#f7f1df";
@@ -592,8 +617,8 @@ export async function renderWinnerPoster(recap, cup, spice) {
   const house = recap.winner;
   const [crest, poster, badge] = await Promise.all([
     loadArt(house.crest),
-    loadArt(`assets/gifts/${house.id}-poster.jpg?v=2`),
-    loadArt(`assets/awards/${house.id}-winner.png`)
+    loadArt(`assets/videos/${house.id}-champions-poster.jpg`),
+    loadArt(`assets/awards/${house.id}-winner.png?v=3`)
   ]);
   paintBackdrop(ctx, w, h, house.colour);
   if (poster) {
@@ -633,7 +658,7 @@ export async function renderWinnerPoster(recap, cup, spice) {
   ctx.font = "600 40px Outfit, sans-serif";
   ctx.fillText(`${formatScore(cup[house.id])} cup   ·   ${formatScore(spice[house.id])} spice`, w / 2, 880);
 
-  const portraits = await Promise.all(house.players.map((player) => loadArt(`assets/champions/${player.id}.jpg?v=2`)));
+  const portraits = await Promise.all(house.players.map((player) => loadArt(player.id === "thatha" ? "assets/cards/thatha-elder-god.png" : `assets/champions/${player.id}.jpg?v=2`)));
   const slot = 180;
   const gap = 28;
   const total = house.players.length * slot + (house.players.length - 1) * gap;

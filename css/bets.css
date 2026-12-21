@@ -1631,6 +1631,38 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
   pointer-events: none;
 }
 
+.card-entrance {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: #030807;
+  pointer-events: auto;
+}
+
+.card-entrance[hidden] { display: none; }
+
+.card-entrance video {
+  width: min(100vw, 480px);
+  height: min(100dvh, 860px);
+  object-fit: cover;
+  background: #030807;
+}
+
+.card-entrance-skip {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  right: 16px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid rgba(226, 180, 58, 0.55);
+  border-radius: 999px;
+  background: rgba(7, 21, 16, 0.72);
+  color: #f4ead2;
+  font: 600 14px Outfit, system-ui, sans-serif;
+}
+
 .loupe-backdrop {
   position: fixed;
   inset: 0;
