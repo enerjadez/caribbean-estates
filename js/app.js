@@ -9,10 +9,11 @@ import { betsHtml, bindBets, finaleHtml } from "./bets.js?v=13";
 import { mountTokens, stopTokens, stopPack } from "./tokens.js?v=18";
 import { mountCurtainCloth, stopCurtain } from "./curtain.js?v=2";
 import { isLocked } from "./league.js?v=6";
+import { mountSpin } from "./spin.js?v=3";
 
 const PIN = "0000";
 const QUESTS_LOCKED = true;
-const view = { page: "home", gameId: null, group: "All", query: "", tags: [], night: false, preset: "all", voter: null, reading: null, poster: "", letterDraft: "", letterStatus: "", dropping: false, addTags: [], addCustomTag: "", addStatus: "" };
+const view = { page: "home", gameId: null, group: "All", query: "", tags: [], night: false, preset: "all", voter: null, reading: null, poster: "", letterDraft: "", letterStatus: "", dropping: false, addTags: [], addCustomTag: "", addStatus: "", jackpotId: null };
 const drafts = { games: {}, spirit: null, pose: {} };
 let state = loadState();
 let base = sharedBoard(state);
@@ -479,11 +480,11 @@ function gamesHtml() {
       </div>
       <div class="game-tools">
         <p class="game-count" id="game-count" role="status">${pool.length} games</p>
-        <button class="ghost" type="button" id="surprise-game">Surprise Me</button>
+        <button class="spin-btn" type="button" id="surprise-game">Spin for a Game</button>
         <button class="gold" type="button" id="add-game-open">+ Add Game</button>
       </div>
       <ul class="library">
-        ${pool.map((game) => `<li data-game-row="${esc(game.id)}"><button type="button" data-open="${esc(game.id)}"><b>${esc(game.name)}</b><span>${esc(game.blurb)}</span><i class="game-meta">${esc(game.group)}${game.custom ? " · House original" : ""} · ${(game.tags || []).slice(0, 3).map(tagLabel).join(" · ")}</i><em>${gamePlayed(game.id) ? "Scores in" : "Play"}</em></button></li>`).join("")}
+        ${pool.map((game) => `<li data-game-row="${esc(game.id)}" class="${view.jackpotId === game.id ? "is-jackpot" : ""}"><button type="button" data-open="${esc(game.id)}"><b>${esc(game.name)}</b><span>${esc(game.blurb)}</span><i class="game-meta">${esc(game.group)}${game.custom ? " · House original" : ""} · ${(game.tags || []).slice(0, 3).map(tagLabel).join(" · ")}</i><em>${gamePlayed(game.id) ? "Scores in" : "Play"}</em></button></li>`).join("")}
       </ul>
       <p class="hint" id="game-empty" hidden>Nothing in the library matches that.</p>
     </section>
@@ -816,7 +817,10 @@ function render() {
       button.classList.toggle("on", on);
       button.setAttribute("aria-current", on ? "page" : "false");
     });
-    if (view.page === "games") applyFilters();
+    if (view.page === "games") {
+      applyFilters();
+      highlightJackpot();
+    }
     if (view.page === "home") bindCurtain();
     if (view.page === "house") bindHome();
     if (view.page === "bets") bindBets(viewRoot, state, { save: () => saveState(state), publish, render, openFinale });
@@ -1231,14 +1235,41 @@ function toggleTag(tag) {
   else view.tags = [...view.tags, tag];
 }
 
-function surpriseGame() {
-  const pool = filteredGames();
-  if (!pool.length) return;
-  const pick = pool[Math.floor(Math.random() * pool.length)];
-  view.page = "game";
-  view.gameId = pick.id;
+function highlightJackpot() {
+  if (!view.jackpotId) return;
+  const row = document.querySelector(`[data-game-row="${CSS.escape(view.jackpotId)}"]`);
+  if (!row) return;
+  row.classList.add("is-jackpot");
+  row.scrollIntoView({ block: "center", behavior: "smooth" });
+}
+
+function jumpToSpunGame(id) {
+  const game = findGame(id);
+  if (!game) return;
+  document.querySelector("#spin-dialog")?.close();
+  const visible = filteredGames().some((item) => item.id === id);
+  if (!visible) {
+    view.group = "All";
+    view.query = "";
+    view.tags = [];
+    view.night = false;
+    view.preset = "all";
+  }
+  view.page = "games";
+  view.gameId = null;
+  view.jackpotId = id;
   render();
-  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+const spinHouse = mountSpin({
+  filtered: () => filteredGames(),
+  all: () => catalog(),
+  jump: jumpToSpunGame
+});
+
+function surpriseGame() {
+  view.jackpotId = null;
+  spinHouse.open();
 }
 
 function openAddGame() {
