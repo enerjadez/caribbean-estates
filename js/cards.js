@@ -232,79 +232,72 @@ function paintCardFaceTexture(card) {
 
     paintPaperTooth(ctx, W, H, rarity === "common" ? 0.065 : 0.035, isDarkStock);
 
-    // 2. Outer collector border frame
+    // 2. Unified collector border frame — same geometry on every rarity, stepped materials
     const outerPad = 14;
-    if (rarity === "s") {
-      // Heavy warm gold foil border
-      const goldGrad = ctx.createLinearGradient(0, 0, W, H);
-      goldGrad.addColorStop(0, "#fff2bd");
-      goldGrad.addColorStop(0.28, "#e6b843");
-      goldGrad.addColorStop(0.55, "#b57e1b");
-      goldGrad.addColorStop(0.8, "#f3d479");
-      goldGrad.addColorStop(1, "#9a6612");
-      ctx.strokeStyle = goldGrad;
-      ctx.lineWidth = 14;
-      roundPath(ctx, outerPad, outerPad, W - outerPad * 2, H - outerPad * 2, 22);
-      ctx.stroke();
+    const outerR = 22;
+    const innerPad = 25;
+    const innerR = 15;
+    const frameW = 8;
 
-      ctx.strokeStyle = hex;
-      ctx.lineWidth = 2.5;
-      roundPath(ctx, outerPad + 11, outerPad + 11, W - (outerPad + 11) * 2, H - (outerPad + 11) * 2, 15);
+    const strokeFrame = (style, width, pad, radius) => {
+      ctx.strokeStyle = style;
+      ctx.lineWidth = width;
+      roundPath(ctx, pad, pad, W - pad * 2, H - pad * 2, radius);
       ctx.stroke();
-    } else if (rarity === "ultra") {
-      // Ornate etched museum gold + crimson/team fillet
-      const prismGold = ctx.createLinearGradient(0, 0, W, H);
-      prismGold.addColorStop(0, "#fff5d2");
-      prismGold.addColorStop(0.35, "#f0c85c");
-      prismGold.addColorStop(0.65, hex);
-      prismGold.addColorStop(1, "#f7e097");
-      ctx.strokeStyle = prismGold;
-      ctx.lineWidth = 8;
-      roundPath(ctx, outerPad, outerPad, W - outerPad * 2, H - outerPad * 2, 22);
-      ctx.stroke();
+    };
 
-      ctx.strokeStyle = "rgba(255, 241, 200, 0.72)";
-      ctx.lineWidth = 1.8;
-      roundPath(ctx, outerPad + 10, outerPad + 10, W - (outerPad + 10) * 2, H - (outerPad + 10) * 2, 16);
-      ctx.stroke();
-    } else if (rarity === "rare") {
-      const jewel = ctx.createLinearGradient(0, 0, W, H);
-      jewel.addColorStop(0, "#f2f8ff");
-      jewel.addColorStop(0.45, "#a9d4e8");
-      jewel.addColorStop(0.75, "#f4d786");
-      jewel.addColorStop(1, "#e2eef8");
-      ctx.strokeStyle = jewel;
-      ctx.lineWidth = 6;
-      roundPath(ctx, outerPad, outerPad, W - outerPad * 2, H - outerPad * 2, 20);
-      ctx.stroke();
+    if (rarity === "ultra") {
+      const prism = ctx.createLinearGradient(0, 0, W, H);
+      prism.addColorStop(0, "#fff6d8");
+      prism.addColorStop(0.22, "#f0c85c");
+      prism.addColorStop(0.46, "#f4a0d2");
+      prism.addColorStop(0.68, "#9ad4ff");
+      prism.addColorStop(0.86, hex);
+      prism.addColorStop(1, "#f7e097");
+      strokeFrame(prism, frameW, outerPad, outerR);
+      strokeFrame("rgba(255, 246, 214, 0.78)", 1.8, innerPad, innerR);
+    } else if (rarity === "s") {
+      const liquid = ctx.createLinearGradient(0, 0, W, H);
+      liquid.addColorStop(0, "#fff2bd");
+      liquid.addColorStop(0.28, "#e6b843");
+      liquid.addColorStop(0.55, "#b57e1b");
+      liquid.addColorStop(0.8, "#f3d479");
+      liquid.addColorStop(1, "#9a6612");
+      strokeFrame(liquid, frameW, outerPad, outerR);
+      ctx.save();
+      ctx.globalAlpha = 0.22;
+      ctx.strokeStyle = "#fff6d4";
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 18; i += 1) {
+        const y = outerPad + 4 + i * 38;
+        ctx.beginPath();
+        ctx.moveTo(outerPad + 3, y);
+        ctx.lineTo(W - outerPad - 3, y + 10);
+        ctx.stroke();
+      }
+      ctx.restore();
+      strokeFrame("rgba(255, 236, 176, 0.7)", 1.8, innerPad, innerR);
     } else if (rarity === "elder") {
-      ctx.strokeStyle = "#8a682a";
-      ctx.lineWidth = 7;
-      roundPath(ctx, outerPad, outerPad, W - outerPad * 2, H - outerPad * 2, 20);
-      ctx.stroke();
-      ctx.strokeStyle = "rgba(138, 104, 42, 0.45)";
-      ctx.lineWidth = 2;
-      roundPath(ctx, outerPad + 9, outerPad + 9, W - (outerPad + 9) * 2, H - (outerPad + 9) * 2, 14);
-      ctx.stroke();
+      strokeFrame("#c29e56", frameW, outerPad, outerR);
+      strokeFrame("rgba(157, 121, 51, 0.55)", 1.8, innerPad, innerR);
+    } else if (rarity === "rare") {
+      const cosmos = ctx.createLinearGradient(0, 0, W, H);
+      cosmos.addColorStop(0, "#f2f8ff");
+      cosmos.addColorStop(0.4, "#a9d4e8");
+      cosmos.addColorStop(0.72, "#f4d786");
+      cosmos.addColorStop(1, "#dceeff");
+      strokeFrame(cosmos, frameW, outerPad, outerR);
+      strokeFrame("rgba(220, 238, 255, 0.62)", 1.8, innerPad, innerR);
     } else if (rarity === "wild") {
-      ctx.strokeStyle = hex;
-      ctx.lineWidth = 7;
-      roundPath(ctx, outerPad, outerPad, W - outerPad * 2, H - outerPad * 2, 20);
-      ctx.stroke();
-      ctx.strokeStyle = "rgba(244, 234, 210, 0.28)";
-      ctx.lineWidth = 1.5;
-      roundPath(ctx, outerPad + 9, outerPad + 9, W - (outerPad + 9) * 2, H - (outerPad + 9) * 2, 14);
-      ctx.stroke();
+      const silk = ctx.createLinearGradient(0, 0, W, H);
+      silk.addColorStop(0, hex);
+      silk.addColorStop(0.5, "#f4ead2");
+      silk.addColorStop(1, hex);
+      strokeFrame(silk, frameW, outerPad, outerR);
+      strokeFrame("rgba(244, 234, 210, 0.34)", 1.8, innerPad, innerR);
     } else {
-      // Common: crisp printed team border
-      ctx.strokeStyle = hex;
-      ctx.lineWidth = 5;
-      roundPath(ctx, outerPad + 2, outerPad + 2, W - (outerPad + 2) * 2, H - (outerPad + 2) * 2, 18);
-      ctx.stroke();
-      ctx.strokeStyle = "rgba(26, 20, 4, 0.14)";
-      ctx.lineWidth = 1.5;
-      roundPath(ctx, outerPad + 9, outerPad + 9, W - (outerPad + 9) * 2, H - (outerPad + 9) * 2, 13);
-      ctx.stroke();
+      strokeFrame(hex, frameW, outerPad, outerR);
+      strokeFrame("rgba(26, 20, 4, 0.18)", 1.8, innerPad, innerR);
     }
 
     // 3. Champion Artwork Window (~74% of card height for real presence)
@@ -336,23 +329,33 @@ function paintCardFaceTexture(card) {
     ctx.fillRect(artX, artY + artH - 68, artW, 68);
     ctx.restore();
 
-    // Engraved inner art frame stroke
+    // Engraved inner art frame stroke — same window on every rarity
     ctx.strokeStyle = rarity === "ultra" || rarity === "s"
       ? "rgba(247, 224, 150, 0.85)"
       : rarity === "rare"
         ? "rgba(218, 240, 255, 0.78)"
         : rarity === "elder"
-          ? "rgba(138, 104, 42, 0.75)"
+          ? "rgba(194, 158, 86, 0.82)"
           : rarity === "wild"
             ? hex
-            : "rgba(26, 20, 4, 0.22)";
-    ctx.lineWidth = rarity === "s" || rarity === "ultra" ? 3 : 2;
+            : "rgba(26, 20, 4, 0.28)";
+    ctx.lineWidth = 2.4;
     roundPath(ctx, artX, artY, artW, artH, artR);
     ctx.stroke();
 
-    // Corner filigree diamonds for Ultra, S, Rare, Elder
-    if (rarity === "ultra" || rarity === "s" || rarity === "rare" || rarity === "elder") {
-      const cColor = rarity === "rare" ? "#dceeff" : rarity === "elder" ? "#9d7933" : "#f4d378";
+    // Corner filigree diamonds — same placement, material colour steps up with rarity
+    {
+      const cColor = rarity === "ultra"
+        ? "#f7e0a0"
+        : rarity === "s"
+          ? "#f4d378"
+          : rarity === "elder"
+            ? "#c29e56"
+            : rarity === "rare"
+              ? "#dceeff"
+              : rarity === "wild"
+                ? hex
+                : "rgba(26, 20, 4, 0.28)";
       const pts = [
         [artX + 4, artY + 4],
         [artX + artW - 4, artY + 4],
@@ -673,7 +676,7 @@ function paintSealedPackTexture() {
 
     ctx.font = "600 22px Outfit, system-ui, sans-serif";
     ctx.fillStyle = "#e6be4c";
-    drawTrackedText(ctx, "THREE PACKS OF FIVE", cx, 558, 4.2);
+    drawTrackedText(ctx, "WAX SEAL LOCK-IN", cx, 558, 4.2);
 
     ctx.font = "500 20px Outfit, system-ui, sans-serif";
     ctx.fillStyle = "rgba(244, 234, 210, 0.65)";
@@ -717,6 +720,7 @@ const FACE_FRAG = /* glsl */ `
   uniform vec2 uTilt;
   uniform float uIsLoupe;
   uniform float uWavePos;
+  uniform float uReveal;
   uniform vec3 uLoupe;
 
   varying vec2 vUv;
@@ -1047,7 +1051,7 @@ const FACE_FRAG = /* glsl */ `
     float phase = diag * 1.55 + normalWarp * 0.80 + tilt.x * 1.48 - tilt.y * 1.18;
 
     vec3 lightColor = vec3(1.0, 0.95, 0.84);
-    vec3 rimColor = mix(vec3(0.56, 0.84, 1.0), uTeamColor, 0.48);
+    vec3 rimColor = mix(uTeamColor, vec3(1.0, 0.96, 0.86), 0.12);
     vec3 rimDir = normalize(vec3(-lightPos.x, -lightPos.y * 0.55, 0.65));
     float rimAlign = clamp(dot(N, rimDir) * 0.5 + 0.5, 0.0, 1.0);
 
@@ -1078,7 +1082,7 @@ const FACE_FRAG = /* glsl */ `
         float metalCatch = clamp(mask * ridgeOnly * metalAmt, 0.0, 1.0);
         float softSpec = ggxSpecular(N, Vtan, L, 0.28) * metalCatch * NdotL * 0.24 * shadow;
         artCol += mix(vec3(1.0), lightColor, 0.55) * min(softSpec, 0.16) * hiGuard * specSafety;
-        artCol += rimColor * fresnel * ridgeOnly * mask * (0.35 + 0.65 * rimAlign) * (uRarity >= 1.5 ? 0.22 : 0.10) * hiGuard * specSafety;
+        artCol += rimColor * fresnel * ridgeOnly * mask * (0.35 + 0.65 * rimAlign) * (uRarity >= 1.5 ? 0.20 : 0.12) * hiGuard * specSafety;
 
         if (uRarity >= 1.5) {
           // Elder (2): Subtle antique museum gilded sheen along sculptural contours
@@ -1108,7 +1112,7 @@ const FACE_FRAG = /* glsl */ `
         artCol += min(specContrib, vec3(0.42)) * inkGuard * hiGuard * specSafety;
 
         // Sculpted silhouette Fresnel rim light
-        artCol += rimColor * fresnel * mask * (0.22 + 0.78 * bevelMask) * (0.28 + 0.72 * rimAlign) * 0.28 * hiGuard * specSafety;
+        artCol += rimColor * fresnel * mask * (0.22 + 0.78 * bevelMask) * (0.28 + 0.72 * rimAlign) * 0.24 * hiGuard * specSafety;
 
         // Spot-UV selective crystal dispersion on saturated jewels, fire, embroidery & water highlights
         float spotUvMask = smoothstep(0.44, 0.80, sat) * smoothstep(0.30, 0.86, luma) * mask * (1.0 - skinGuard);
@@ -1196,7 +1200,17 @@ const FACE_FRAG = /* glsl */ `
     vec2 edgeVec = baseUv - 0.5;
     float edgeAlign = clamp(dot(normalize(edgeVec + vec2(1e-4)), vec2(-tilt.x, tilt.y) + L.xy * 0.25), 0.0, 1.0);
     float thinChamfer = smoothstep(0.010, 0.0015, min(min(baseUv.x, 1.0 - baseUv.x), min(baseUv.y, 1.0 - baseUv.y)));
-    frameCol += mix(vec3(1.0, 0.92, 0.74), rimColor, 0.40) * thinChamfer * edgeAlign * angleWake * (uRarity > 0.5 ? 0.32 : 0.12);
+    frameCol += mix(vec3(1.0, 0.92, 0.74), rimColor, 0.55) * thinChamfer * edgeAlign * angleWake * (uRarity > 0.5 ? 0.32 : 0.16);
+
+    // House-colour G-Buffer rim: silhouette + sculptural bevels catch Jamaica gold / Barbados blue / Trinidad red / Bahamas teal
+    if (artActive > 0.01) {
+      float gBevel = bevelMask;
+      float gSil = fresnel;
+      float gEdge = smoothstep(0.08, 0.46, length(N_art.xy));
+      float houseRim = (gSil * 0.52 + gBevel * 0.34 + gEdge * 0.30) * mix(0.50, 1.0, mask);
+      artCol += uTeamColor * houseRim * 0.22 * hiGuard * specSafety;
+    }
+    frameCol += uTeamColor * thinChamfer * (0.10 + 0.16 * fresnel);
 
     vec3 shadedColor = mix(frameCol, artCol, artActive);
 
@@ -1214,6 +1228,16 @@ const FACE_FRAG = /* glsl */ `
       float scanGlow = exp(-pow((diagCoord - uWavePos) * 26.0, 2.0));
       finalColor = mix(flat2D, shadedColor, localReveal);
       finalColor += mix(vec3(0.45, 0.92, 1.0), vec3(1.0, 0.88, 0.55), 0.48) * scanGlow * 0.82;
+    }
+
+    // Single celebratory foil light-sweep on card reveal / deal
+    if (uReveal > -0.18 && uReveal < 1.42) {
+      float diagCoord = vUv.x * 0.62 + (1.0 - vUv.y) * 0.38;
+      float sweep = exp(-pow((diagCoord - uReveal) * 17.0, 2.0));
+      vec3 foil = mix(vec3(1.0, 0.92, 0.62), uTeamColor, 0.36);
+      if (uRarity >= 4.5) foil = mix(foil, holoSpectrum(diagCoord + uReveal), 0.48);
+      else if (uRarity >= 3.5) foil = mix(foil, vec3(1.0, 0.86, 0.42), 0.40);
+      finalColor += foil * sweep * 0.58 * hiGuard;
     }
 
     // Optical 2.38x Jeweler's Loupe Bezel, Glass Reflection Arc & Exterior Drop Shadow
@@ -1413,6 +1437,7 @@ function createCardObject(card, geos, faceTex, backTex, defaultGBuf) {
       uTilt: { value: new THREE.Vector2(0, 0) },
       uIsLoupe: { value: 0 },
       uWavePos: { value: 2.0 },
+      uReveal: { value: 2.0 },
       uLoupe: { value: new THREE.Vector3(0.5, 0.56, 0.0) }
     }
   });
@@ -1530,6 +1555,77 @@ function buildLights(scene) {
   scene.add(gold);
 }
 
+function buildTearBurst() {
+  const count = 56;
+  const positions = new Float32Array(count * 3);
+  const colors = new Float32Array(count * 3);
+  const seeds = [];
+  for (let i = 0; i < count; i += 1) {
+    seeds.push({
+      vx: (Math.random() - 0.5) * 1.8,
+      vy: 0.35 + Math.random() * 1.15,
+      vz: (Math.random() - 0.35) * 0.9,
+      spin: Math.random() * Math.PI
+    });
+    positions[i * 3 + 1] = 0.72;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  const mat = new THREE.PointsMaterial({
+    size: 0.045,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+  });
+  const points = new THREE.Points(geo, mat);
+  points.visible = false;
+  return {
+    points,
+    reset() {
+      points.visible = false;
+      mat.opacity = 0;
+      const pos = geo.attributes.position;
+      for (let i = 0; i < count; i += 1) {
+        pos.setXYZ(i, (Math.random() - 0.5) * 0.18, 0.72, 0.04);
+      }
+      pos.needsUpdate = true;
+    },
+    setColour(houseHex) {
+      const gold = new THREE.Color("#e2b43a");
+      const house = new THREE.Color(houseHex || "#e2b43a");
+      const col = geo.attributes.color;
+      for (let i = 0; i < count; i += 1) {
+        const c = i % 3 === 0 ? house : gold;
+        col.setXYZ(i, c.r, c.g, c.b);
+      }
+      col.needsUpdate = true;
+    },
+    burst(progress) {
+      const p = Math.max(0, Math.min(1, progress));
+      points.visible = p > 0.001 && p < 0.999;
+      mat.opacity = p < 0.18 ? p / 0.18 : Math.max(0, 1 - (p - 0.18) / 0.82);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < count; i += 1) {
+        const s = seeds[i];
+        pos.setXYZ(
+          i,
+          s.vx * p * 0.72,
+          0.72 + s.vy * p * 0.55 - p * p * 0.42,
+          0.04 + s.vz * p * 0.4
+        );
+      }
+      pos.needsUpdate = true;
+    },
+    dispose() {
+      geo.dispose();
+      mat.dispose();
+    }
+  };
+}
+
 function buildSealedPack(packTex) {
   const group = new THREE.Group();
   const pouch = new THREE.Group();
@@ -1610,12 +1706,33 @@ function buildSealedPack(packTex) {
   tearStrip.add(topStrip, tearLine);
   tearStrip.position.set(0, 0.725, 0);
 
-  group.add(pouch, tearStrip);
+  const burst = buildTearBurst();
+  group.add(pouch, tearStrip, burst.points);
 
   return {
     group,
     pouch,
     tearStrip,
+    setHouseColour(hex) {
+      const colour = hex || "#e2b43a";
+      sealMat.color.set(colour);
+      burst.setColour(colour);
+    },
+    setStamp(amount) {
+      const a = Math.max(0, Math.min(1, amount));
+      seal.position.z = 0.045 - a * 0.014;
+      sealRing.position.z = 0.056 - a * 0.01;
+      seal.scale.setScalar(1 - a * 0.05);
+      sealRing.scale.setScalar(1 + a * 0.08);
+    },
+    setTear(progress) {
+      const p = Math.max(0, Math.min(1, progress));
+      tearStrip.position.set(p * 1.35, 0.725 + p * 0.62, p * 0.18);
+      tearStrip.rotation.set(p * 0.35, p * 0.55, p * 0.92);
+      tearStrip.visible = p < 0.98;
+      pouch.rotation.z = p * -0.04;
+      burst.burst(p);
+    },
     reset() {
       group.position.set(0, 0, 0);
       group.rotation.set(0, 0, 0);
@@ -1626,6 +1743,11 @@ function buildSealedPack(packTex) {
       tearStrip.position.set(0, 0.725, 0);
       tearStrip.rotation.set(0, 0, 0);
       tearStrip.visible = true;
+      seal.position.set(0, -0.46, 0.045);
+      seal.scale.setScalar(1);
+      sealRing.position.set(0, -0.46, 0.056);
+      sealRing.scale.setScalar(1);
+      burst.reset();
     },
     dispose() {
       bodyGeo.dispose();
@@ -1639,6 +1761,7 @@ function buildSealedPack(packTex) {
       foilMat.dispose();
       sealMat.dispose();
       tearLineMat.dispose();
+      burst.dispose();
     }
   };
 }
@@ -1653,6 +1776,7 @@ export function stopBetsTable() {
   live.stopGyro?.();
   live.cleanupSlots();
   live.sealedPack.dispose();
+  live.snapTarget?.dispose();
   live.packTex.dispose();
   live.backTex.dispose();
   live.defaultGBuf?.dispose();
@@ -1742,18 +1866,21 @@ export function mountBetsTable(canvas, rosterMap) {
 
   const slotEls = {
     stage: null,
-    miniFans: [],
-    sealedMinis: [],
+    miniFan: null,
     handCards: [],
     tableCards: [],
     loupeEl: null,
-    onStageTap: null
+    onStageTap: null,
+    onMiniTap: null
   };
 
   const stageState = {
-    mode: "empty", // "empty" | "sealed" | "dealing" | "fan"
+    mode: "empty", // "empty" | "sealed" | "tearing" | "dealing" | "fan"
     ids: [],
     dealStarted: 0,
+    tearStarted: 0,
+    stamp: 0,
+    houseColour: "#e2b43a",
     dragX: 0,
     dragY: 0,
     targetX: 0,
@@ -1761,6 +1888,20 @@ export function mountBetsTable(canvas, rosterMap) {
     focusIndex: 0,
     focusWeights: [1, 0, 0, 0, 0, 0]
   };
+
+  const miniState = {
+    ids: [],
+    dragX: 0,
+    dragY: 0,
+    targetX: 0,
+    targetY: 0
+  };
+
+  const snapTarget = new THREE.WebGLRenderTarget(420, 280, {
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+    colorSpace: THREE.SRGBColorSpace
+  });
 
   const loupeState = {
     id: null,
@@ -1935,6 +2076,7 @@ export function mountBetsTable(canvas, rosterMap) {
     );
     u.uIsLoupe.value = isLoupe ? 1.0 : 0.0;
     u.uWavePos.value = wavePos;
+    u.uReveal.value = 2.0;
     u.uLoupe.value.set(lensX, lensY, lensOpen);
 
     if (obj.auraMat) {
@@ -2020,6 +2162,10 @@ export function mountBetsTable(canvas, rosterMap) {
       );
       u.uIsLoupe.value = 0.0;
       u.uWavePos.value = 2.0;
+      const reveal = (!compact && dealing && !reduce)
+        ? (-0.12 + ease * 1.42)
+        : 2.0;
+      u.uReveal.value = reveal;
       u.uLoupe.value.set(0.5, 0.56, 0.0);
 
       if (obj.auraMat) {
@@ -2172,13 +2318,24 @@ export function mountBetsTable(canvas, rosterMap) {
 
       const rect = slotEls.stage.getBoundingClientRect();
       renderInRect(rect, vh, () => {
-        if (stageState.mode === "sealed") {
+        if (stageState.mode === "sealed" || stageState.mode === "tearing") {
           sealedPack.reset();
+          sealedPack.setHouseColour(stageState.houseColour);
+          sealedPack.setStamp(stageState.stamp);
           sealedPack.group.visible = true;
-          const idleY = reduce ? 0 : Math.sin(t * 0.68) * 0.30;
-          const idleX = reduce ? 0 : Math.sin(t * 0.44) * 0.06;
-          const bob = reduce ? 0 : Math.sin(t * 1.15) * 0.028;
-          sealedPack.group.position.set(0, bob, 0);
+          const tearing = stageState.mode === "tearing";
+          const tearP = tearing
+            ? (reduce ? 1 : Math.max(0, Math.min(1, (now - stageState.tearStarted) / 720)))
+            : 0;
+          if (tearing) sealedPack.setTear(tearP);
+          if (tearing && tearP >= 1 && stageState.ids.length) {
+            stageState.mode = "dealing";
+            stageState.dealStarted = now;
+          }
+          const idleY = reduce || tearing ? 0 : Math.sin(t * 0.68) * 0.30;
+          const idleX = reduce || tearing ? 0 : Math.sin(t * 0.44) * 0.06;
+          const bob = reduce || tearing ? 0 : Math.sin(t * 1.15) * 0.028;
+          sealedPack.group.position.set(0, bob - tearP * 0.08, 0);
           sealedPack.group.rotation.set(idleX + stageState.dragY * 0.55, idleY + stageState.dragX * 1.0, 0);
           const camZ = fitDistance(0.72, 1.02, camera.aspect, 1.16, 0.25);
           camera.position.set(0, 0.01, camZ);
@@ -2202,6 +2359,16 @@ export function mountBetsTable(canvas, rosterMap) {
           );
         }
       }, 0, navClip);
+    }
+
+    // 1b. Live 3D mini-fan for the tapped Everyone's Decks envelope
+    if (slotEls.miniFan?.el && miniState.ids.length) {
+      miniState.dragX = damp(miniState.dragX, miniState.targetX, 11, dt);
+      miniState.dragY = damp(miniState.dragY, miniState.targetY, 11, dt);
+      const rect = slotEls.miniFan.el.getBoundingClientRect();
+      renderInRect(rect, vh, () => {
+        renderFanIds(miniState.ids, t, miniState.dragX, miniState.dragY, 1, true, null);
+      }, 8, navClip);
     }
 
     // 2. Locked-in Hand ("Your side") — 5 or 6 real 3D cards with live auras + POM, clipped cleanly to scroll rail
@@ -2272,10 +2439,10 @@ export function mountBetsTable(canvas, rosterMap) {
       slotEls.stage = root.querySelector("#pack-stage-slot");
       slotEls.loupeEl = root.querySelector("#loupe-card-slot");
       slotEls.onStageTap = onStageTap;
-      slotEls.miniFans = [];
-      slotEls.sealedMinis = [];
+      slotEls.miniFan = null;
       slotEls.handCards = [];
       slotEls.tableCards = [];
+      miniState.ids = [];
 
       // Drag/move tilt + direct tap-to-focus on the 3D Team Draft Stage
       if (slotEls.stage) {
@@ -2580,18 +2747,37 @@ export function mountBetsTable(canvas, rosterMap) {
       });
     },
 
-    setMiniFans() {},
+    setSealPress(amount) {
+      stageState.stamp = Math.max(0, Math.min(1, Number(amount) || 0));
+    },
+
+    beginTear(ids) {
+      stageState.ids = ids && ids.length ? [...ids] : stageState.ids;
+      if (reduce) {
+        stageState.mode = stageState.ids.length ? "fan" : "empty";
+        stageState.focusIndex = Math.floor(stageState.ids.length / 2);
+        stageState.focusWeights = Array.from({ length: Math.max(6, stageState.ids.length) }, (_, idx) => (idx === stageState.focusIndex ? 1 : 0));
+        return;
+      }
+      stageState.mode = "tearing";
+      stageState.tearStarted = performance.now();
+      stageState.stamp = 1;
+    },
 
     showEmpty() {
       stageState.mode = "empty";
       stageState.ids = [];
       stageState.focusIndex = 0;
+      stageState.stamp = 0;
     },
 
-    showSealed() {
+    showSealed(opts = {}) {
       stageState.mode = "sealed";
-      stageState.ids = [];
+      stageState.ids = Array.isArray(opts.ids) ? [...opts.ids] : [];
       stageState.focusIndex = 2;
+      stageState.stamp = 0;
+      stageState.houseColour = opts.colour || "#e2b43a";
+      sealedPack.setHouseColour(stageState.houseColour);
     },
 
     showPackFan(ids, animateDeal = false) {
@@ -2603,8 +2789,122 @@ export function mountBetsTable(canvas, rosterMap) {
       stageState.ids = [...ids];
       stageState.focusIndex = Math.floor(ids.length / 2);
       stageState.focusWeights = Array.from({ length: Math.max(6, ids.length) }, (_, idx) => (idx === stageState.focusIndex ? 1 : 0));
-      stageState.mode = animateDeal ? "dealing" : "fan";
+      stageState.mode = animateDeal && !reduce ? "dealing" : "fan";
       stageState.dealStarted = performance.now();
+    },
+
+    stageMode() {
+      return stageState.mode;
+    },
+
+    captureFanSnapshot(ids, width = 420, height = 280) {
+      if (!ids || !ids.length) return "";
+      const w = Math.max(160, Math.round(width));
+      const h = Math.max(120, Math.round(height));
+      if (snapTarget.width !== w || snapTarget.height !== h) snapTarget.setSize(w, h);
+
+      const prevTarget = renderer.getRenderTarget();
+      const prevViewport = new THREE.Vector4();
+      const prevScissor = new THREE.Vector4();
+      renderer.getViewport(prevViewport);
+      renderer.getScissor(prevScissor);
+      const prevScissorTest = renderer.getScissorTest();
+
+      renderer.setRenderTarget(snapTarget);
+      renderer.setScissorTest(false);
+      renderer.setViewport(0, 0, w, h);
+      renderer.setClearColor(0x000000, 0);
+      renderer.clear();
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderFanIds(ids, 0.8, 0.04, 0.02, 1, true, null);
+
+      const pixels = new Uint8Array(w * h * 4);
+      renderer.readRenderTargetPixels(snapTarget, 0, 0, w, h, pixels);
+      renderer.setRenderTarget(prevTarget);
+      renderer.setViewport(prevViewport);
+      renderer.setScissor(prevScissor);
+      renderer.setScissorTest(prevScissorTest);
+      renderer.setClearColor(0x000000, 0);
+
+      const canvas2d = document.createElement("canvas");
+      canvas2d.width = w;
+      canvas2d.height = h;
+      const ctx = canvas2d.getContext("2d");
+      const image = ctx.createImageData(w, h);
+      for (let y = 0; y < h; y += 1) {
+        const src = (h - 1 - y) * w * 4;
+        const dst = y * w * 4;
+        image.data.set(pixels.subarray(src, src + w * 4), dst);
+      }
+      ctx.putImageData(image, 0, 0);
+      return canvas2d.toDataURL("image/png");
+    },
+
+    bindMiniFan(el, ids, onTap = null) {
+      slotEls.miniFan = el ? { el } : null;
+      slotEls.onMiniTap = onTap;
+      miniState.ids = ids && ids.length ? [...ids] : [];
+      miniState.dragX = 0;
+      miniState.dragY = 0;
+      miniState.targetX = 0;
+      miniState.targetY = 0;
+      if (!el) return;
+
+      let dragging = false;
+      let moved = 0;
+      let startX = 0;
+      let startY = 0;
+      const onDown = (e) => {
+        dragging = true;
+        moved = 0;
+        startX = e.clientX;
+        startY = e.clientY;
+      };
+      const onMove = (e) => {
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        if (dragging) {
+          const dxPx = e.clientX - startX;
+          const dyPx = e.clientY - startY;
+          moved = Math.max(moved, Math.hypot(dxPx, dyPx));
+          miniState.targetX = Math.max(-0.42, Math.min(0.42, (dxPx / Math.max(90, r.width * 0.5)) * 0.42));
+          miniState.targetY = Math.max(-0.24, Math.min(0.24, (dyPx / Math.max(90, r.height * 0.5)) * 0.28));
+        } else if (e.pointerType === "mouse") {
+          const nx = ((e.clientX - r.left) / r.width) * 2 - 1;
+          const ny = ((e.clientY - r.top) / r.height) * 2 - 1;
+          miniState.targetX = nx * 0.22;
+          miniState.targetY = ny * 0.12;
+        }
+      };
+      const onUp = (e) => {
+        if (dragging && moved < 10 && miniState.ids.length && slotEls.onMiniTap) {
+          const r = el.getBoundingClientRect();
+          const nx = Math.max(0, Math.min(0.999, (e.clientX - r.left) / Math.max(1, r.width)));
+          const idx = Math.floor(nx * miniState.ids.length);
+          slotEls.onMiniTap(idx, miniState.ids[idx]);
+        }
+        dragging = false;
+        miniState.targetX = 0;
+        miniState.targetY = 0;
+      };
+      const onLeave = () => {
+        dragging = false;
+        miniState.targetX = 0;
+        miniState.targetY = 0;
+      };
+      el.addEventListener("pointerdown", onDown);
+      el.addEventListener("pointermove", onMove, { passive: true });
+      el.addEventListener("pointerup", onUp);
+      el.addEventListener("pointercancel", onLeave);
+      el.addEventListener("pointerleave", onLeave);
+      pointerCleanup.push(() => {
+        el.removeEventListener("pointerdown", onDown);
+        el.removeEventListener("pointermove", onMove);
+        el.removeEventListener("pointerup", onUp);
+        el.removeEventListener("pointercancel", onLeave);
+        el.removeEventListener("pointerleave", onLeave);
+      });
     },
 
     focusFanCard(index) {
@@ -2723,6 +3023,7 @@ export function mountBetsTable(canvas, rosterMap) {
     gbufTextures,
     cardMeshes,
     sealedPack,
+    snapTarget,
     stopGyro,
     cleanupSlots,
     onVis,

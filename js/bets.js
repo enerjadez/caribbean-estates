@@ -4,10 +4,12 @@ import {
   BANK, SQUAD, MAX_SQUAD, cardMeta, rarityRank, hasWild, maxSquadFor,
   isLocked, countdown, playerFantasy, squadCost, cleanBettor, orderFan, standings, mvpOf, scoreOf
 } from "./league.js?v=5";
-import { mountBetsTable, stopBetsTable, canWebGL } from "./cards.js?v=4";
+import { mountBetsTable, stopBetsTable, canWebGL } from "./cards.js?v=5";
 
 const ME = "ce-bettor";
 const DRAFT_STORE = "ce-draft-v2";
+const CEREMONY_STORE = "ce-lock-ceremony";
+const DECK_UI_STORE = "ce-deck-ui";
 
 export function currentEmail() {
   try {
@@ -52,6 +54,57 @@ function saveDraft(draft) {
     if (!draft) sessionStorage.removeItem(DRAFT_STORE);
     else sessionStorage.setItem(DRAFT_STORE, JSON.stringify(draft));
   } catch { /* private mode */ }
+}
+
+function loadCeremony() {
+  try {
+    const raw = sessionStorage.getItem(CEREMONY_STORE);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const known = new Set(players().map((p) => p.id));
+    const ids = Array.isArray(parsed?.ids)
+      ? [...new Set(parsed.ids.filter((id) => known.has(id)))]
+      : [];
+    if (ids.length < SQUAD) return null;
+    return {
+      ids,
+      phase: parsed?.phase === "tearing" || parsed?.phase === "deal" ? parsed.phase : "stamp",
+      colour: typeof parsed?.colour === "string" ? parsed.colour : "#e2b43a"
+    };
+  } catch {
+    return null;
+  }
+}
+
+function saveCeremony(ceremony) {
+  try {
+    if (!ceremony) sessionStorage.removeItem(CEREMONY_STORE);
+    else sessionStorage.setItem(CEREMONY_STORE, JSON.stringify(ceremony));
+  } catch { /* private mode */ }
+}
+
+function loadDeckUi() {
+  try {
+    const raw = sessionStorage.getItem(DECK_UI_STORE);
+    if (!raw) return { opened: [], live: "" };
+    const parsed = JSON.parse(raw);
+    return {
+      opened: Array.isArray(parsed?.opened) ? parsed.opened.map(String) : [],
+      live: String(parsed?.live || "")
+    };
+  } catch {
+    return { opened: [], live: "" };
+  }
+}
+
+function saveDeckUi(ui) {
+  try {
+    sessionStorage.setItem(DECK_UI_STORE, JSON.stringify(ui));
+  } catch { /* private mode */ }
+}
+
+function prefersReducedMotion() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 function person(id) {
@@ -149,7 +202,15 @@ export function betsHtml(state, cup, spice, esc) {
   const locked = isLocked();
   const hasFullSide = Boolean(me && me.squad.length >= SQUAD);
   const draft = loadDraft();
-  const isDrafting = !locked && (!hasFullSide || draft.editing);
+  const ceremony = loadCeremony();
+  const inCeremony = Boolean(
+    ceremony
+    && me
+    && ceremony.ids.length >= SQUAD
+    && ceremony.ids.every((id) => me.squad.includes(id))
+  );
+  const isDrafting = !locked && !inCeremony && (!hasFullSide || draft.editing);
+  const deckUi = loadDeckUi();
 
   const clock = countdown();
   const clockText = locked
@@ -290,20 +351,38 @@ export function betsHtml(state, cup, spice, esc) {
 
   const deckRows = rows.map((row, index) => {
     const houseObj = row.house ? teamById(row.house) : null;
-    const cardsOrdered = [...row.squad].sort((a, b) => (rarityRank(b) - rarityRank(a)) || a.localeCompare(b));
+    const cardsOrdered = orderFan(row.squad);
+    const sealColour = houseObj?.colour || "#e2b43a";
+    const opened = deckUi.opened.includes(row.email);
+    const live = opened && deckUi.live === row.email;
     const handMini = cardsOrdered.length
-      ? `<div class="deck-hand${cardsOrdered.length === MAX_SQUAD ? " is-six" : ""}" aria-label="${esc(row.name)}'s deck">
-          ${cardsOrdered.map((id) => {
-            const p = person(id);
-            if (!p) return "";
-            const meta = cardMeta(id);
-            const col = teamColour(p.teamId);
-            return `<button type="button" class="deck-card" data-inspect="${id}" data-rarity="${meta.rarity}" style="--c:${col}" aria-label="${esc(p.name)}, ${esc(rarityName(id))}. Tap to inspect.">
-              <img src="${esc(meta.art)}" alt="" width="120" height="160" loading="lazy">
-              <span>${esc(p.name)}</span>
-            </button>`;
-          }).join("")}
-        </div>`
+      ? (!opened
+        ? `<button type="button" class="wax-envelope" data-deck-open="${esc(row.email)}" style="--c:${sealColour}" aria-label="Open ${esc(row.name)}'s sealed wax envelope">
+            <span class="wax-envelope-flap" aria-hidden="true"></span>
+            <span class="wax-envelope-seal" aria-hidden="true"><i></i></span>
+            <span class="wax-envelope-copy">
+              <b>${cardsOrdered.length}-card side</b>
+              <i>Sealed wax envelope · tap to open</i>
+            </span>
+          </button>`
+        : `<div class="deck-fan${live ? " is-live" : ""}${cardsOrdered.length === MAX_SQUAD ? " is-six" : ""}" data-deck-fan="${esc(row.email)}" aria-label="${esc(row.name)}'s fanned side">
+            ${webgl ? `<img class="deck-fan-snap" data-deck-snap="${esc(row.email)}" alt="" width="420" height="280"${live ? " hidden" : ""}>` : ""}
+            ${live && webgl ? `<div class="deck-fan-live" data-deck-live="${esc(row.email)}" aria-label="Live 3D fan. Drag to tilt, tap a card to inspect."></div>` : ""}
+            ${(!webgl || !live) ? `<div class="deck-hand${cardsOrdered.length === MAX_SQUAD ? " is-six" : ""}">
+              ${cardsOrdered.map((id) => {
+                const p = person(id);
+                if (!p) return "";
+                const meta = cardMeta(id);
+                const col = teamColour(p.teamId);
+                return `<button type="button" class="deck-card" data-inspect="${id}" data-rarity="${meta.rarity}" style="--c:${col}" aria-label="${esc(p.name)}, ${esc(rarityName(id))}. Tap to inspect.">
+                  <img src="${esc(meta.art)}" alt="" width="120" height="160" loading="lazy">
+                  <span>${esc(p.name)}</span>
+                </button>`;
+              }).join("")}
+            </div>` : ""}
+            <p class="deck-fan-cue">${live ? "Live 3D · tap a champion to open the Loupe" : "Tap the fan to bring it into live 3D"}</p>
+            ${!live ? `<button type="button" class="deck-fan-activate" data-deck-live-btn="${esc(row.email)}">Open live 3D fan</button>` : ""}
+          </div>`)
       : `<p class="deck-waiting">Seated — still picking their team.</p>`;
     return `
       <li class="deck-row">
@@ -359,7 +438,23 @@ export function betsHtml(state, cup, spice, esc) {
         <p id="bet-clock">${esc(clockText)}</p>
       </header>
 
-      ${isDrafting ? `
+      ${inCeremony ? `
+        <div class="pack-stage is-ceremony">
+          <div id="pack-stage-slot" class="pack-stage-slot" aria-label="Sealed foil pouch waiting for your house wax seal."></div>
+          <div class="wax-ceremony" id="wax-ceremony">
+            <p class="wax-kicker">Lock-in ceremony</p>
+            <h3>Press your house seal</h3>
+            <p class="hint">Hold the wax stamp to seal the pouch. The gold strip then tears and your locked side deals into the fan.</p>
+            <button type="button" class="wax-stamp" id="wax-stamp" style="--c:${ceremony.colour}" aria-label="Press and hold to stamp your house wax seal">
+              <i aria-hidden="true"></i>
+              <b>Hold to stamp</b>
+              <em id="wax-stamp-meter" aria-hidden="true"></em>
+            </button>
+            <button type="button" class="ghost" id="wax-tap">Tap to stamp</button>
+          </div>
+          <p class="stage-cue" id="ceremony-cue">Press and hold the wax seal. Tap works too.</p>
+        </div>
+      ` : isDrafting ? `
         ${draftHudHtml}
         <div class="pack-stage${orderedPicks.length ? " is-open" : " is-empty"}">
           <div id="pack-stage-slot" class="pack-stage-slot" aria-label="${orderedPicks.length ? "Your drafted team fanned in 3D. Drag to tilt." : "Empty draft bench. Pick champions below."}">
@@ -376,7 +471,7 @@ export function betsHtml(state, cup, spice, esc) {
       ` : `
         <div class="locked-banner">
           <h3>Your side</h3>
-          <p class="hint">${me?.squad.length === MAX_SQUAD ? "Six-card Wildcard deck locked for the duel." : locked && !hasFullSide ? "The table closed on Boxing Day at 10:00." : "Locked for the duel."} Tap any champion to hold the 3D card in the light.</p>
+          <p class="hint">${me?.squad.length === MAX_SQUAD ? "Six-card Wildcard side locked for Boxing Day." : locked && !hasFullSide ? "The table closed on Boxing Day at 10:00." : "Locked for Boxing Day."} Tap any champion to hold the 3D card in the light.</p>
         </div>
         ${lockedHandHtml}
         ${draftActionsHtml}
@@ -397,7 +492,7 @@ export function betsHtml(state, cup, spice, esc) {
       <div class="table-section">
         <div class="section-head">
           <h3>Everyone's decks</h3>
-          <p class="hint">${rows.length ? `${rows.length} ${rows.length === 1 ? "player" : "players"} seated. Tap any card to inspect in 3D.` : "Decks appear here as everyone locks in."}</p>
+          <p class="hint">${rows.length ? `${rows.length} ${rows.length === 1 ? "player" : "players"} seated. Open a wax envelope, then tap a champion for the 3D Loupe.` : "Decks appear here as everyone locks in."}</p>
         </div>
         ${board}
       </div>
@@ -614,12 +709,48 @@ export function bindBets(root, state, hooks) {
   const currentMe = me();
   const hasFull = Boolean(currentMe && currentMe.squad.length >= SQUAD);
   const draft = loadDraft();
-  const isDrafting = !isLocked() && (!hasFull || draft.editing);
-  const orderedStage = isDrafting ? orderFan(draft.picks) : [];
+  const ceremony = loadCeremony();
+  const inCeremony = Boolean(
+    ceremony
+    && currentMe
+    && ceremony.ids.every((id) => currentMe.squad.includes(id))
+  );
+  const isDrafting = !isLocked() && !inCeremony && (!hasFull || draft.editing);
+  const orderedStage = inCeremony ? ceremony.ids : (isDrafting ? orderFan(draft.picks) : []);
   let activeFocusIdx = orderedStage.length ? Math.floor(orderedStage.length / 2) : 0;
+
+  const finishCeremony = () => {
+    saveCeremony(null);
+    hooks.render();
+  };
+
+  const runTearAndDeal = () => {
+    if (!ceremony) return;
+    saveCeremony({ ...ceremony, phase: "tearing" });
+    const cue = root.querySelector("#ceremony-cue");
+    const panel = root.querySelector("#wax-ceremony");
+    if (panel) panel.hidden = true;
+    if (cue) cue.textContent = prefersReducedMotion() ? "Dealing your locked side…" : "The gold strip tears — dealing your locked side.";
+    if (!gl) {
+      finishCeremony();
+      return;
+    }
+    gl.beginTear(ceremony.ids);
+    const started = performance.now();
+    const waitFan = () => {
+      const mode = gl.stageMode();
+      if (mode === "fan" || performance.now() - started > 2600) {
+        window.setTimeout(finishCeremony, prefersReducedMotion() ? 80 : 720);
+        return;
+      }
+      requestAnimationFrame(waitFan);
+    };
+    requestAnimationFrame(waitFan);
+  };
 
   if (gl) {
     gl.bindSlots(root, (idx, id) => {
+      if (inCeremony) return;
       if (idx === activeFocusIdx) {
         openLoupe(id);
         return;
@@ -627,10 +758,15 @@ export function bindBets(root, state, hooks) {
       activeFocusIdx = idx;
       focusChip(idx);
     });
-    if (isDrafting) {
+    if (inCeremony) {
+      gl.showSealed({ colour: ceremony.colour, ids: ceremony.ids });
+      if (ceremony.phase === "tearing" || ceremony.phase === "deal") runTearAndDeal();
+    } else if (isDrafting) {
       if (orderedStage.length) gl.showPackFan(orderedStage, false);
       else gl.showEmpty();
     }
+  } else if (inCeremony && (ceremony.phase === "tearing" || ceremony.phase === "deal" || prefersReducedMotion())) {
+    finishCeremony();
   }
 
   const toggleDraftCard = (id) => {
@@ -691,7 +827,18 @@ export function bindBets(root, state, hooks) {
     }
     state.league.bettors[email] = next;
     saveDraft(null);
+    if (prefersReducedMotion()) {
+      saveCeremony(null);
+      save();
+      return;
+    }
+    saveCeremony({
+      ids: ordered,
+      phase: "stamp",
+      colour: next.house ? teamColour(next.house) : "#e2b43a"
+    });
     save();
+    window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "instant" : "smooth" });
   };
 
   root.querySelectorAll("[data-draft-toggle]").forEach((btn) => {
@@ -785,7 +932,17 @@ export function bindBets(root, state, hooks) {
       if (pending) existing.squad = pending;
       existing.at = new Date().toISOString();
     }
-    if (pending) saveDraft(null);
+    if (pending) {
+      saveDraft(null);
+      if (!prefersReducedMotion()) {
+        const seated = state.league.bettors[email];
+        saveCeremony({
+          ids: pending,
+          phase: "stamp",
+          colour: seated?.house ? teamColour(seated.house) : "#e2b43a"
+        });
+      }
+    }
     remember(email);
     save();
   });
@@ -904,6 +1061,106 @@ export function bindBets(root, state, hooks) {
     if (e.key === "Escape" && loupe && !loupe.hidden) closeLoupe();
   };
   window.addEventListener("keydown", onKey);
+
+  const stampBtn = root.querySelector("#wax-stamp");
+  const tapStamp = root.querySelector("#wax-tap");
+  const meter = root.querySelector("#wax-stamp-meter");
+  let stampHold = 0;
+  let stampRaf = 0;
+  const setStampUi = (amount) => {
+    gl?.setSealPress(amount);
+    if (meter) meter.style.transform = `scaleX(${amount})`;
+    stampBtn?.classList.toggle("is-pressing", amount > 0.02 && amount < 1);
+  };
+  let stampDone = false;
+  const completeStamp = () => {
+    if (stampDone) return;
+    stampDone = true;
+    stampHold = 0;
+    if (stampRaf) cancelAnimationFrame(stampRaf);
+    stampRaf = 0;
+    setStampUi(1);
+    runTearAndDeal();
+  };
+  const tickStamp = (now) => {
+    if (!stampHold) return;
+    const amount = Math.min(1, (now - stampHold) / 720);
+    setStampUi(amount);
+    if (amount >= 1) {
+      completeStamp();
+      return;
+    }
+    stampRaf = requestAnimationFrame(tickStamp);
+  };
+  stampBtn?.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    stampHold = performance.now();
+    stampRaf = requestAnimationFrame(tickStamp);
+  });
+  const cancelStamp = () => {
+    if (!stampHold) return;
+    stampHold = 0;
+    if (stampRaf) cancelAnimationFrame(stampRaf);
+    stampRaf = 0;
+    setStampUi(0);
+  };
+  stampBtn?.addEventListener("pointerup", cancelStamp);
+  stampBtn?.addEventListener("pointerleave", cancelStamp);
+  stampBtn?.addEventListener("pointercancel", cancelStamp);
+  stampBtn?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      completeStamp();
+    }
+  });
+  tapStamp?.addEventListener("click", completeStamp);
+
+  const paintDeckSnaps = () => {
+    if (!gl) return;
+    root.querySelectorAll("[data-deck-snap]").forEach((img) => {
+      const email = img.dataset.deckSnap;
+      const row = state.league?.bettors?.[email];
+      if (!row?.squad?.length) return;
+      const url = gl.captureFanSnapshot(orderFan(row.squad), 420, 280);
+      if (!url) return;
+      img.src = url;
+      const live = Boolean(img.closest(".deck-fan")?.classList.contains("is-live"));
+      img.hidden = live;
+      if (!live) img.closest(".deck-fan")?.querySelector(".deck-hand")?.setAttribute("hidden", "");
+    });
+  };
+  if (gl) {
+    requestAnimationFrame(() => window.setTimeout(paintDeckSnaps, 240));
+    window.setTimeout(paintDeckSnaps, 1400);
+  }
+
+  root.querySelectorAll("[data-deck-open]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const email = btn.dataset.deckOpen;
+      const ui = loadDeckUi();
+      if (!ui.opened.includes(email)) ui.opened.push(email);
+      ui.live = email;
+      saveDeckUi(ui);
+      hooks.render();
+    });
+  });
+
+  root.querySelectorAll("[data-deck-live-btn]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const ui = loadDeckUi();
+      ui.live = btn.dataset.deckLiveBtn;
+      if (!ui.opened.includes(ui.live)) ui.opened.push(ui.live);
+      saveDeckUi(ui);
+      hooks.render();
+    });
+  });
+
+  const liveFan = root.querySelector("[data-deck-live]");
+  if (gl && liveFan) {
+    const email = liveFan.dataset.deckLive;
+    const squad = state.league?.bettors?.[email]?.squad || [];
+    gl.bindMiniFan(liveFan, orderFan(squad), (_idx, id) => openLoupe(id));
+  }
 
   root.querySelector("#finale-open")?.addEventListener("click", () => hooks.openFinale());
 
