@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="css/home.css?v=26">
   <link rel="stylesheet" href="css/stage.css?v=16">
   <link rel="stylesheet" href="css/bets.css?v=12">
-  <link rel="stylesheet" href="css/gallery.css?v=1">
+  <link rel="stylesheet" href="css/gallery.css?v=2">
   <link rel="stylesheet" href="css/wrapped.css?v=4">
 </head>
 <body>
@@ -196,17 +196,18 @@
   <dialog id="wall-cam" aria-label="Camera" closedby="any">
     <video id="wall-video" playsinline autoplay muted></video>
     <canvas id="wall-stage"></canvas>
+    <canvas id="wall-ar" aria-hidden="true"></canvas>
+    <div id="wall-flash" class="wall-flash" hidden></div>
+    <p id="wall-ar-load" class="wall-ar-load" hidden>Loading AR tracker...</p>
+    <p id="wall-face-hint" class="wall-face-hint" hidden>Point at a face</p>
     <p id="wall-cam-note"></p>
-    <div class="wall-fx" role="group" aria-label="Effects">
-      <button type="button" data-effect="clear" aria-pressed="false">Clear</button>
-      <button type="button" data-effect="snow" aria-pressed="true">Snow</button>
-      <button type="button" data-effect="lights" aria-pressed="false">Lights</button>
-      <button type="button" data-effect="santa" aria-pressed="false">Santa</button>
-      <button type="button" data-effect="antlers" aria-pressed="false">Antlers</button>
-      <button type="button" data-effect="postcard" aria-pressed="false">Postcard</button>
-      <button type="button" data-effect="dusk" aria-pressed="false">Dusk</button>
-      <button type="button" data-effect="stars" aria-pressed="false">Stars</button>
+    <div class="wall-cam-meta">
+      <span id="wall-mirror-ind">Front · mirrored</span>
+      <span id="wall-face-count" hidden></span>
+      <button type="button" id="wall-mark" hidden aria-pressed="true">Mark on</button>
     </div>
+    <p id="wall-filter-name" class="wall-filter-name">Clean Studio</p>
+    <div class="wall-fx" id="wall-fx" role="listbox" aria-label="AR filters"></div>
     <div class="wall-bar">
       <button type="button" class="ghost" id="wall-flip">Flip</button>
       <button type="button" id="wall-shutter" autofocus>Take</button>
@@ -215,7 +216,10 @@
     <form class="wall-close" method="dialog"><button value="close">Close</button></form>
     <input id="wall-file-input" type="file" accept="image/*" hidden>
     <div id="wall-review" hidden>
-      <img id="wall-still" alt="">
+      <div class="wall-still-wrap">
+        <img id="wall-still" alt="">
+        <button type="button" class="wall-dl-png" id="wall-still-dl">Download PNG</button>
+      </div>
       <label for="wall-who">Who</label>
       <select id="wall-who"></select>
       <label for="wall-find">Find</label>
@@ -229,13 +233,16 @@
 
   <dialog id="wall-look" class="liquid" aria-labelledby="wall-look-title" closedby="any">
     <h1 id="wall-look-title"></h1>
-    <img id="wall-look-img" alt="">
+    <div class="wall-still-wrap">
+      <img id="wall-look-img" alt="">
+      <button type="button" class="wall-dl-png" id="wall-dl-png">Download PNG</button>
+    </div>
     <form method="dialog">
       <button type="button" id="wall-save">Save</button>
       <button class="ghost" value="close" autofocus>Close</button>
     </form>
   </dialog>
 
-  <script type="module" src="js/app.js?v=74"></script>
+  <script type="module" src="js/app.js?v=75"></script>
 </body>
 </html>

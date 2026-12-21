@@ -2,18 +2,9 @@ import { players, teamById } from "./house.js?v=16";
 import { finds } from "./finds.js?v=1";
 import { cleanGallery } from "./store.js?v=21";
 import { savePhoto, loadPhoto } from "./cloud.js?v=2";
+import { FILTERS, createArEngine } from "./ar-filters.js?v=1";
 
 const SHOOTER = "ce-shooter";
-const EFFECTS = [
-  ["clear", "Clear"],
-  ["snow", "Snow"],
-  ["lights", "Lights"],
-  ["santa", "Santa"],
-  ["antlers", "Antlers"],
-  ["postcard", "Postcard"],
-  ["dusk", "Dusk"],
-  ["stars", "Stars"]
-];
 
 const photos = new Map();
 let io = null;
@@ -207,10 +198,34 @@ function saveBlob(blob, name) {
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
+function downloadCanvasPng(canvas, name) {
+  if (!canvas) return;
+  canvas.toBlob((blob) => {
+    if (blob) saveBlob(blob, name);
+  }, "image/png");
+}
+
+async function downloadImagePng(img, name) {
+  if (!img?.src) return;
+  const canvas = document.createElement("canvas");
+  const paint = canvas.getContext("2d");
+  const ready = img.complete && img.naturalWidth ? img : await new Promise((resolve, reject) => {
+    const copy = new Image();
+    copy.onload = () => resolve(copy);
+    copy.onerror = reject;
+    copy.src = img.src;
+  });
+  canvas.width = ready.naturalWidth || ready.width;
+  canvas.height = ready.naturalHeight || ready.height;
+  paint.drawImage(ready, 0, 0);
+  downloadCanvasPng(canvas, name);
+}
+
 export function installWall(getState, hooks) {
   const dialog = document.querySelector("#wall-cam");
   const video = document.querySelector("#wall-video");
   const stage = document.querySelector("#wall-stage");
+  const overlay = document.querySelector("#wall-ar");
   const note = document.querySelector("#wall-cam-note");
   const review = document.querySelector("#wall-review");
   const stillImg = document.querySelector("#wall-still");
@@ -218,26 +233,76 @@ export function installWall(getState, hooks) {
   const findSelect = document.querySelector("#wall-find");
   const post = document.querySelector("#wall-post");
   const fileInput = document.querySelector("#wall-file-input");
-  if (!dialog || !video || !stage || !who) return;
-  const ctx = stage.getContext("2d");
+  const carousel = document.querySelector("#wall-fx");
+  const filterName = document.querySelector("#wall-filter-name");
+  const loadPill = document.querySelector("#wall-ar-load");
+  const faceHint = document.querySelector("#wall-face-hint");
+  const mirrorInd = document.querySelector("#wall-mirror-ind");
+  const faceCount = document.querySelector("#wall-face-count");
+  const markBtn = document.querySelector("#wall-mark");
+  const flash = document.querySelector("#wall-flash");
+  if (!dialog || !video || !stage || !who || !overlay) return;
+  const engine = createArEngine({ stage, overlay });
   let stream = null;
   let facing = "user";
-  let effect = "snow";
-  let frame = 0;
+  let filterId = "studio";
   let loop = 0;
-  let boxes = [];
-  let detecting = false;
   let still = null;
   let flakes = [];
   let camPaused = document.hidden;
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let watermark = true;
+  let nameTimer = 0;
 
   who.innerHTML = `<option value="">Who</option>${players().map((player) => {
     const team = teamById(player.teamId);
     return `<option value="${player.id}">${player.name} · ${team?.name || ""}</option>`;
   }).join("")}`;
 
+  if (carousel) {
+    carousel.innerHTML = FILTERS.map((filter) => `
+      <button type="button" class="wall-filter" data-filter="${filter.id}" aria-pressed="${filter.id === filterId ? "true" : "false"}" aria-label="${filter.name}">
+        <i style="--a:${filter.swatch[0]};--b:${filter.swatch[1]}"></i>
+        <span>${filter.short}</span>
+      </button>`).join("");
+  }
+
   const say = (text) => { if (note) note.textContent = text || ""; };
+
+  function paintHud() {
+    const status = engine.getStatus();
+    if (loadPill) loadPill.hidden = !status.loading;
+    if (faceHint) {
+      faceHint.hidden = !status.hint;
+      faceHint.textContent = status.hint || "";
+    }
+    if (status.error && note && !note.textContent) say(status.error);
+    if (mirrorInd) mirrorInd.textContent = facing === "user" ? "Front · mirrored" : "Rear camera";
+    if (faceCount) {
+      faceCount.hidden = status.faces < 2;
+      faceCount.textContent = `${status.faces} faces`;
+    }
+    if (markBtn) markBtn.hidden = filterId !== "chiaro";
+  }
+
+  function showFilterName(name) {
+    if (!filterName) return;
+    filterName.textContent = name;
+    filterName.classList.add("is-on");
+    clearTimeout(nameTimer);
+    nameTimer = setTimeout(() => filterName.classList.remove("is-on"), 1400);
+  }
+
+  function pickFilter(id) {
+    filterId = FILTERS.some((item) => item.id === id) ? id : "studio";
+    engine.setFilter(filterId);
+    carousel?.querySelectorAll("[data-filter]").forEach((button) => {
+      button.setAttribute("aria-pressed", button.dataset.filter === filterId ? "true" : "false");
+    });
+    const filter = FILTERS.find((item) => item.id === filterId);
+    showFilterName(filter?.name || "Clean Studio");
+    paintHud();
+  }
 
   function stopStream() {
     cancelAnimationFrame(loop);
@@ -245,6 +310,7 @@ export function installWall(getState, hooks) {
     stream?.getTracks().forEach((track) => track.stop());
     stream = null;
     video.srcObject = null;
+    engine.reset();
   }
 
   function onCamVis() {
@@ -269,140 +335,25 @@ export function installWall(getState, hooks) {
       stage.width = width;
       stage.height = height;
     }
+    engine.fitOverlay();
   }
 
-  function drawSource(source, mirror) {
-    const sw = source.videoWidth || source.naturalWidth || source.width;
-    const sh = source.videoHeight || source.naturalHeight || source.height;
-    if (!sw || !sh) return false;
-    const scale = Math.max(stage.width / sw, stage.height / sh);
-    const dw = sw * scale;
-    const dh = sh * scale;
-    const dx = (stage.width - dw) / 2;
-    const dy = (stage.height - dh) / 2;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, stage.width, stage.height);
-    ctx.save();
-    if (mirror) {
-      ctx.translate(stage.width, 0);
-      ctx.scale(-1, 1);
-    }
-    ctx.drawImage(source, dx, dy, dw, dh);
-    ctx.restore();
-    return true;
-  }
-
-  function faceBoxes(source, mirror) {
-    const sw = source.videoWidth || source.naturalWidth || source.width;
-    const sh = source.videoHeight || source.naturalHeight || source.height;
-    if (!boxes.length) {
-      return [{
-        x: stage.width * 0.28,
-        y: stage.height * 0.2,
-        w: stage.width * 0.44,
-        h: stage.height * 0.3
-      }];
-    }
-    const scale = Math.max(stage.width / sw, stage.height / sh);
-    const dx = (stage.width - sw * scale) / 2;
-    const dy = (stage.height - sh * scale) / 2;
-    return boxes.map((box) => {
-      let x = dx + box.x * scale;
-      const y = dy + box.y * scale;
-      const w = box.width * scale;
-      const h = box.height * scale;
-      if (mirror) x = stage.width - (x + w);
-      return { x, y, w, h };
-    });
-  }
-
-  function paintEffect(source, mirror, dt = 0.016) {
-    const width = stage.width;
-    const height = stage.height;
-    if (effect === "dusk") {
-      ctx.fillStyle = "rgba(176, 72, 28, 0.2)";
-      ctx.fillRect(0, 0, width, height);
-    }
-    if (effect === "snow" || effect === "stars") {
-      if (!flakes.length) {
-        flakes = Array.from({ length: 48 }, () => ({
-          x: Math.random(),
-          y: Math.random(),
-          r: 1 + Math.random() * 2.4,
-          s: 0.15 + Math.random() * 0.45
-        }));
-      }
-      if (!reduce) {
-        const step = dt * 0.24;
-        for (const flake of flakes) {
-          flake.y += flake.s * step;
-          if (flake.y > 1) flake.y = 0;
-        }
-      }
-      ctx.fillStyle = effect === "stars" ? "rgba(247, 241, 223, 0.85)" : "rgba(255,255,255,0.9)";
-      for (const flake of flakes) {
-        ctx.beginPath();
-        ctx.arc(flake.x * width, flake.y * height, flake.r * (width / 390), 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    if (effect === "lights") {
-      const bulbs = ["#d4534c", "#e2b43a", "#1f9a90", "#f7f1df"];
-      for (let i = 0; i < 10; i += 1) {
-        ctx.fillStyle = bulbs[i % bulbs.length];
-        ctx.beginPath();
-        ctx.arc(width * (0.08 + i * 0.09), height * 0.06, width * 0.018, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    if (effect === "santa" || effect === "antlers") {
-      for (const box of faceBoxes(source, mirror)) {
-        if (effect === "santa") drawHat(ctx, box);
-        else drawAntlers(ctx, box);
-      }
-    }
-    if (effect === "postcard") {
-      ctx.strokeStyle = "#f4ead2";
-      ctx.lineWidth = Math.max(12, width * 0.03);
-      ctx.strokeRect(width * 0.04, height * 0.04, width * 0.92, height * 0.92);
-      ctx.fillStyle = "#f4ead2";
-      ctx.font = `${Math.round(width * 0.045)}px Fraunces, Georgia, serif`;
-      ctx.textAlign = "center";
-      ctx.fillText("Port Edward", width / 2, height * 0.9);
-    }
-  }
-
-  async function detect(source) {
-    if (detecting || !("FaceDetector" in window)) return;
-    if (effect !== "santa" && effect !== "antlers") return;
-    detecting = true;
-    try {
-      const detector = detect.detector || (detect.detector = new window.FaceDetector({ fastMode: true, maxDetectedFaces: 4 }));
-      boxes = await detector.detect(source);
-    } catch {
-      boxes = [];
-    }
-    detecting = false;
-  }
-
-  let lastCamNow = 0;
   function tick(now) {
     if (camPaused || document.hidden) return;
     loop = requestAnimationFrame(tick);
-    const dt = lastCamNow ? Math.min(0.05, Math.max(0.001, (now - lastCamNow) * 0.001)) : 0.016;
-    lastCamNow = now;
     if (review && !review.hidden) return;
     fit();
-    const mirror = facing === "user";
-    if (!drawSource(video, mirror)) return;
-    paintEffect(video, mirror, dt);
-    frame += 1;
-    if (frame % 8 === 0) detect(video);
+    engine.renderLive({ video, mirror: facing === "user", now });
+    paintHud();
   }
 
   async function start() {
     stopStream();
     say("");
+    pickFilter(filterId);
+    engine.ensureLoaded().then(() => paintHud());
+    paintHud();
+    fit();
     if (!navigator.mediaDevices?.getUserMedia) {
       say("This phone has no camera here. Use Album.");
       return;
@@ -414,13 +365,13 @@ export function installWall(getState, hooks) {
       });
     } catch {
       say("The camera stayed shut. Use Album.");
+      fit();
       return;
     }
     video.srcObject = stream;
     video.muted = true;
     video.playsInline = true;
     try { await video.play(); } catch { /* the canvas waits for a frame */ }
-    lastCamNow = 0;
     loop = requestAnimationFrame(tick);
   }
 
@@ -435,23 +386,27 @@ export function installWall(getState, hooks) {
   }
 
   function freezeFromStage() {
-    still = document.createElement("canvas");
-    still.width = stage.width;
-    still.height = stage.height;
-    still.getContext("2d").drawImage(stage, 0, 0);
-    if (stillImg) stillImg.src = still.toDataURL("image/jpeg", 0.86);
+    still = engine.capture();
+    if (stillImg) stillImg.src = still.toDataURL("image/jpeg", 0.9);
+    if (flash) {
+      flash.hidden = false;
+      flash.classList.remove("is-on");
+      void flash.offsetWidth;
+      flash.classList.add("is-on");
+      setTimeout(() => { flash.hidden = true; flash.classList.remove("is-on"); }, 280);
+    }
     showReview();
   }
 
-  dialog.querySelectorAll("[data-effect]").forEach((button) => {
-    button.addEventListener("click", () => {
-      effect = button.dataset.effect;
-      flakes = [];
-      boxes = [];
-      dialog.querySelectorAll("[data-effect]").forEach((other) => {
-        other.setAttribute("aria-pressed", other === button ? "true" : "false");
-      });
-    });
+  carousel?.querySelectorAll("[data-filter]").forEach((button) => {
+    button.addEventListener("click", () => pickFilter(button.dataset.filter));
+  });
+
+  markBtn?.addEventListener("click", () => {
+    watermark = !watermark;
+    engine.setWatermark(watermark);
+    markBtn.setAttribute("aria-pressed", watermark ? "true" : "false");
+    markBtn.textContent = watermark ? "Mark on" : "Mark off";
   });
 
   document.querySelector("#wall-shutter")?.addEventListener("click", () => freezeFromStage());
@@ -465,6 +420,9 @@ export function installWall(getState, hooks) {
     if (review) review.hidden = true;
     if (stillImg) stillImg.removeAttribute("src");
   });
+  document.querySelector("#wall-still-dl")?.addEventListener("click", () => {
+    downloadCanvasPng(still, "caribbean-estates-ar.png");
+  });
   fileInput?.addEventListener("change", () => {
     const file = fileInput.files?.[0];
     fileInput.value = "";
@@ -473,11 +431,8 @@ export function installWall(getState, hooks) {
     const url = URL.createObjectURL(file);
     img.onload = async () => {
       fit();
-      drawSource(img, false);
-      boxes = [];
-      await detect(img);
-      drawSource(img, false);
-      paintEffect(img, false);
+      await engine.ensureLoaded();
+      await engine.renderStill(img);
       freezeFromStage();
       URL.revokeObjectURL(url);
     };
@@ -543,47 +498,21 @@ export function installWall(getState, hooks) {
     saveBlob(await response.blob(), `${title.replace(/[^\w]+/g, "-")}.jpg`);
   });
 
+  document.querySelector("#wall-dl-png")?.addEventListener("click", async () => {
+    const title = document.querySelector("#wall-look-title")?.textContent || "photo";
+    const img = document.querySelector("#wall-look-img");
+    try {
+      await downloadImagePng(img, `${title.replace(/[^\w]+/g, "-")}.png`);
+    } catch {
+      /* keep the lightbox open */
+    }
+  });
+
   hooks.openCamera = () => {
     if (review) review.hidden = true;
     if (!dialog.open) dialog.showModal();
     start();
   };
-}
-
-function drawHat(ctx, box) {
-  const cx = box.x + box.w / 2;
-  const brim = box.y + box.h * 0.08;
-  ctx.fillStyle = "#c53636";
-  ctx.beginPath();
-  ctx.moveTo(cx - box.w * 0.42, brim);
-  ctx.lineTo(cx + box.w * 0.28, brim);
-  ctx.quadraticCurveTo(cx + box.w * 0.05, brim - box.h * 0.72, cx - box.w * 0.02, brim);
-  ctx.fill();
-  ctx.fillStyle = "#f7f1df";
-  ctx.fillRect(cx - box.w * 0.5, brim - box.h * 0.04, box.w * 0.9, box.h * 0.1);
-  ctx.beginPath();
-  ctx.arc(cx + box.w * 0.22, brim - box.h * 0.62, box.w * 0.1, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-function drawAntlers(ctx, box) {
-  const cx = box.x + box.w / 2;
-  const top = box.y + box.h * 0.05;
-  ctx.strokeStyle = "#6b3a22";
-  ctx.lineWidth = Math.max(3, box.w * 0.035);
-  ctx.lineCap = "round";
-  for (const side of [-1, 1]) {
-    ctx.beginPath();
-    ctx.moveTo(cx + side * box.w * 0.12, top + box.h * 0.08);
-    ctx.quadraticCurveTo(cx + side * box.w * 0.55, top - box.h * 0.05, cx + side * box.w * 0.48, top - box.h * 0.42);
-    ctx.moveTo(cx + side * box.w * 0.28, top - box.h * 0.12);
-    ctx.lineTo(cx + side * box.w * 0.46, top - box.h * 0.28);
-    ctx.stroke();
-  }
-  ctx.fillStyle = "#c53636";
-  ctx.beginPath();
-  ctx.arc(cx, box.y + box.h * 0.62, box.w * 0.06, 0, Math.PI * 2);
-  ctx.fill();
 }
 
 function canvasBlob(source, width, quality) {
