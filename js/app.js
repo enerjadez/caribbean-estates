@@ -3,7 +3,7 @@ import { wordForDate } from "./words.js";
 import { rankEntries, formatPoints } from "./score.js";
 import { loadState, saveState, emptyState, sharedBoard, applyShared, mergeBoards } from "./store.js?v=20";
 import { pullBoard, pushBoard } from "./cloud.js?v=2";
-import { wallHtml, bindWall, installWall, wallSpice } from "./gallery.js?v=7";
+import { wallHtml, bindWall, installWall, wallSpice } from "./gallery.js?v=8";
 import { mountStage, stopStage, toggleStage, stageIsPaused, playGift, stopGift, heroOf } from "./show.js?v=5";
 import { betsHtml, bindBets, finaleHtml } from "./bets.js?v=12";
 import { mountTokens, stopTokens, stopPack } from "./tokens.js?v=18";
