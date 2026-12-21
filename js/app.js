@@ -9,11 +9,11 @@ import { betsHtml, bindBets, finaleHtml } from "./bets.js?v=13";
 import { mountTokens, stopTokens, stopPack } from "./tokens.js?v=18";
 import { mountCurtainCloth, stopCurtain } from "./curtain.js?v=2";
 import { isLocked } from "./league.js?v=6";
-import { mountSpin } from "./spin.js?v=3";
+import { mountSpin } from "./spin.js?v=5";
 
 const PIN = "0000";
 const QUESTS_LOCKED = true;
-const view = { page: "home", gameId: null, group: "All", query: "", tags: [], night: false, preset: "all", voter: null, reading: null, poster: "", letterDraft: "", letterStatus: "", dropping: false, addTags: [], addCustomTag: "", addStatus: "", jackpotId: null };
+const view = { page: "home", gameId: null, group: "All", query: "", tags: [], night: false, preset: "all", voter: null, reading: null, poster: "", letterDraft: "", letterStatus: "", dropping: false, addTags: [], addCustomTag: "", addStatus: "", jackpotId: null, expandedId: null, moreTags: false };
 const drafts = { games: {}, spirit: null, pose: {} };
 let state = loadState();
 let base = sharedBoard(state);
@@ -458,17 +458,25 @@ function presetOn(preset) {
   return view.preset === preset.id;
 }
 
+function rowTags(game) {
+  const preferred = ["silly", "no-props", "all-ages", "quick", "chill"];
+  const tags = game.tags || [];
+  const picked = preferred.filter((tag) => tags.includes(tag)).slice(0, 2);
+  return (picked.length ? picked : tags.slice(0, 2)).map(tagLabel);
+}
+
 function gamesHtml() {
   const pool = catalog();
+  const extraTags = tagChoices.filter((tag) => !tagPresets.some((preset) => (preset.tags || []).includes(tag)));
   return `
-    <section aria-labelledby="games-title">
+    <section class="games-page" aria-labelledby="games-title">
       <h2 id="games-title">Play</h2>
-      <p class="lede">Pick any game. Write what each team did. The cup updates from those scores.</p>
+      <p class="lede">Pick a game, or spin for five.</p>
       ${leadersHtml()}
-      <search class="search">
+      <search class="search games-search">
         <form id="game-find" aria-labelledby="games-title">
-          <label for="game-search">Find a game</label>
-          <input id="game-search" type="search" name="q" value="${esc(view.query)}" enterkeyhint="search" placeholder="Title, rules, category, or tag" autocomplete="off">
+          <label class="sr-only" for="game-search">Find a game</label>
+          <input id="game-search" type="search" name="q" value="${esc(view.query)}" enterkeyhint="search" placeholder="Search games" autocomplete="off">
         </form>
       </search>
       <div class="chips" role="toolbar" aria-label="Game groups">
@@ -476,15 +484,26 @@ function gamesHtml() {
       </div>
       <div class="chips tag-chips" role="toolbar" aria-label="Game tags">
         ${tagPresets.map((preset) => `<button class="chip ${presetOn(preset) ? "on" : ""}" type="button" data-preset="${esc(preset.id)}" aria-pressed="${presetOn(preset)}">${esc(preset.label)}</button>`).join("")}
-        ${tagChoices.filter((tag) => !tagPresets.some((preset) => (preset.tags || []).includes(tag))).map((tag) => `<button class="chip ${view.tags.includes(tag) ? "on" : ""}" type="button" data-tag="${esc(tag)}" aria-pressed="${view.tags.includes(tag)}">${esc(tagLabel(tag))}</button>`).join("")}
+        <button class="chip ${view.moreTags ? "on" : ""}" type="button" id="more-tags" aria-expanded="${view.moreTags}">More</button>
       </div>
+      ${view.moreTags ? `<div class="chips tag-chips" role="toolbar" aria-label="More tags">${extraTags.map((tag) => `<button class="chip ${view.tags.includes(tag) ? "on" : ""}" type="button" data-tag="${esc(tag)}" aria-pressed="${view.tags.includes(tag)}">${esc(tagLabel(tag))}</button>`).join("")}</div>` : ""}
       <div class="game-tools">
         <p class="game-count" id="game-count" role="status">${pool.length} games</p>
-        <button class="spin-btn" type="button" id="surprise-game">Spin for a Game</button>
-        <button class="gold" type="button" id="add-game-open">+ Add Game</button>
+        <button class="spin-btn" type="button" id="surprise-game">Spin</button>
+        <button class="ghost" type="button" id="add-game-open">Add Game</button>
       </div>
       <ul class="library">
-        ${pool.map((game) => `<li data-game-row="${esc(game.id)}" class="${view.jackpotId === game.id ? "is-jackpot" : ""}"><button type="button" data-open="${esc(game.id)}"><b>${esc(game.name)}</b><span>${esc(game.blurb)}</span><i class="game-meta">${esc(game.group)}${game.custom ? " · House original" : ""} · ${(game.tags || []).slice(0, 3).map(tagLabel).join(" · ")}</i><em>${gamePlayed(game.id) ? "Scores in" : "Play"}</em></button></li>`).join("")}
+        ${pool.map((game) => {
+          const open = view.expandedId === game.id;
+          return `<li data-game-row="${esc(game.id)}" class="${view.jackpotId === game.id ? "is-jackpot" : ""}${open ? " is-open" : ""}">
+            <button type="button" data-expand="${esc(game.id)}" aria-expanded="${open}">
+              <b>${esc(game.name)}</b>
+              <span class="row-tags">${esc(game.group)}${rowTags(game).length ? ` · ${rowTags(game).join(" · ")}` : ""}</span>
+              <i aria-hidden="true">${open ? "˅" : "›"}</i>
+            </button>
+            ${open ? `<div class="game-expand"><p>${esc(game.blurb)}</p><p class="rules">${esc(game.how)}</p><button class="gold" type="button" data-open="${esc(game.id)}">${gamePlayed(game.id) ? "Scores in" : "Open game"}</button></div>` : ""}
+          </li>`;
+        }).join("")}
       </ul>
       <p class="hint" id="game-empty" hidden>Nothing in the library matches that.</p>
     </section>
@@ -1258,12 +1277,14 @@ function jumpToSpunGame(id) {
   view.page = "games";
   view.gameId = null;
   view.jackpotId = id;
+  view.expandedId = id;
   render();
 }
 
 const spinHouse = mountSpin({
   filtered: () => filteredGames(),
   all: () => catalog(),
+  find: (id) => findGame(id),
   jump: jumpToSpunGame
 });
 
@@ -1739,6 +1760,17 @@ document.addEventListener("click", (event) => {
   if (open) {
     view.page = "game";
     view.gameId = open.dataset.open;
+    render();
+    return;
+  }
+  const expand = event.target.closest("[data-expand]");
+  if (expand && view.page === "games") {
+    view.expandedId = view.expandedId === expand.dataset.expand ? null : expand.dataset.expand;
+    render();
+    return;
+  }
+  if (event.target.id === "more-tags") {
+    view.moreTags = !view.moreTags;
     render();
     return;
   }

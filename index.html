@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,650&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=25">
+  <link rel="stylesheet" href="css/app.css?v=28">
   <link rel="stylesheet" href="css/home.css?v=25">
   <link rel="stylesheet" href="css/stage.css?v=15">
   <link rel="stylesheet" href="css/bets.css?v=9">
@@ -102,26 +102,21 @@
   </dialog>
 
   <dialog id="spin-dialog" class="spin-dialog" aria-labelledby="spin-title" closedby="any">
-    <p class="kicker">Party Olympics</p>
-    <h2 id="spin-title">The house spin</h2>
-    <div class="spin-scope" role="group" aria-label="Spin pool">
-      <button class="chip" type="button" id="spin-scope-filter">Current filter</button>
-      <button class="chip" type="button" id="spin-scope-all">All games</button>
-    </div>
-    <div class="spin-stage">
-      <canvas id="spin-canvas" aria-hidden="true"></canvas>
-      <canvas id="spin-confetti" aria-hidden="true"></canvas>
-    </div>
-    <p class="hint" id="spin-status" role="status">Tap Spin. The drum respects the pool you choose.</p>
-    <div id="spin-winner" class="spin-winner" hidden></div>
-    <div class="actions spin-actions">
-      <button class="spin-btn" type="button" id="spin-go">Spin</button>
-      <button class="ghost" type="button" id="spin-again" hidden>Spin Again</button>
-      <button class="ghost" type="button" id="spin-three">Pull 3 Suggestions</button>
-      <button class="gold" type="button" id="spin-jump" hidden>Open / Jump to Game</button>
+    <div class="spin-head">
+      <h2 id="spin-title">Spin</h2>
       <form method="dialog">
-        <button class="ghost" value="close">Close</button>
+        <button class="spin-close" value="close" aria-label="Close">Close</button>
       </form>
+    </div>
+    <div class="spin-scope" role="group" aria-label="Spin pool">
+      <button class="chip" type="button" id="spin-scope-all">All 94 Games</button>
+      <button class="chip" type="button" id="spin-scope-filter" hidden>Current Filter</button>
+    </div>
+    <div id="spin-slots" class="spin-slots" aria-live="polite"></div>
+    <div id="spin-detail" class="spin-detail" hidden></div>
+    <p class="hint" id="spin-status" role="status"></p>
+    <div class="spin-actions">
+      <button class="spin-btn" type="button" id="spin-again" hidden>Spin Again</button>
     </div>
   </dialog>
 
@@ -210,6 +205,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="js/app.js?v=69"></script>
+  <script type="module" src="js/app.js?v=71"></script>
 </body>
 </html>
