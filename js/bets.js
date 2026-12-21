@@ -13,8 +13,22 @@ const ME = "ce-bettor";
 const DRAFT_STORE = "ce-draft-v2";
 const CEREMONY_STORE = "ce-lock-ceremony";
 const DECK_UI_STORE = "ce-deck-ui";
+const RARITY_FILTERS = ["all", "ultra", "elder", "s", "rare", "wild", "common"];
+const RARITY_PILL = {
+  all: "All",
+  ultra: "Ultra",
+  elder: "Elder",
+  s: "S",
+  rare: "Rare",
+  wild: "Wild",
+  common: "Common"
+};
+
 let justLockedStamp = false;
 let activeFinale = null;
+let lastSeated = [];
+let lastWildOpen = false;
+let showcaseId = "";
 
 function squadSealHouse(bettor) {
   if (bettor?.house && teamById(bettor.house)) return bettor.house;
@@ -53,16 +67,21 @@ function remember(email) {
   } catch { /* private mode */ }
 }
 
+function emptyDraft() {
+  return { picks: [], editing: false, filter: "all", rarity: "all", pendingLock: null };
+}
+
 function loadDraft() {
   try {
     const raw = sessionStorage.getItem(DRAFT_STORE);
-    if (!raw) return { picks: [], editing: false, filter: "all", pendingLock: null };
+    if (!raw) return emptyDraft();
     const parsed = JSON.parse(raw);
     const known = new Set(players().map((p) => p.id));
     const picks = Array.isArray(parsed?.picks)
       ? [...new Set(parsed.picks.filter((id) => known.has(id)))]
       : [];
     const filter = parsed?.filter === "all" || teamById(parsed?.filter) ? parsed.filter : "all";
+    const rarity = RARITY_FILTERS.includes(parsed?.rarity) ? parsed.rarity : "all";
     const pendingLock = Array.isArray(parsed?.pendingLock)
       ? [...new Set(parsed.pendingLock.filter((id) => known.has(id)))]
       : null;
@@ -70,10 +89,11 @@ function loadDraft() {
       picks,
       editing: Boolean(parsed?.editing),
       filter,
+      rarity,
       pendingLock
     };
   } catch {
-    return { picks: [], editing: false, filter: "all", pendingLock: null };
+    return emptyDraft();
   }
 }
 
@@ -149,8 +169,35 @@ function rarityName(id) {
   return "Common";
 }
 
+function rarityShort(rarity) {
+  if (rarity === "ultra") return "Ultra";
+  if (rarity === "s") return "S rank";
+  if (rarity === "rare") return "Rare";
+  if (rarity === "elder") return "Elder";
+  if (rarity === "wild") return "Wild";
+  return "Common";
+}
+
+function shortMult(id) {
+  const meta = cardMeta(id);
+  if (meta.rarity === "ultra") return "×1.5";
+  if (meta.rarity === "s") return "×1.25";
+  if (id === "mahi") return "×1.2+3";
+  if (id === "thatha") return "×2";
+  if (meta.rarity === "wild") return "×1.15";
+  return "×1";
+}
+
 function teamColour(id) {
   return teamById(id)?.colour || "#e2b43a";
+}
+
+function prefersReduce() {
+  try {
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  } catch {
+    return false;
+  }
 }
 
 function buildRosterMap() {
@@ -175,6 +222,31 @@ function buildRosterMap() {
     }
   }
   return map;
+}
+
+function squadBreakdown(picks) {
+  const houses = teams.map((team) => ({
+    id: team.id,
+    name: team.name,
+    colour: team.colour,
+    count: picks.filter((id) => person(id)?.teamId === team.id).length
+  })).filter((row) => row.count);
+  const highlights = [];
+  const seen = new Set();
+  for (const id of picks) {
+    const rarity = cardMeta(id).rarity;
+    if ((rarity === "ultra" || rarity === "elder" || rarity === "wild") && !seen.has(rarity)) {
+      seen.add(rarity);
+      highlights.push(rarity);
+    }
+  }
+  const mults = picks.map((id) => ({
+    id,
+    name: person(id)?.name || id,
+    rarity: cardMeta(id).rarity,
+    mult: cardMeta(id).mult
+  }));
+  return { houses, highlights, mults };
 }
 
 // Check if adding champion `id` fits within 10-pt budget, 5/6 slot cap, and leaves >= 1 pt per required open slot
@@ -222,6 +294,139 @@ function fallbackCardHtml(id, esc) {
     </span>`;
 }
 
+function rarityBadgeHtml(id, esc) {
+  const rarity = cardMeta(id).rarity;
+  if (rarity === "common") return "";
+  return `<span class="rarity-badge" data-rarity="${rarity}">${esc(rarityShort(rarity))}</span>`;
+}
+
+function coinTrayHtml(leftPts, usedPts) {
+  const coins = Array.from({ length: BANK }, (_, i) => {
+    const spent = i >= leftPts;
+    return `<i class="purse-coin${spent ? " is-spent" : " is-full"}" aria-hidden="true"><b>${i + 1}</b></i>`;
+  }).join("");
+  return `
+    <div class="coin-tray" aria-label="Coin purse, ${leftPts} of ${BANK} remaining">
+      <span class="draft-label">Coin purse</span>
+      <div class="purse-coins">${coins}</div>
+      <p class="purse-tally"><b>${leftPts}</b> left · <span>${usedPts} spent</span></p>
+    </div>`;
+}
+
+function squadPowerHtml(picks, esc) {
+  const { houses, highlights, mults } = squadBreakdown(picks);
+  const houseBadges = houses.length
+    ? houses.map((row) => `<span class="power-house" style="--c:${row.colour}"><i></i>${esc(row.name)} ×${row.count}</span>`).join("")
+    : `<span class="power-empty">No houses seated yet</span>`;
+  const highlightBadges = highlights.length
+    ? highlights.map((rarity) => `<span class="power-hi" data-rarity="${rarity}">${esc(rarityShort(rarity))}</span>`).join("")
+    : "";
+  const multRows = mults.length
+    ? `<ul class="power-mults">${mults.map((row) => `<li data-rarity="${row.rarity}"><b>${esc(row.name)}</b><span>${esc(row.mult)}</span></li>`).join("")}</ul>`
+    : `<p class="power-empty">Seat champions to see live multipliers.</p>`;
+  return `
+    <div class="squad-power" aria-label="Live squad power">
+      <span class="draft-label">Squad power</span>
+      <div class="power-row">${houseBadges}${highlightBadges}</div>
+      ${multRows}
+    </div>`;
+}
+
+function socketHtml({ id, index, wild, unlocked, webgl, esc, swoop }) {
+  const slotNo = wild ? "W" : String(index + 1);
+  if (!unlocked) {
+    return `
+      <div class="table-socket is-wild is-locked" aria-label="Wildcard bonus socket, locked until a Wild card is drafted">
+        <span class="socket-index">${slotNo}</span>
+        <div class="socket-well">
+          <span class="socket-lock">Wildcard</span>
+          <small>Draft a Wild to unlock</small>
+        </div>
+      </div>`;
+  }
+  if (!id) {
+    return `
+      <div class="table-socket${wild ? " is-wild is-open" : " is-empty"}" aria-label="${wild ? "Empty Wildcard bonus socket" : `Empty socket ${index + 1}`}">
+        <span class="socket-index">${slotNo}</span>
+        <div class="socket-well">
+          <span class="socket-empty">${wild ? "Bonus" : "Seat"}</span>
+        </div>
+      </div>`;
+  }
+  const player = person(id);
+  const meta = cardMeta(id);
+  return `
+    <div class="table-socket is-filled${wild ? " is-wild is-open" : ""}${swoop ? " is-swoop" : ""}" data-rarity="${meta.rarity}" style="--c:${teamColour(player.teamId)}">
+      <span class="socket-index">${slotNo}</span>
+      <button type="button" class="card-slot socket-card hand-card-slot" data-hand-card="${id}" data-inspect="${id}" data-rarity="${meta.rarity}" aria-label="${esc(player.name)}, ${esc(rarityName(id))}, cost ${meta.price}. Tap to inspect in 3D.">
+        ${webgl ? "" : fallbackCardHtml(id, esc)}
+        ${rarityBadgeHtml(id, esc)}
+        <i class="socket-coin" aria-hidden="true">${meta.price}</i>
+        <em class="socket-mult">${esc(shortMult(id))}</em>
+      </button>
+      <button type="button" class="socket-remove" data-draft-remove="${id}" aria-label="Remove ${esc(player.name)}">×</button>
+    </div>`;
+}
+
+function playmatHtml(picks, webgl, esc, reduce) {
+  const wildOpen = hasWild(picks);
+  const justOpened = wildOpen && !lastWildOpen && !reduce;
+  const sockets = [];
+  for (let i = 0; i < SQUAD; i += 1) {
+    const id = picks[i] || "";
+    sockets.push(socketHtml({
+      id,
+      index: i,
+      wild: false,
+      unlocked: true,
+      webgl,
+      esc,
+      swoop: Boolean(id && !lastSeated.includes(id) && !reduce)
+    }));
+  }
+  sockets.push(socketHtml({
+    id: picks[SQUAD] || "",
+    index: SQUAD,
+    wild: true,
+    unlocked: wildOpen,
+    webgl,
+    esc,
+    swoop: Boolean(picks[SQUAD] && !lastSeated.includes(picks[SQUAD]) && !reduce)
+  }));
+  return `
+    <div class="playmat${wildOpen ? " has-wild" : ""}${justOpened ? " is-unlocking" : ""}" aria-label="Collector's tabletop">
+      <i class="brass-corner is-tl" aria-hidden="true"></i>
+      <i class="brass-corner is-tr" aria-hidden="true"></i>
+      <i class="brass-corner is-bl" aria-hidden="true"></i>
+      <i class="brass-corner is-br" aria-hidden="true"></i>
+      <div class="playmat-spot" aria-hidden="true"></div>
+      <div class="socket-rail hand-stage is-six" role="group" aria-label="Your seated champions">
+        ${sockets.join("")}
+      </div>
+    </div>`;
+}
+
+function showcaseHtml(id, esc) {
+  if (!id || !person(id)) {
+    return `
+      <div class="showcase-bar is-idle" aria-label="Champion showcase">
+        <p>Flip a champion from the binder, then inspect the card in 3D.</p>
+      </div>`;
+  }
+  const player = person(id);
+  const meta = cardMeta(id);
+  return `
+    <div class="showcase-bar" data-rarity="${meta.rarity}" style="--c:${teamColour(player.teamId)}" aria-label="Champion showcase">
+      <img src="${esc(meta.art)}" alt="" width="72" height="96">
+      <div class="showcase-copy">
+        <span class="rarity-badge" data-rarity="${meta.rarity}">${esc(rarityShort(meta.rarity))}</span>
+        <b>${esc(player.name)}</b>
+        <span>${esc(player.teamName)} · ${meta.price} pt${meta.price === 1 ? "" : "s"} · ${esc(meta.mult)}</span>
+      </div>
+      <button type="button" class="inspect-3d" data-inspect="${id}">Inspect in 3D</button>
+    </div>`;
+}
+
 export function betsHtml(state, cup, spice, esc) {
   const fantasy = playerFantasy(state);
   const rows = standings(state, fantasy, cup, spice);
@@ -249,6 +454,7 @@ export function betsHtml(state, cup, spice, esc) {
 
   const mine = me ? scoreOf(me, fantasy, state, cup, spice) : null;
   const webgl = canWebGL();
+  const reduce = prefersReduce();
 
   const picks = isDrafting ? draft.picks : [];
   const usedPts = squadCost(picks);
@@ -256,49 +462,20 @@ export function betsHtml(state, cup, spice, esc) {
   const draftWild = hasWild(picks);
   const draftLimit = maxSquadFor(picks);
   const canLockDraft = picks.length >= SQUAD && picks.length <= draftLimit && usedPts <= BANK;
-  const orderedPicks = orderFan(picks);
-
-  const coinPips = Array.from({ length: BANK }, (_, i) =>
-    `<i class="coin-pip${i < leftPts ? " is-full" : ""}" aria-hidden="true"></i>`
-  ).join("");
 
   const draftHudHtml = isDrafting ? `
-    <div class="draft-hud liquid" aria-label="Draft budget and team slots">
-      <div class="draft-stat">
-        <span class="draft-label">Balance</span>
-        <div class="draft-balance-row">
-          <b class="draft-val">${leftPts}<em>/${BANK} pts</em></b>
-          <span class="coin-bar" aria-hidden="true">${coinPips}</span>
-        </div>
-      </div>
-      <div class="draft-stat is-slots">
-        <span class="draft-label">Team slots</span>
-        <b class="draft-val${draftWild ? " is-wild" : ""}">${picks.length}/${draftLimit}${draftWild ? ` <em>Wild +1</em>` : ""}</b>
-      </div>
-    </div>` : "";
-
-  const fanChipsHtml = isDrafting && orderedPicks.length ? `
-    <div class="fan-strip" role="group" aria-label="Your drafted champions">
-      ${orderedPicks.map((id, idx) => {
-        const p = person(id);
-        const meta = cardMeta(id);
-        return `<span class="fan-chip-wrap" data-rarity="${meta.rarity}" style="--c:${teamColour(p.teamId)}">
-          <button type="button" class="fan-chip" data-fan-focus="${idx}" data-inspect="${id}">
-            <b>${esc(p.name)}</b>
-            <span>${meta.price}</span>
-          </button>
-          <button type="button" class="fan-remove" data-draft-remove="${id}" aria-label="Remove ${esc(p.name)}">×</button>
-        </span>`;
-      }).join("")}
+    <div class="draft-hud purse-hud liquid" aria-label="Coin purse and squad power">
+      ${coinTrayHtml(leftPts, usedPts)}
+      ${squadPowerHtml(picks, esc)}
     </div>` : "";
 
   const draftHintText = !picks.length
-    ? "Pick 5 champions below within 10 points. Any Wildcard unlocks a 6th slot."
+    ? "Seat 5 champions on the table within 10 coins. Any Wildcard unlocks the brass bonus socket."
     : draftWild && picks.length === SQUAD && leftPts >= 1
-      ? `Wildcard active — lock your 5 now, or spend ${leftPts} pt${leftPts === 1 ? "" : "s"} left on a 6th player!`
+      ? `Wildcard socket open — lock your 5 now, or spend ${leftPts} coin${leftPts === 1 ? "" : "s"} on a 6th champion.`
       : picks.length < SQUAD
-        ? `Pick ${SQUAD - picks.length} more champion${SQUAD - picks.length === 1 ? "" : "s"} (${leftPts} pt${leftPts === 1 ? "" : "s"} left). Tap a card above to inspect in 3D.`
-        : `Squad ready (${picks.length}/${draftLimit} · ${usedPts}/${BANK} pts). Lock in when you're happy.`;
+        ? `Seat ${SQUAD - picks.length} more champion${SQUAD - picks.length === 1 ? "" : "s"} (${leftPts} coin${leftPts === 1 ? "" : "s"} left). Tap a seated card to inspect in 3D.`
+        : `Squad ready (${picks.length}/${draftLimit} · ${usedPts}/${BANK} coins). Lock in when the table feels right.`;
 
   const lockBtnLabel = me
     ? `Lock ${picks.length} champions`
@@ -317,52 +494,83 @@ export function betsHtml(state, cup, spice, esc) {
     </div>`;
 
   const lockedHandHtml = me && me.squad.length ? `
-    <div class="hand-stage${me.squad.length === MAX_SQUAD ? " is-six" : ""}" aria-label="Your locked side">
-      ${orderFan(me.squad).map((id) => {
-        const p = person(id);
-        const meta = cardMeta(id);
-        const pts = Math.round(fantasy.totals[id] || 0);
-        return `<button type="button" class="card-slot hand-card-slot" data-hand-card="${id}" data-inspect="${id}" data-rarity="${meta.rarity}" aria-label="${esc(p.name)}, ${esc(rarityName(id))}, ${esc(p.teamName)}. Tap to inspect in 3D.">
-          ${webgl ? "" : fallbackCardHtml(id, esc)}
-          ${pts ? `<em class="card-pts">${esc(formatPoints(pts))}</em>` : ""}
-        </button>`;
-      }).join("")}
+    <div class="playmat is-locked-side${me.squad.length === MAX_SQUAD ? " has-wild" : ""}" aria-label="Your locked side">
+      <i class="brass-corner is-tl" aria-hidden="true"></i>
+      <i class="brass-corner is-tr" aria-hidden="true"></i>
+      <i class="brass-corner is-bl" aria-hidden="true"></i>
+      <i class="brass-corner is-br" aria-hidden="true"></i>
+      <div class="playmat-spot" aria-hidden="true"></div>
+      <div class="hand-stage socket-rail${me.squad.length === MAX_SQUAD ? " is-six" : ""}">
+        ${orderFan(me.squad).map((id) => {
+          const p = person(id);
+          const meta = cardMeta(id);
+          const pts = Math.round(fantasy.totals[id] || 0);
+          return `<div class="table-socket is-filled" data-rarity="${meta.rarity}" style="--c:${teamColour(p.teamId)}">
+            <button type="button" class="card-slot socket-card hand-card-slot" data-hand-card="${id}" data-inspect="${id}" data-rarity="${meta.rarity}" aria-label="${esc(p.name)}, ${esc(rarityName(id))}, ${esc(p.teamName)}. Tap to inspect in 3D.">
+              ${webgl ? "" : fallbackCardHtml(id, esc)}
+              ${rarityBadgeHtml(id, esc)}
+              <i class="socket-coin" aria-hidden="true">${meta.price}</i>
+              ${pts ? `<em class="card-pts">${esc(formatPoints(pts))}</em>` : `<em class="socket-mult">${esc(shortMult(id))}</em>`}
+            </button>
+          </div>`;
+        }).join("")}
+      </div>
     </div>` : "";
 
+  const rarityCounts = Object.fromEntries(RARITY_FILTERS.map((key) => [
+    key,
+    key === "all" ? players().length : players().filter((p) => cardMeta(p.id).rarity === key).length
+  ]));
+
   const filterBarHtml = `
-    <div class="market-filters" role="group" aria-label="Filter by house">
-      <button type="button" class="market-tab${draft.filter === "all" ? " is-on" : ""}" data-market-filter="all">All (20)</button>
-      ${teams.map((t) => `<button type="button" class="market-tab${draft.filter === t.id ? " is-on" : ""}" data-market-filter="${t.id}" style="--c:${t.colour}"><i></i>${esc(t.name)}</button>`).join("")}
+    <div class="binder-filters">
+      <div class="market-filters" role="group" aria-label="Filter by house">
+        <button type="button" class="market-tab${draft.filter === "all" ? " is-on" : ""}" data-market-filter="all">All houses</button>
+        ${teams.map((t) => `<button type="button" class="market-tab${draft.filter === t.id ? " is-on" : ""}" data-market-filter="${t.id}" style="--c:${t.colour}"><i></i>${esc(t.name)}</button>`).join("")}
+      </div>
+      <div class="rarity-filters" role="group" aria-label="Filter by rarity">
+        ${RARITY_FILTERS.map((key) => `<button type="button" class="rarity-pill${draft.rarity === key ? " is-on" : ""}" data-rarity-filter="${key}" data-rarity="${key}">${esc(RARITY_PILL[key])} <b>${rarityCounts[key]}</b></button>`).join("")}
+      </div>
     </div>
     <p class="market-key"><span>Ultra <b>4</b></span><span>S rank <b>3</b></span><span>Rare / Elder <b>2</b></span><span>Wild <b>1</b> (+6th slot)</span><span>Common <b>1</b></span></p>`;
 
   const visibleTeams = draft.filter === "all" ? teams : teams.filter((t) => t.id === draft.filter);
+  const rarityOk = (id) => draft.rarity === "all" || cardMeta(id).rarity === draft.rarity;
 
-  const marketHtml = visibleTeams.map((team) => `
+  const marketSections = visibleTeams.map((team) => {
+    const roster = team.players.filter((player) => rarityOk(player.id));
+    if (!roster.length) return "";
+    return `
     <section class="house-mint">
       <header>
         <img src="${esc(team.crest)}" alt="" width="88" height="88">
         <h3>${esc(team.name)}</h3>
       </header>
       <div class="mint-rail" data-rail-id="${team.id}">
-        ${team.players.map((player) => {
+        ${roster.map((player) => {
           const meta = cardMeta(player.id);
           const inDraft = isDrafting && picks.includes(player.id);
           const heldLocked = !isDrafting && me?.squad?.includes(player.id);
           const check = isDrafting ? pickCheck(player.id, picks) : { ok: true, reason: "" };
           const dimmed = isDrafting && !inDraft && !check.ok;
           const pts = Math.round(fantasy.totals[player.id] || 0);
-          return `<div class="market-item${inDraft ? " is-picked" : ""}${dimmed ? " is-dim" : ""}" style="--c:${team.colour}">
+          return `<div class="market-item${inDraft ? " is-picked" : ""}${dimmed ? " is-dim" : ""}" data-rarity="${meta.rarity}" style="--c:${team.colour}">
             <button type="button" class="card-slot table-card-slot${inDraft || heldLocked ? " is-held" : ""}" data-table-card="${player.id}" ${isDrafting ? `data-draft-toggle="${player.id}"` : `data-inspect="${player.id}"`} data-rarity="${meta.rarity}" style="--c:${team.colour}" aria-pressed="${inDraft ? "true" : "false"}" aria-label="${esc(player.name)}, ${esc(rarityName(player.id))}, costs ${meta.price}. ${isDrafting ? (inDraft ? "In team. Tap to remove." : check.ok ? "Tap to add to team." : check.reason) : "Tap to inspect in 3D."}">
               ${webgl ? "" : fallbackCardHtml(player.id, esc)}
-              ${inDraft ? `<span class="held-mark">In team ✓</span>` : heldLocked ? `<span class="held-mark">Yours</span>` : ""}
+              ${rarityBadgeHtml(player.id, esc)}
+              ${inDraft ? `<span class="held-mark">Seated</span>` : heldLocked ? `<span class="held-mark">Yours</span>` : ""}
               ${pts ? `<em class="card-pts">${esc(formatPoints(pts))}</em>` : ""}
             </button>
-            ${isDrafting ? `<button type="button" class="inspect-mini" data-inspect="${player.id}" aria-label="Inspect ${esc(player.name)} in 3D"><span>${inDraft ? "Remove above" : `${meta.price} pt${meta.price === 1 ? "" : "s"}`}</span><b>3D</b></button>` : ""}
+            <button type="button" class="inspect-3d" data-inspect="${player.id}" aria-label="Inspect ${esc(player.name)} in 3D">Inspect in 3D</button>
           </div>`;
         }).join("")}
       </div>
-    </section>`).join("");
+    </section>`;
+  }).join("");
+
+  const marketHtml = marketSections.trim()
+    ? marketSections
+    : `<p class="binder-empty">No champions match that house and rarity.</p>`;
 
   const houses = teams.map((team) => {
     const on = me?.house === team.id;
@@ -474,6 +682,10 @@ export function betsHtml(state, cup, spice, esc) {
       </form>
     </details>`;
 
+  const featured = showcaseId && person(showcaseId)
+    ? showcaseId
+    : (picks[picks.length - 1] || me?.squad?.[0] || "");
+
   return `
     <canvas id="bets-canvas" class="bets-gl" aria-hidden="true"></canvas>
     <section class="felt" aria-labelledby="bets-title">
@@ -500,17 +712,8 @@ export function betsHtml(state, cup, spice, esc) {
         </div>
       ` : isDrafting ? `
         ${draftHudHtml}
-        <div class="pack-stage${orderedPicks.length ? " is-open" : " is-empty"}">
-          <div id="pack-stage-slot" class="pack-stage-slot" aria-label="${orderedPicks.length ? "Your drafted team fanned in 3D. Drag to tilt." : "Empty draft bench. Pick champions below."}">
-            ${!orderedPicks.length ? `
-              <div class="draft-empty-prompt">
-                <b>${BANK} points · ${SQUAD} slots</b>
-                <p>Tap champions below to draft your team.<br>Add any Wildcard to unlock a 6th slot.</p>
-              </div>` : ""}
-          </div>
-          <p class="stage-cue">${esc(draftHintText)}</p>
-        </div>
-        ${fanChipsHtml}
+        ${playmatHtml(picks, webgl, esc, reduce)}
+        <p class="stage-cue">${esc(draftHintText)}</p>
         ${draftActionsHtml}
       ` : `
         <div class="locked-banner" style="--seal-c:${mySealTeam?.colour || "#e2b43a"}">
@@ -532,11 +735,12 @@ export function betsHtml(state, cup, spice, esc) {
       <p id="bet-status" class="hint bet-status" role="status"></p>
       ${seated}
 
-      <div class="table-section">
+      <div class="table-section binder">
         <div class="section-head">
-          <h3>${isDrafting ? "Draft your team" : "The twenty"}</h3>
-          <p class="hint">${isDrafting ? "Tap any card to buy or refund. Tap 3D to inspect relighting up close." : "Tap any champion to hold the card under the light."}</p>
+          <h3>${isDrafting ? "Collector's binder" : "The twenty"}</h3>
+          <p class="hint">${isDrafting ? "Tap a card to seat or lift it. Inspect in 3D opens the Loupe." : "Tap any champion to hold the card under the light."}</p>
         </div>
+        ${showcaseHtml(featured, esc)}
         ${filterBarHtml}
         ${marketHtml}
       </div>
@@ -1468,12 +1672,15 @@ export function bindBets(root, state, hooks) {
     root.querySelectorAll("[data-rail-id]").forEach((el) => {
       rails[el.dataset.railId] = el.scrollLeft;
     });
+    const sockets = root.querySelector(".socket-rail")?.scrollLeft || 0;
     hooks.render();
     requestAnimationFrame(() => {
       window.scrollTo({ top: y, behavior: "instant" });
       document.querySelectorAll("[data-rail-id]").forEach((el) => {
         if (rails[el.dataset.railId] != null) el.scrollLeft = rails[el.dataset.railId];
       });
+      const rail = document.querySelector(".socket-rail");
+      if (rail) rail.scrollLeft = sockets;
     });
   };
 
@@ -1546,10 +1753,9 @@ export function bindBets(root, state, hooks) {
     const card = roster.get(id);
     if (!card || !loupe) return;
     loupeCardId = id;
-    if (loupe) {
-      loupe.dataset.rarity = card.rarity || "common";
-      loupe.style.setProperty("--c", card.colour);
-    }
+    showcaseId = id;
+    loupe.dataset.rarity = card.rarity || "common";
+    loupe.style.setProperty("--c", card.colour);
     if (loupeHouse) {
       loupeHouse.textContent = card.teamName;
       loupeHouse.style.setProperty("--c", card.colour);
@@ -1591,6 +1797,9 @@ export function bindBets(root, state, hooks) {
   const isDrafting = !isLocked() && !inCeremony && (!hasFull || draft.editing);
   const orderedStage = inCeremony ? ceremony.ids : (isDrafting ? orderFan(draft.picks) : []);
   let activeFocusIdx = orderedStage.length ? Math.floor(orderedStage.length / 2) : 0;
+
+  lastSeated = isDrafting ? [...draft.picks] : [...(currentMe?.squad || [])];
+  lastWildOpen = isDrafting ? hasWild(draft.picks) : hasWild(currentMe?.squad || []);
 
   const finishCeremony = () => {
     saveCeremony(null);
@@ -1637,6 +1846,8 @@ export function bindBets(root, state, hooks) {
     } else if (isDrafting) {
       if (orderedStage.length) gl.showPackFan(orderedStage, false);
       else gl.showEmpty();
+    } else {
+      gl.showEmpty();
     }
   } else if (inCeremony && (ceremony.phase === "tearing" || ceremony.phase === "deal" || prefersReducedMotion())) {
     finishCeremony();
@@ -1658,6 +1869,7 @@ export function bindBets(root, state, hooks) {
         return;
       }
       cur.picks = list;
+      showcaseId = list[list.length - 1] || "";
       saveDraft(cur);
       rerenderKeepScroll();
       return;
@@ -1669,6 +1881,7 @@ export function bindBets(root, state, hooks) {
     }
     list.push(id);
     cur.picks = list;
+    showcaseId = id;
     saveDraft(cur);
     rerenderKeepScroll();
   };
@@ -1701,6 +1914,8 @@ export function bindBets(root, state, hooks) {
     state.league.bettors[email] = next;
     justLockedStamp = true;
     saveDraft(null);
+    lastSeated = [];
+    lastWildOpen = false;
     if (prefersReducedMotion()) {
       saveCeremony(null);
       emitWaxStamp(squadSealHouse(next), "squad-lock");
@@ -1737,6 +1952,15 @@ export function bindBets(root, state, hooks) {
     });
   });
 
+  root.querySelectorAll("[data-rarity-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const cur = loadDraft();
+      cur.rarity = btn.dataset.rarityFilter;
+      saveDraft(cur);
+      rerenderKeepScroll();
+    });
+  });
+
   root.querySelector("#draft-lock")?.addEventListener("click", () => {
     lockSquad(loadDraft().picks);
   });
@@ -1745,19 +1969,26 @@ export function bindBets(root, state, hooks) {
     const cur = loadDraft();
     cur.picks = [];
     cur.pendingLock = null;
+    showcaseId = "";
     saveDraft(cur);
+    lastSeated = [];
+    lastWildOpen = false;
     hooks.render();
   });
 
   root.querySelector("#draft-edit")?.addEventListener("click", () => {
     const current = me();
     if (!current || isLocked()) return;
-    saveDraft({ picks: [...current.squad], editing: true, filter: "all", pendingLock: null });
+    saveDraft({ picks: [...current.squad], editing: true, filter: "all", rarity: "all", pendingLock: null });
+    lastSeated = [...current.squad];
+    lastWildOpen = hasWild(current.squad);
     hooks.render();
   });
 
   root.querySelector("#draft-cancel")?.addEventListener("click", () => {
     saveDraft(null);
+    lastSeated = [];
+    lastWildOpen = false;
     hooks.render();
   });
 
@@ -1875,23 +2106,7 @@ export function bindBets(root, state, hooks) {
     });
   });
 
-  root.querySelectorAll("[data-fan-focus]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const idx = Number(btn.dataset.fanFocus);
-      const id = btn.dataset.inspect;
-      if (btn.classList.contains("is-focused") || orderedStage.length === 1) {
-        openLoupe(id);
-        return;
-      }
-      activeFocusIdx = idx;
-      focusChip(idx);
-    });
-  });
-  const midChip = root.querySelector(`[data-fan-focus="${activeFocusIdx}"]`);
-  if (midChip) midChip.classList.add("is-focused");
-
   root.querySelectorAll("[data-inspect]").forEach((btn) => {
-    if (btn.hasAttribute("data-fan-focus")) return;
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
       openLoupe(btn.dataset.inspect);
