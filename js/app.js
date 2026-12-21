@@ -2,8 +2,8 @@ import { teams, poses, bounties, games, groups, players, teamById, tagChoices, t
 import { wordForDate } from "./words.js";
 import { rankEntries, formatPoints } from "./score.js";
 import { loadState, saveState, emptyState, sharedBoard, applyShared, mergeBoards, liveCustomGames, cleanCustomGame, cleanFinished } from "./store.js?v=22";
-import { pullBoard, pushBoard } from "./cloud.js?v=3";
-import { wallHtml, bindWall, installWall, wallSpice } from "./gallery.js?v=10";
+import { pullBoard, pushBoard, unlockCaptain, lockCaptain } from "./cloud.js?v=4";
+import { wallHtml, bindWall, installWall, wallSpice } from "./gallery.js?v=11";
 import { mountStage, stopStage, toggleStage, stageIsPaused, playGift, stopGift, heroOf } from "./show.js?v=5";
 import { betsHtml, bindBets, finaleHtml, mountFinaleCinema, stopFinaleCinema } from "./bets.js?v=18";
 import { mountTokens, stopTokens, stopPack } from "./tokens.js?v=18";
@@ -17,7 +17,6 @@ import { mountSpin } from "./spin.js?v=5";
 import { openWrapped, closeWrapped, wrappedIsOpen, houseAwardsHtml, bindHouseAwards } from "./wrapped.js?v=4";
 import { winnerHouseOf } from "./awards.js?v=3";
 
-const PIN = "0000";
 const QUESTS_LOCKED = true;
 const view = { page: "home", gameId: null, group: "All", query: "", tags: [], night: false, preset: "all", voter: null, reading: null, poster: "", letterDraft: "", letterStatus: "", dropping: false, addTags: [], addCustomTag: "", addStatus: "", jackpotId: null, expandedId: null, moreTags: false };
 const drafts = { games: {}, spirit: null, pose: {} };
@@ -1629,15 +1628,17 @@ async function rememberFile(bountyId, teamId, file, caption) {
 captainBtn.addEventListener("click", () => {
   if (isCaptain()) {
     sessionStorage.removeItem("ce-captain");
+    lockCaptain();
     render();
     return;
   }
   ensureCaptain().then(() => render());
 });
 
-pinForm.addEventListener("submit", (event) => {
+pinForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (pinInput.value.trim() === PIN) {
+  const opened = await unlockCaptain(pinInput.value.trim());
+  if (opened) {
     sessionStorage.setItem("ce-captain", "1");
     pinDialog.close();
     return;

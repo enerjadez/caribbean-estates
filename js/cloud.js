@@ -1,37 +1,14 @@
-const PATH = "Caribbean-Estates-11-11";
-
-function encode(board) {
-  const bytes = new TextEncoder().encode(JSON.stringify(board));
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary);
-}
-
-function decode(value) {
-  const binary = atob(String(value).replace(/\s/g, ""));
-  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
-  return JSON.parse(new TextDecoder().decode(bytes));
-}
-
-function textOf(content) {
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  return content.map((node) => (typeof node === "string" ? node : textOf(node?.children || node))).join("");
-}
-
 export async function pullBoard() {
-  const response = await fetch(`https://api.telegra.ph/getPage/${PATH}?return_content=true`, { cache: "no-store" });
-  if (!response.ok) throw new Error("board");
-  const payload = await response.json();
-  if (!payload.ok) throw new Error(payload.error || "board");
-  const board = decode(textOf(payload.result?.content));
-  if (!board || typeof board !== "object" || Array.isArray(board)) throw new Error("board");
-  return board;
+  const response = await fetch("/api/board", { cache: "no-store", credentials: "same-origin" });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || !payload.ok || !payload.board || typeof payload.board !== "object") throw new Error("board");
+  return payload.board;
 }
 
 export async function pushBoard(board) {
   const response = await fetch("/api/board", {
     method: "POST",
+    credentials: "same-origin",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ board })
   });
@@ -42,6 +19,7 @@ export async function pushBoard(board) {
 export async function savePhoto(base64) {
   const response = await fetch("/api/photo", {
     method: "POST",
+    credentials: "same-origin",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ photo: base64 })
   });
@@ -52,11 +30,25 @@ export async function savePhoto(base64) {
 
 export async function loadPhoto(path) {
   if (!/^[\w-]{4,80}$/.test(path)) throw new Error("photo");
-  const response = await fetch(`https://api.telegra.ph/getPage/${path}?return_content=true`, { cache: "force-cache" });
-  if (!response.ok) throw new Error("photo");
-  const payload = await response.json();
-  if (!payload.ok) throw new Error(payload.error || "photo");
-  const text = textOf(payload.result?.content).replace(/\s/g, "");
-  if (text.length < 32) throw new Error("photo");
-  return text;
+  const response = await fetch(`/api/photo/${path}`, { cache: "force-cache", credentials: "same-origin" });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || !payload.ok || typeof payload.photo !== "string" || payload.photo.length < 32) {
+    throw new Error("photo");
+  }
+  return payload.photo;
+}
+
+export async function unlockCaptain(code) {
+  const response = await fetch("/api/captain", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ code })
+  });
+  const payload = await response.json().catch(() => ({}));
+  return Boolean(response.ok && payload.ok);
+}
+
+export async function lockCaptain() {
+  await fetch("/api/captain", { method: "DELETE", credentials: "same-origin" }).catch(() => {});
 }

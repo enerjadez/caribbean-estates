@@ -1,7 +1,7 @@
 import { players, teamById } from "./house.js?v=16";
 import { finds } from "./finds.js?v=1";
 import { cleanGallery } from "./store.js?v=21";
-import { savePhoto, loadPhoto } from "./cloud.js?v=3";
+import { savePhoto, loadPhoto } from "./cloud.js?v=4";
 import { FILTERS, createArEngine } from "./ar-filters.js?v=1";
 
 const SHOOTER = "ce-shooter";
