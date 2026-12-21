@@ -5,7 +5,7 @@ import {
   BANK, SQUAD, MAX_SQUAD, cardMeta, rarityRank, hasWild, maxSquadFor,
   isLocked, countdown, playerFantasy, squadCost, cleanBettor, orderFan, standings, mvpOf, scoreOf
 } from "./league.js?v=6";
-import { mountBetsTable, stopBetsTable, canWebGL } from "./cards.js?v=5";
+import { mountBetsTable, stopBetsTable, canWebGL, downloadCardKeepsake } from "./cards.js?v=8";
 import { heroOf } from "./show.js?v=5";
 import { waxSealHtml, mountWaxSeal, hydrateWaxSeals, stopWaxSeals, emitWaxStamp, canWaxWebGL } from "./wax.js?v=1";
 
@@ -144,7 +144,7 @@ function rarityName(id) {
   if (rarity === "ultra") return "Ultra rare";
   if (rarity === "s") return "S rank";
   if (rarity === "rare") return "Rare";
-  if (rarity === "elder") return "Elder";
+  if (rarity === "elder") return "Elder mythic";
   if (rarity === "wild") return "Wild";
   return "Common";
 }
@@ -569,8 +569,13 @@ export function betsHtml(state, cup, spice, esc) {
             <button type="button" class="loupe-close" data-loupe-close aria-label="Close card">Close</button>
           </div>
         </div>
-        <div id="loupe-card-slot" class="loupe-card-slot" aria-label="Drag to tilt, pinch or double-tap to zoom">
+        <div id="loupe-card-slot" class="loupe-card-slot" aria-label="Spin to inspect, pinch or double-tap to zoom">
           <div id="loupe-fallback" class="loupe-fallback" hidden></div>
+          <button type="button" class="loupe-download" id="loupe-download" aria-label="Download card PNG">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14"/>
+            </svg>
+          </button>
         </div>
         <div class="loupe-info">
           <h3 id="loupe-name"></h3>
@@ -581,7 +586,7 @@ export function betsHtml(state, cup, spice, esc) {
             <button type="button" class="ghost" id="loupe-magnify" aria-pressed="false">2.4× Lens</button>
             <button type="button" class="ghost" id="loupe-gyro" aria-pressed="false">Gyro</button>
           </div>
-          <p class="loupe-hint" id="loupe-hint">Drag to tilt · Pinch or double-tap to zoom</p>
+          <p class="loupe-hint" id="loupe-hint">Spin to inspect · Pinch or double-tap to zoom</p>
         </div>
       </div>
     </div>`;
@@ -1499,8 +1504,10 @@ export function bindBets(root, state, hooks) {
   const zoomBtn = root.querySelector("#loupe-zoom");
   const magnifyBtn = root.querySelector("#loupe-magnify");
   const gyroBtn = root.querySelector("#loupe-gyro");
+  const downloadBtn = root.querySelector("#loupe-download");
+  let loupeCardId = null;
 
-  const defaultLoupeHint = "Drag to tilt · Pinch or double-tap to zoom";
+  const defaultLoupeHint = "Spin to inspect · Pinch or double-tap to zoom";
 
   const syncZoomUi = (z) => {
     const zoomed = z > 1.06;
@@ -1531,12 +1538,18 @@ export function bindBets(root, state, hooks) {
     loupe.classList.remove("is-zoomed");
     canvas?.classList.remove("is-loupe");
     resetLoupeControls();
+    loupeCardId = null;
     gl?.closeLoupe();
   };
 
   const openLoupe = (id) => {
     const card = roster.get(id);
     if (!card || !loupe) return;
+    loupeCardId = id;
+    if (loupe) {
+      loupe.dataset.rarity = card.rarity || "common";
+      loupe.style.setProperty("--c", card.colour);
+    }
     if (loupeHouse) {
       loupeHouse.textContent = card.teamName;
       loupeHouse.style.setProperty("--c", card.colour);
@@ -1891,6 +1904,26 @@ export function bindBets(root, state, hooks) {
 
   zoomBtn?.addEventListener("click", () => {
     gl?.resetLoupeZoom();
+  });
+
+  const stopLoupePointer = (e) => {
+    e.stopPropagation();
+  };
+  downloadBtn?.addEventListener("pointerdown", stopLoupePointer);
+  downloadBtn?.addEventListener("pointerup", stopLoupePointer);
+  downloadBtn?.addEventListener("click", async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const card = loupeCardId ? roster.get(loupeCardId) : null;
+    if (!card || downloadBtn.disabled) return;
+    downloadBtn.disabled = true;
+    downloadBtn.classList.add("is-busy");
+    try {
+      await downloadCardKeepsake(card);
+    } finally {
+      downloadBtn.disabled = false;
+      downloadBtn.classList.remove("is-busy");
+    }
   });
 
   root.querySelector("#loupe-flip")?.addEventListener("click", () => {
