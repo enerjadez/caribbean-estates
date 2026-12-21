@@ -1,14 +1,16 @@
 import { teams, poses, bounties, games, groups, players, teamById, gameById } from "./house.js?v=15";
 import { wordForDate } from "./words.js";
 import { rankEntries, formatPoints } from "./score.js";
-import { loadState, saveState, emptyState, sharedBoard, applyShared, mergeBoards } from "./store.js?v=20";
+import { loadState, saveState, emptyState, sharedBoard, applyShared, mergeBoards, cleanFinished } from "./store.js?v=21";
 import { pullBoard, pushBoard } from "./cloud.js?v=2";
-import { wallHtml, bindWall, installWall, wallSpice } from "./gallery.js?v=7";
+import { wallHtml, bindWall, installWall, wallSpice } from "./gallery.js?v=8";
 import { mountStage, stopStage, toggleStage, stageIsPaused, playGift, stopGift, heroOf } from "./show.js?v=5";
 import { betsHtml, bindBets, finaleHtml } from "./bets.js?v=12";
 import { mountTokens, stopTokens, stopPack } from "./tokens.js?v=18";
 import { mountCurtainCloth, stopCurtain } from "./curtain.js?v=2";
 import { isLocked } from "./league.js?v=5";
+import { openWrapped, closeWrapped, wrappedIsOpen, houseAwardsHtml, bindHouseAwards } from "./wrapped.js?v=2";
+import { winnerHouseOf } from "./awards.js?v=1";
 
 const PIN = "0000";
 const QUESTS_LOCKED = true;
@@ -372,7 +374,9 @@ function houseHtml() {
       ${award ? `<p>${esc(award.team.name)} takes the Cup Winners 2026 trophy.</p><button type="button" class="gold" id="award-open">See the awards</button>` : `<p class="hint">The captain uses the code to end it.</p>`}
       ${isLocked() ? `<button type="button" class="ghost" id="finale-open">The awards</button>` : ""}
       <button type="button" class="ghost" id="award-end">${award ? "Choose a different winner" : "End the tournament"}</button>
-    </div>`;
+      <button type="button" class="ghost" id="preview-wrapped-house">Preview Wrapped</button>
+    </div>
+    ${houseAwardsHtml(state, cup, spice)}`;
 }
 
 function weekendHtml() {
@@ -698,24 +702,69 @@ function setSync(message) {
   if (status) status.textContent = message;
 }
 
+function captainDockHtml() {
+  if (!isCaptain()) return "";
+  const finished = cleanFinished(state.finished);
+  return `
+    <section class="captain-dock" aria-labelledby="captain-dock-title">
+      <h2 id="captain-dock-title">Captain</h2>
+      <p class="hint">Finish crowns the house and launches Wrapped on every phone. Preview stays on this screen.</p>
+      ${finished
+        ? `<button type="button" class="ghost" id="reopen-tournament">Reopen Tournament</button>`
+        : `<button type="button" class="finish-btn" id="finish-tournament">Finish the tournament</button>`}
+      <button type="button" class="gold" id="preview-wrapped">Preview Wrapped</button>
+    </section>`;
+}
+
+function paintFinishBanner() {
+  const banner = document.querySelector("#finish-banner");
+  if (!banner) return;
+  const finished = cleanFinished(state.finished);
+  banner.hidden = !finished;
+}
+
+function launchWrapped(preview = false) {
+  openWrapped({
+    state,
+    cup: cupTotals(),
+    spice: spiceTotals(),
+    preview
+  });
+}
+
+function maybeLaunchWrapped() {
+  const finished = cleanFinished(state.finished);
+  if (!finished) return;
+  if (wrappedIsOpen()) return;
+  if (document.querySelector("dialog[open]")) return;
+  const key = `ce-wrapped-${finished.at || finished.winnerHouse}`;
+  try {
+    if (localStorage.getItem(key) === "1") return;
+    localStorage.setItem(key, "1");
+  } catch { /* still launch once this session */ }
+  launchWrapped(false);
+}
+
 function render() {
   const paint = () => {
     for (const url of mediaUrls) URL.revokeObjectURL(url);
     mediaUrls = [];
     captainBtn.textContent = isCaptain() ? "Lock" : "Captain";
+    paintFinishBanner();
     stopStage();
     stopCurtain();
     stopTokens();
     stopPack();
     document.body.classList.toggle("at-home", view.page === "home");
     document.body.classList.toggle("at-wall", view.page === "wall");
-    if (view.page === "home") viewRoot.innerHTML = homeHtml();
-    else if (view.page === "house") viewRoot.innerHTML = houseHtml();
-    else if (view.page === "games") viewRoot.innerHTML = gamesHtml();
-    else if (view.page === "quests") viewRoot.innerHTML = questsHtml();
-    else if (view.page === "bets") viewRoot.innerHTML = betsHtml(state, cupTotals(), spiceTotals(), esc);
-    else if (view.page === "wall") viewRoot.innerHTML = wallHtml(state, esc);
-    else viewRoot.innerHTML = gameHtml(view.gameId);
+    const dock = captainDockHtml();
+    if (view.page === "home") viewRoot.innerHTML = dock + homeHtml();
+    else if (view.page === "house") viewRoot.innerHTML = dock + houseHtml();
+    else if (view.page === "games") viewRoot.innerHTML = dock + gamesHtml();
+    else if (view.page === "quests") viewRoot.innerHTML = dock + questsHtml();
+    else if (view.page === "bets") viewRoot.innerHTML = dock + betsHtml(state, cupTotals(), spiceTotals(), esc);
+    else if (view.page === "wall") viewRoot.innerHTML = dock + wallHtml(state, esc);
+    else viewRoot.innerHTML = dock + gameHtml(view.gameId);
     const current = view.page === "game" ? "games" : view.page;
     document.querySelectorAll("nav [data-tab]").forEach((button) => {
       const on = button.dataset.tab === current;
@@ -725,6 +774,8 @@ function render() {
     if (view.page === "games") applyFilters();
     if (view.page === "home") bindCurtain();
     if (view.page === "house") bindHome();
+    if (view.page === "house") bindHouseAwards(viewRoot, state, cupTotals(), spiceTotals());
+    bindCaptainDock();
     if (view.page === "bets") bindBets(viewRoot, state, { save: () => saveState(state), publish, render, openFinale });
     if (view.page === "wall") bindWall(viewRoot, state, wallHooks);
     if (view.page === "quests" && !QUESTS_LOCKED) hydrateQuestMedia();
@@ -968,6 +1019,7 @@ function bindHome() {
   const tokenCanvas = document.querySelector("#token-canvas");
   if (tokenCanvas) mountTokens(tokenCanvas);
   document.querySelector("#finale-open")?.addEventListener("click", () => openFinale());
+  document.querySelector("#preview-wrapped-house")?.addEventListener("click", () => launchWrapped(true));
   const grid = document.querySelector(".crest-grid");
   if (!fine || !motion || !grid) return;
   grid.addEventListener("pointermove", (event) => {
@@ -1043,6 +1095,7 @@ async function refresh() {
   const typing = active && viewRoot.contains(active) && /^(INPUT|SELECT|TEXTAREA)$/.test(active.tagName);
   if (!typing) render();
   maybeFinale();
+  maybeLaunchWrapped();
 }
 
 async function boot() {
@@ -1076,6 +1129,7 @@ async function boot() {
     setSync("The shared link is quiet. Showing this phone.");
   }
   maybeFinale();
+  maybeLaunchWrapped();
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) refresh();
   });
@@ -1250,6 +1304,23 @@ pinDialog.addEventListener("close", () => {
   pinDialog.returnValue = "";
 });
 
+function bindCaptainDock() {
+  document.querySelector("#finish-tournament")?.addEventListener("click", async () => {
+    if (!(await ensureCaptain())) return;
+    const cup = cupTotals();
+    const spice = spiceTotals();
+    const winner = teamById(winnerHouseOf(state, cup, spice));
+    const line = document.querySelector("#finish-winner-line");
+    if (line) line.textContent = winner ? `${winner.name} will be crowned.` : "The leading house will be crowned.";
+    document.querySelector("#finish-dialog")?.showModal();
+  });
+  document.querySelector("#reopen-tournament")?.addEventListener("click", async () => {
+    if (!(await ensureCaptain())) return;
+    document.querySelector("#reopen-dialog")?.showModal();
+  });
+  document.querySelector("#preview-wrapped")?.addEventListener("click", () => launchWrapped(true));
+}
+
 function currentAward() {
   const team = teamById(state.award?.winner);
   if (!team) return null;
@@ -1276,6 +1347,12 @@ function fillAwardRecap() {
   document.querySelector("#award-dialog-lead").textContent = `${award.team.name} takes the Cup Winners 2026 trophy. Every other team takes a participation badge.`;
   const list = document.querySelector("#award-dialog-list");
   list.replaceChildren();
+  const cup = cupTotals();
+  const spice = spiceTotals();
+  const vault = document.createElement("div");
+  vault.innerHTML = houseAwardsHtml(state, cup, spice);
+  list.append(vault);
+  bindHouseAwards(list, state, cup, spice);
   const ordered = [award.team, ...teams.filter((team) => team.id !== award.winner)];
   for (const team of ordered) {
     const file = awardFile(team, award.winner);
@@ -1442,7 +1519,8 @@ importDialog.addEventListener("close", () => {
     state = {
       ...emptyState(),
       ...pendingImport,
-      word: { ...emptyState().word, ...(pendingImport.word || {}) }
+      word: { ...emptyState().word, ...(pendingImport.word || {}) },
+      finished: cleanFinished(pendingImport.finished)
     };
     drafts.games = {};
     drafts.spirit = null;
@@ -1792,6 +1870,43 @@ viewRoot.addEventListener("click", async (event) => {
     publish();
     render();
   }
+});
+
+document.querySelector("#open-wrapped")?.addEventListener("click", () => launchWrapped(false));
+
+document.querySelector("#finish-cancel")?.addEventListener("click", () => {
+  document.querySelector("#finish-dialog")?.close();
+});
+
+document.querySelector("#finish-confirm")?.addEventListener("click", async () => {
+  if (!(await ensureCaptain())) return;
+  const cup = cupTotals();
+  const spice = spiceTotals();
+  const winnerHouse = winnerHouseOf(state, cup, spice);
+  const at = new Date().toISOString();
+  state.award = { winner: winnerHouse, at };
+  state.finished = { at, by: "captain", winnerHouse };
+  saveState(state);
+  document.querySelector("#finish-dialog")?.close();
+  publish();
+  render();
+  launchWrapped(false);
+});
+
+document.querySelector("#reopen-cancel")?.addEventListener("click", () => {
+  document.querySelector("#reopen-dialog")?.close();
+});
+
+document.querySelector("#reopen-confirm")?.addEventListener("click", async () => {
+  if (!(await ensureCaptain())) return;
+  const finishedAt = state.finished?.at;
+  state.finished = null;
+  if (finishedAt && state.award?.at === finishedAt) state.award = null;
+  saveState(state);
+  document.querySelector("#reopen-dialog")?.close();
+  closeWrapped();
+  publish();
+  render();
 });
 
 const wallHooks = {

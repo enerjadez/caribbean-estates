@@ -315,6 +315,10 @@ dialog[open] {
   overflow: auto;
 }
 
+#award-dialog[open] {
+  width: min(720px, calc(100% - 24px));
+}
+
 .award-picks { display: grid; gap: 8px; margin: 12px 0; }
 
 .award-pick {

@@ -10,11 +10,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,650&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=22">
+  <link rel="stylesheet" href="css/app.css?v=23">
   <link rel="stylesheet" href="css/home.css?v=25">
   <link rel="stylesheet" href="css/stage.css?v=15">
   <link rel="stylesheet" href="css/bets.css?v=9">
   <link rel="stylesheet" href="css/gallery.css?v=1">
+  <link rel="stylesheet" href="css/wrapped.css?v=4">
 </head>
 <body>
   <div class="wrap">
@@ -23,6 +24,10 @@
       <button class="ghost" id="captain-btn" type="button">Captain</button>
     </header>
     <p id="sync-status" class="sync" role="status">Opening the shared board…</p>
+    <div id="finish-banner" class="finish-banner" hidden>
+      <p>TOURNAMENT COMPLETE — OPEN CARIBBEAN WRAPPED</p>
+      <button type="button" class="gold" id="open-wrapped">Open Caribbean Wrapped</button>
+    </div>
     <nav class="nav" aria-label="Sections">
       <button type="button" data-tab="home">Home</button>
       <button type="button" data-tab="house">House</button>
@@ -84,6 +89,25 @@
       <form method="dialog">
         <button class="crest-close" value="close" autofocus>Close</button>
       </form>
+    </div>
+  </dialog>
+
+  <dialog id="finish-dialog" aria-labelledby="finish-title" closedby="any">
+    <h2 id="finish-title">Crown the champions?</h2>
+    <p class="hint">Crown the champions and launch Wrapped for everyone?</p>
+    <p id="finish-winner-line" class="lede"></p>
+    <div class="actions">
+      <button type="button" class="gold" id="finish-confirm">Crown them</button>
+      <button type="button" class="ghost" id="finish-cancel">Not yet</button>
+    </div>
+  </dialog>
+
+  <dialog id="reopen-dialog" aria-labelledby="reopen-title" closedby="any">
+    <h2 id="reopen-title">Reopen the tournament?</h2>
+    <p class="hint">This lifts the finish for every phone. Use it if the crown went on too early.</p>
+    <div class="actions">
+      <button type="button" class="gold" id="reopen-confirm">Reopen Tournament</button>
+      <button type="button" class="ghost" id="reopen-cancel">Keep it finished</button>
     </div>
   </dialog>
 
@@ -166,6 +190,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="js/app.js?v=63"></script>
+  <script type="module" src="js/app.js?v=65"></script>
 </body>
 </html>

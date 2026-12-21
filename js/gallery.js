@@ -1,6 +1,6 @@
 import { players, teamById } from "./house.js?v=15";
 import { finds } from "./finds.js?v=1";
-import { cleanGallery } from "./store.js?v=20";
+import { cleanGallery } from "./store.js?v=21";
 import { savePhoto, loadPhoto } from "./cloud.js?v=2";
 
 const SHOOTER = "ce-shooter";
