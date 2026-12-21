@@ -5,13 +5,14 @@ import { loadState, saveState, emptyState, sharedBoard, applyShared, mergeBoards
 import { pullBoard, pushBoard } from "./cloud.js?v=2";
 import { wallHtml, bindWall, installWall, wallSpice } from "./gallery.js?v=7";
 import { mountStage, stopStage, toggleStage, stageIsPaused, playGift, stopGift, heroOf } from "./show.js?v=5";
-import { betsHtml, bindBets, finaleHtml } from "./bets.js?v=13";
+import { betsHtml, bindBets, finaleHtml, mountFinaleCinema, stopFinaleCinema } from "./bets.js?v=13";
 import { mountTokens, stopTokens, stopPack } from "./tokens.js?v=18";
 import { mountCurtainCloth, stopCurtain } from "./curtain.js?v=2";
 import { isLocked } from "./league.js?v=5";
 import { mountSky, setSkyLead, setSkyCovered } from "./sky.js?v=1";
 import { installDock, syncDock } from "./dock.js?v=1";
 import { installSound, notifyCupLead } from "./sound.js?v=1";
+import { waxSealHtml, hydrateWaxSeals, stopWaxSeals } from "./wax.js?v=1";
 
 const PIN = "0000";
 const QUESTS_LOCKED = true;
@@ -290,13 +291,18 @@ function houseHtml() {
   const sidesCount = Object.values(state.league?.bettors || {}).filter((b) => (b?.squad || []).length > 0).length;
 
   const hallRoll = teams.map((team) => `
-    <li style="--c:${team.colour}"><i></i><span>${esc(team.name)}</span></li>`).join("");
+    <li style="--c:${team.colour}">
+      <button type="button" class="hall-seal-btn" data-crest="${team.id}" aria-label="${esc(team.name)} wax seal emblem. Tap to open house.">
+        ${waxSealHtml(team.id, { mode: "baked", interactive: true, tapStamp: true, source: "trophy-hall", className: "hall-wax-emblem" })}
+        <span>${esc(team.name)}</span>
+      </button>
+    </li>`).join("");
 
   const engraved = ordered.map((team) => {
     const points = bestCup === 0 ? "" : formatPoints(cup[team.id]);
     const sp = spice[team.id] > 0 ? `${formatPoints(spice[team.id])} spice` : "";
     const meta = [points ? `${points} cup` : "", sp].filter(Boolean).join("   ");
-    return `<li style="--c:${team.colour}"><i></i><span>${esc(team.name)}</span>${meta ? `<strong>${esc(meta)}</strong>` : `<span>Waiting</span>`}</li>`;
+    return `<li style="--c:${team.colour}">${waxSealHtml(team.id, { mode: "svg", interactive: false, className: "engraved-wax" })}<span>${esc(team.name)}</span>${meta ? `<strong>${esc(meta)}</strong>` : `<span>Waiting</span>`}</li>`;
   }).join("");
 
   const cards = ordered.map((team, idx) => {
@@ -313,6 +319,7 @@ function houseHtml() {
         <article class="crest${holding ? " is-holding" : ""}" style="--c:${team.colour};--ink:${team.ink}">
           <button type="button" class="crest-open" data-crest="${team.id}">
             <img src="${team.crest}" alt="" width="1024" height="1024" loading="lazy">
+            ${waxSealHtml(team.id, { mode: "baked", interactive: true, tapStamp: true, source: "house-card", className: "crest-wax-badge" })}
             <span class="vh">${esc(team.name)} full screen</span>
           </button>
           <div class="crest-body">
@@ -342,7 +349,7 @@ function houseHtml() {
         <div class="hall-stage">
           <canvas id="token-canvas" aria-label="3D 2026 Championship Cup and four enamel house medals. Drag to turn."></canvas>
           <div class="token-fallback" hidden>
-            ${teams.map((team) => `<span style="--c:${team.colour}"></span>`).join("")}
+            ${teams.map((team) => waxSealHtml(team.id, { mode: "svg", interactive: false, className: "token-fallback-seal" })).join("")}
           </div>
         </div>
         <div class="hall-foot">
@@ -384,7 +391,7 @@ function houseHtml() {
     <section class="crest-grid" aria-labelledby="teams-title">${cards}</section>
     <div class="award-actions">
       ${award ? `<p>${esc(award.team.name)} takes the Cup Winners 2026 trophy.</p><button type="button" class="gold" id="award-open">See the awards</button>` : `<p class="hint">The captain uses the code to end it.</p>`}
-      ${isLocked() ? `<button type="button" class="ghost" id="finale-open">The awards</button>` : ""}
+      ${isLocked() || award ? `<button type="button" class="ghost" id="finale-open">${award ? "Boxing Day finale" : "The awards"}</button>` : ""}
       <button type="button" class="ghost" id="award-end">${award ? "Choose a different winner" : "End the tournament"}</button>
     </div>`;
 }
@@ -715,10 +722,17 @@ function openFinale() {
   const dialog = document.querySelector("#finale-dialog");
   const body = document.querySelector("#finale-body");
   if (!dialog || !body) return;
-  body.innerHTML = finaleHtml(state, cupTotals(), spiceTotals(), esc);
+  const cup = cupTotals();
+  const spice = spiceTotals();
+  body.innerHTML = finaleHtml(state, cup, spice, esc);
   if (!dialog.open) dialog.showModal();
+  mountFinaleCinema(dialog, state, cup, spice);
   document.dispatchEvent(new CustomEvent("ce:finale-step", { detail: { reason: "finale-open" } }));
 }
+
+document.querySelector("#finale-dialog")?.addEventListener("close", (event) => {
+  if (!event.currentTarget.open) stopFinaleCinema();
+});
 
 function maybeFinale() {
   if (!isLocked()) return;
@@ -744,6 +758,7 @@ function render() {
     stopCurtain();
     stopTokens();
     stopPack();
+    stopWaxSeals(viewRoot);
     document.body.classList.toggle("at-home", view.page === "home");
     document.body.classList.toggle("at-wall", view.page === "wall");
     if (view.page === "home") viewRoot.innerHTML = homeHtml();
@@ -784,7 +799,9 @@ function render() {
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (painted && !reduce && document.startViewTransition) {
     try {
-      document.startViewTransition(paint);
+      const transition = document.startViewTransition(paint);
+      transition?.ready?.catch(() => {});
+      transition?.finished?.catch(() => {});
       return;
     } catch {
       paint();
@@ -1010,6 +1027,7 @@ function bindHome() {
   enlivenCards();
   const tokenCanvas = document.querySelector("#token-canvas");
   if (tokenCanvas) mountTokens(tokenCanvas);
+  hydrateWaxSeals(viewRoot);
   document.querySelector("#finale-open")?.addEventListener("click", () => openFinale());
   const grid = document.querySelector(".crest-grid");
   if (!fine || !motion || !grid) return;

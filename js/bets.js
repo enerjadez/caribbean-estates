@@ -1,3 +1,4 @@
+import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
 import { teams, players, teamById } from "./house.js?v=15";
 import { formatPoints } from "./score.js";
 import {
@@ -5,11 +6,38 @@ import {
   isLocked, countdown, playerFantasy, squadCost, cleanBettor, orderFan, standings, mvpOf, scoreOf
 } from "./league.js?v=5";
 import { mountBetsTable, stopBetsTable, canWebGL } from "./cards.js?v=5";
+import { heroOf } from "./show.js?v=5";
+import { waxSealHtml, mountWaxSeal, hydrateWaxSeals, stopWaxSeals, emitWaxStamp, canWaxWebGL } from "./wax.js?v=1";
 
 const ME = "ce-bettor";
 const DRAFT_STORE = "ce-draft-v2";
 const CEREMONY_STORE = "ce-lock-ceremony";
 const DECK_UI_STORE = "ce-deck-ui";
+let justLockedStamp = false;
+let activeFinale = null;
+
+function squadSealHouse(bettor) {
+  if (bettor?.house && teamById(bettor.house)) return bettor.house;
+  const squad = bettor?.squad || [];
+  if (!squad.length) return "estate";
+  const counts = new Map();
+  let bestId = "estate";
+  let bestCount = -1;
+  let bestRarity = -1;
+  for (const pid of squad) {
+    const p = person(pid);
+    if (!p) continue;
+    const next = (counts.get(p.teamId) || 0) + 1;
+    counts.set(p.teamId, next);
+    const rr = rarityRank(pid);
+    if (next > bestCount || (next === bestCount && rr > bestRarity)) {
+      bestCount = next;
+      bestRarity = rr;
+      bestId = p.teamId;
+    }
+  }
+  return bestId;
+}
 
 export function currentEmail() {
   try {
@@ -340,6 +368,7 @@ export function betsHtml(state, cup, spice, esc) {
     const on = me?.house === team.id;
     return `<button type="button" class="crest-bet${on ? " on" : ""}" data-house="${team.id}" aria-pressed="${on ? "true" : "false"}" style="--c:${team.colour}">
       <img src="${esc(team.crest)}" alt="" width="128" height="128">
+      ${on ? waxSealHtml(team.id, { mode: "svg", interactive: false, className: "crest-bet-wax" }) : ""}
       <b>${esc(team.name)}</b>
     </button>`;
   }).join("");
@@ -384,6 +413,9 @@ export function betsHtml(state, cup, spice, esc) {
             ${!live ? `<button type="button" class="deck-fan-activate" data-deck-live-btn="${esc(row.email)}">Open live 3D fan</button>` : ""}
           </div>`)
       : `<p class="deck-waiting">Seated — still picking their team.</p>`;
+    const rowSealId = squadSealHouse(row);
+    const rowSealTeam = teamById(rowSealId);
+    const rowLocked = row.squad.length >= SQUAD;
     return `
       <li class="deck-row">
         <div class="deck-row-head">
@@ -392,7 +424,11 @@ export function betsHtml(state, cup, spice, esc) {
             <b>${esc(row.name)}</b>
             <div class="deck-tags">
               ${row.squad.length === MAX_SQUAD ? `<span class="deck-tag is-wild">6 · Wild</span>` : ""}
-              ${houseObj && row.stake ? `<span class="deck-tag is-house" style="--c:${houseObj.colour}"><i></i>${esc(houseObj.name)} ×${row.stake}</span>` : ""}
+              ${houseObj && row.stake
+                ? `<span class="deck-tag is-house" style="--c:${houseObj.colour}">${waxSealHtml(houseObj.id, { mode: "svg", interactive: false, className: "deck-wax-seal" })}${esc(houseObj.name)} ×${row.stake}</span>`
+                : rowLocked
+                  ? `<span class="deck-tag is-sealed" style="--c:${rowSealTeam?.colour || "#e2b43a"}">${waxSealHtml(rowSealId, { mode: "svg", interactive: false, className: "deck-wax-seal" })}Sealed</span>`
+                  : ""}
             </div>
           </div>
           ${row.score > 0 ? `<strong class="deck-score">${row.score}</strong>` : ""}
@@ -405,10 +441,18 @@ export function betsHtml(state, cup, spice, esc) {
     ? `<ol class="deck-ledger">${deckRows}</ol>`
     : `<div class="ledger ledger-empty"><p>The cloth is clear.</p></div>`;
 
+  const mySealId = squadSealHouse(me);
+  const mySealTeam = teamById(mySealId);
+  const stampNow = justLockedStamp;
+  justLockedStamp = false;
+
   const sideCountWord = me?.squad.length === MAX_SQUAD ? "Locked six (Wildcard)" : "Locked five";
   const seated = me ? `
     <div class="bet-strip">
-      <p><b>${esc(me.name)}</b><span>${hasFullSide ? `${sideCountWord} (${squadCost(me.squad)}/${BANK} pts)` : `${me.squad.length}/${maxSquadFor(me.squad)} locked`}${me.house && me.stake ? `  ·  ${esc(teamById(me.house)?.name)} ×${me.stake}` : ""}</span></p>
+      <div class="bet-strip-left">
+        ${hasFullSide ? waxSealHtml(mySealId, { mode: "baked", interactive: true, className: "bet-strip-wax" }) : ""}
+        <p><b>${esc(me.name)}</b><span>${hasFullSide ? `${sideCountWord} (${squadCost(me.squad)}/${BANK} pts)` : `${me.squad.length}/${maxSquadFor(me.squad)} locked`}${me.house && me.stake ? `  ·  ${esc(teamById(me.house)?.name)} ×${me.stake}` : ""}</span></p>
+      </div>
       ${mine.points > 0 ? `<p class="bet-score"><b>${mine.points}</b><span>score</span></p>` : ""}
     </div>` : "";
 
@@ -469,9 +513,17 @@ export function betsHtml(state, cup, spice, esc) {
         ${fanChipsHtml}
         ${draftActionsHtml}
       ` : `
-        <div class="locked-banner">
-          <h3>Your side</h3>
-          <p class="hint">${me?.squad.length === MAX_SQUAD ? "Six-card Wildcard side locked for Boxing Day." : locked && !hasFullSide ? "The table closed on Boxing Day at 10:00." : "Locked for Boxing Day."} Tap any champion to hold the 3D card in the light.</p>
+        <div class="locked-banner" style="--seal-c:${mySealTeam?.colour || "#e2b43a"}">
+          <div class="locked-banner-copy">
+            <p class="locked-banner-kicker">${hasFullSide ? `Sealed in wax · ${esc(mySealTeam?.name || "Estate")}` : "Table status"}</p>
+            <h3>Your side</h3>
+            <p class="hint">${me?.squad.length === MAX_SQUAD ? "Six-card Wildcard deck locked for the duel." : locked && !hasFullSide ? "The table closed on Boxing Day at 10:00." : "Locked for the duel."} Tap any champion to hold the 3D card in the light.</p>
+          </div>
+          ${hasFullSide ? `
+            <div class="locked-wax-wrap">
+              ${waxSealHtml(mySealId, { mode: "baked", interactive: true, stamp: stampNow, tapStamp: true, source: "locked-squad", className: "locked-wax-seal" })}
+              <span class="locked-wax-label">Sealed</span>
+            </div>` : ""}
         </div>
         ${lockedHandHtml}
         ${draftActionsHtml}
@@ -535,7 +587,15 @@ export function betsHtml(state, cup, spice, esc) {
     </div>`;
 }
 
-export function finaleHtml(state, cup, spice, esc) {
+const FINALE_STEPS = [
+  { name: "curtain", delay: 0 },
+  { name: "house-reveal", delay: 900 },
+  { name: "trophy-burst", delay: 2050 },
+  { name: "laurels", delay: 3200 },
+  { name: "standings", delay: 4300 }
+];
+
+function computeFinaleData(state, cup, spice) {
   const fantasy = playerFantasy(state);
   const rows = standings(state, fantasy, cup, spice);
   const mvp = mvpOf(fantasy);
@@ -550,36 +610,835 @@ export function finaleHtml(state, cup, spice, esc) {
     .map((player) => ({ ...player, points: Math.round(fantasy.totals[player.id] || 0) }))
     .sort((a, b) => b.points - a.points || a.name.localeCompare(b.name))
     .slice(0, 5);
-  const poster = champ ? `assets/gifts/${champ.id}-poster.jpg?v=2` : "assets/veranda.jpg";
+  return { fantasy, rows, mvp, awardTeam, ordered, leader, tied, champ, gamblerTied, gambler, field };
+}
+
+function finaleTrophyFallbackSvg(accent) {
   return `
-    <div class="finale-hero">
-      <img src="${poster}" alt="" width="720" height="1280">
-      <div>
-        <p>${champ ? "The cup" : "Boxing Day"}</p>
-        <h2 id="finale-title">${champ ? esc(champ.name) : "The night"}</h2>
-        <p>${champ ? "takes the cup." : tied ? "The cup is shared." : "The cup is still waiting."}</p>
+    <svg viewBox="0 0 120 150" aria-hidden="true">
+      <defs>
+        <linearGradient id="ft-gold" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#fff6d6" />
+          <stop offset="48%" stop-color="#e2b43a" />
+          <stop offset="100%" stop-color="#8c6012" />
+        </linearGradient>
+      </defs>
+      <ellipse cx="60" cy="134" rx="44" ry="8" fill="${accent}" opacity="0.28" />
+      <rect x="26" y="116" width="68" height="16" rx="4" fill="#10251c" stroke="#e2b43a" stroke-width="1.5" />
+      <path d="M52 84h16l6 32H46z" fill="url(#ft-gold)" />
+      <path d="M26 24h68c0 34-12 58-34 62C38 82 26 58 26 24z" fill="url(#ft-gold)" />
+      <path d="M26 32C12 32 10 54 24 62M94 32c14 0 16 22 2 30" fill="none" stroke="url(#ft-gold)" stroke-width="5" stroke-linecap="round" />
+      <circle cx="60" cy="54" r="11" fill="${accent}" stroke="#fff4cc" stroke-width="2" />
+    </svg>`;
+}
+
+export function finaleHtml(state, cup, spice, esc) {
+  const { rows, mvp, awardTeam, ordered, tied, champ, gamblerTied, gambler, field } = computeFinaleData(state, cup, spice);
+  const winColor = champ?.colour || "#e2b43a";
+  const hero = champ ? heroOf(champ) : null;
+  const poster = champ ? `assets/gifts/${champ.id}-poster.jpg?v=2` : "assets/veranda.jpg";
+  const sealTeamId = champ ? champ.id : "estate";
+
+  const mvpPrimary = mvp[0] || null;
+  const mvpColor = mvpPrimary ? teamColour(mvpPrimary.teamId) : "#e2b43a";
+  const mvpPortraitsHtml = mvp.length
+    ? `<div class="finale-mvp-portraits">${mvp.slice(0, 3).map((p) => `
+        <span class="finale-mvp-portrait" style="--laurel-c:${teamColour(p.teamId)}">
+          <img src="${esc(cardMeta(p.id).art)}" alt="${esc(p.name)}" width="120" height="120" loading="lazy">
+        </span>`).join("")}</div>`
+    : `<div class="finale-mvp-placeholder" aria-hidden="true">${waxSealHtml("estate", { mode: "svg", interactive: false, size: "38px" })}</div>`;
+
+  const gamblerSealId = gambler ? squadSealHouse(gambler) : "estate";
+  const gamblerSquadHtml = gambler?.squad?.length
+    ? `<div class="finale-gambler-squad" aria-label="${esc(gambler.name)}'s squad">${gambler.squad.slice(0, 6).map((pid) => {
+        const p = person(pid);
+        return p ? `<img src="${esc(cardMeta(pid).art)}" alt="${esc(p.name)}" width="56" height="56" loading="lazy">` : "";
+      }).join("")}</div>`
+    : "";
+
+  const houseRowsHtml = ordered.map((team, idx) => {
+    const isTop = idx === 0 && ((cup[team.id] || 0) > 0 || awardTeam?.id === team.id);
+    const ptsText = `${formatPoints(cup[team.id] || 0)} cup${spice[team.id] > 0 ? ` · ${formatPoints(spice[team.id])} spice` : ""}`;
+    return `
+      <li class="${isTop ? "is-top" : ""}" style="--row-c:${team.colour}">
+        <i class="finale-rank">${idx + 1}</i>
+        ${waxSealHtml(team.id, { mode: "svg", interactive: false, className: "finale-row-wax" })}
+        <span class="finale-row-main">
+          <b>${esc(team.name)}</b>
+          <small>${esc(heroOf(team).title)}${awardTeam?.id === team.id ? " · Cup Winners 2026" : ""}</small>
+        </span>
+        <strong class="finale-row-score">${esc(ptsText)}</strong>
+      </li>`;
+  }).join("");
+
+  const boardRowsHtml = rows.length
+    ? `<ol class="finale-board-list">${rows.map((row, index) => {
+        const sealId = squadSealHouse(row);
+        const houseObj = row.house ? teamById(row.house) : null;
+        const rowColor = houseObj?.colour || teamById(sealId)?.colour || "#e2b43a";
+        const sub = houseObj && row.stake
+          ? `${houseObj.name} ×${row.stake}${row.paid ? ` (+${row.paid})` : ""}`
+          : row.squad.length ? `${row.squad.length} champions sealed` : "Seated";
+        return `
+          <li class="${index === 0 && row.score > 0 ? "is-top" : ""}" style="--row-c:${rowColor}">
+            <i class="finale-rank">${index + 1}</i>
+            ${waxSealHtml(sealId, { mode: "svg", interactive: false, className: "finale-row-wax" })}
+            <span class="finale-row-main">
+              <b>${esc(row.name)}</b>
+              <small>${esc(sub)}</small>
+            </span>
+            <strong class="finale-row-score">${row.score}</strong>
+          </li>`;
+      }).join("")}</ol>`
+    : `<p class="finale-empty">The cloth is clear.</p>`;
+
+  const fieldRowsHtml = field.map((player, index) => {
+    const col = teamColour(player.teamId);
+    return `
+      <li class="${index === 0 && player.points > 0 ? "is-top" : ""}" style="--row-c:${col}">
+        <i class="finale-rank">${index + 1}</i>
+        <img class="finale-field-avatar" src="${esc(cardMeta(player.id).art)}" alt="" width="64" height="64" loading="lazy">
+        <span class="finale-row-main">
+          <b>${esc(player.name)}</b>
+          <small>${esc(player.teamName)}</small>
+        </span>
+        <strong class="finale-row-score">${player.points}</strong>
+      </li>`;
+  }).join("");
+
+  const awardDownloadHtml = awardTeam
+    ? `<a class="award-dl" href="assets/awards/${awardTeam.id}-winner.png" download="${esc(awardTeam.name)} Cup Winners 2026.png">Download ${esc(awardTeam.name)} trophy</a>`
+    : "";
+
+  return `
+    <header class="finale-bar" aria-label="Finale cinema controls">
+      <ol class="finale-steps" aria-hidden="true">
+        ${FINALE_STEPS.map((s, i) => `<li data-finale-pip="${i}" title="${s.name}"></li>`).join("")}
+      </ol>
+      <div class="finale-bar-actions">
+        <button type="button" class="finale-ctrl" id="finale-skip">Skip</button>
+        <button type="button" class="finale-ctrl is-primary" id="finale-replay">Replay</button>
+        <form method="dialog" class="finale-close-form"><button type="submit" class="finale-ctrl" id="finale-close" value="close">Close</button></form>
       </div>
-    </div>
-    <div class="finale-awards">
-      <article>
-        <p>MVP</p>
-        <h3>${mvp.length ? esc(mvp.map((player) => player.name).join(" and ")) : "Still quiet"}</h3>
-        <p>${mvp.length ? `${esc(mvp.map((player) => player.teamName).filter((name, index, list) => list.indexOf(name) === index).join(", "))} · ${mvp[0].points}` : "Play a game and the field starts scoring."}</p>
+    </header>
+
+    <section class="finale-beat finale-curtain" data-finale-beat="0">
+      <p class="finale-kicker">Boxing Day Finale · Port Edward MMXXVI</p>
+      <p class="finale-chrome-title">Caribbean Estates</p>
+      <span class="finale-chrome-rule" aria-hidden="true"></span>
+    </section>
+
+    <section class="finale-beat finale-hero" data-finale-beat="1" style="--win-c:${winColor}">
+      <div class="finale-hero-media">
+        <img class="finale-hero-poster" src="${poster}" alt="" width="720" height="1280">
+        ${champ ? `<video class="finale-hero-film" playsinline muted loop preload="metadata" poster="${poster}" data-finale-film="assets/gifts/${champ.id}.mp4?v=4" aria-hidden="true"></video>` : ""}
+      </div>
+      <div class="finale-hero-scrim" aria-hidden="true"></div>
+      <div class="finale-hero-content">
+        <div class="finale-hero-copy">
+          <p class="finale-house-tag">${champ ? esc(awardTeam ? `Cup Winners 2026 · ${hero.title}` : `Leading House · ${hero.title}`) : tied ? "Shared Crown · Dead Heat" : "Boxing Day Preview"}</p>
+          <h2 id="finale-title">${champ ? esc(champ.name) : "The Night"}</h2>
+          <p class="finale-hero-sub">${champ ? `${esc(champ.name)} takes the Caribbean Estates Cup. ${esc(hero.line)}` : tied ? "Two houses stand level at the summit of the board." : "The cup awaits its champion on Boxing Day."}</p>
+          ${champ ? `<p class="finale-hero-roster">${esc(champ.players.map((p) => p.name).join("  ·  "))}</p>` : ""}
+        </div>
+        <div class="finale-seal-stage">
+          <div id="finale-wax-host" class="finale-wax-hero" data-seal-team="${sealTeamId}" aria-label="${esc(champ ? `${champ.name} sculpted wax seal` : "Caribbean Estates wax seal")}"></div>
+          <p class="finale-seal-cue">Drag seal</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="finale-beat finale-trophy-card" data-finale-beat="2" style="--win-c:${winColor}">
+      <div class="finale-trophy-head">
+        <p>${champ ? `${esc(champ.name)} · Trophy & Medal` : "2026 Championship Cup"}</p>
+        <span>Drag to turn</span>
+      </div>
+      <div id="finale-trophy-stage" class="finale-trophy-stage" aria-label="3D Championship Cup and winning house medal spotlight. Drag to spin.">
+        <canvas id="finale-trophy-canvas"></canvas>
+        <div class="finale-trophy-fallback" hidden>
+          ${finaleTrophyFallbackSvg(winColor)}
+          ${waxSealHtml(sealTeamId, { mode: "svg", interactive: false, size: "72px" })}
+        </div>
+      </div>
+    </section>
+
+    <section class="finale-beat finale-awards" data-finale-beat="3">
+      <article class="finale-laurel" style="--laurel-c:${mvpColor}">
+        <p class="finale-laurel-kicker">Most Valuable Player</p>
+        <div class="finale-laurel-head">
+          ${mvpPortraitsHtml}
+          <h3>${mvp.length ? esc(mvp.map((player) => player.name).join(" & ")) : "Still quiet"}</h3>
+        </div>
+        <p class="finale-laurel-meta">${mvp.length ? `${esc(mvp.map((player) => player.teamName).filter((name, index, list) => list.indexOf(name) === index).join(", "))} · ${mvp[0].points} pts` : "Play a game and the field starts scoring."}</p>
       </article>
-      <article class="is-gambler">
-        <p>The Gambler</p>
-        <h3>${gambler ? esc(gambler.name) : gamblerTied ? "Shared" : "No score yet"}</h3>
-        <p>${gambler ? `${gambler.score} on the board` : gamblerTied ? `${esc(rows[0].name)} and ${esc(rows[1].name)} are level on ${rows[0].score}.` : "The award waits until a side scores."}</p>
+      <article class="finale-laurel is-gambler">
+        <p class="finale-laurel-kicker">The Gambler</p>
+        <div class="finale-laurel-head">
+          ${waxSealHtml(gamblerSealId, { mode: "svg", interactive: false, className: "finale-gambler-seal" })}
+          <h3>${gambler ? esc(gambler.name) : gamblerTied ? "Shared" : "No score yet"}</h3>
+        </div>
+        <p class="finale-laurel-meta">${gambler ? `${gambler.score} pts on the board` : gamblerTied ? `${esc(rows[0].name)} and ${esc(rows[1].name)} are level on ${rows[0].score}.` : "The laurel waits until a side scores."}</p>
+        ${gamblerSquadHtml}
       </article>
-    </div>
-    <h3>The board</h3>
-    ${rows.length ? `<ol class="ledger">${rows.map((row, index) => `<li><i>${index + 1}</i><span><b>${esc(row.name)}</b></span><strong>${row.score}</strong></li>`).join("")}</ol>` : `<div class="ledger ledger-empty"><p>The cloth is clear.</p></div>`}
-    <h3>On the field</h3>
-    <ol class="ledger">${field.map((player, index) => `<li><i>${index + 1}</i><span><b>${esc(player.name)}</b><small>${esc(player.teamName)}</small></span><strong>${player.points}</strong></li>`).join("")}</ol>`;
+    </section>
+
+    <section class="finale-beat finale-standings" data-finale-beat="4">
+      <div class="finale-card">
+        <h3>The Cup</h3>
+        <ol class="finale-house-list">${houseRowsHtml}</ol>
+      </div>
+      <div class="finale-card">
+        <h3>The Board</h3>
+        ${boardRowsHtml}
+      </div>
+      <div class="finale-card">
+        <h3>On the Field</h3>
+        <ol class="finale-field-list">${fieldRowsHtml}</ol>
+      </div>
+      <div class="finale-footer-actions">
+        ${awardDownloadHtml}
+        <button type="button" class="gold" id="finale-replay-foot">Replay cinema</button>
+        <form method="dialog" class="finale-close-form"><button type="submit" class="ghost" id="finale-close-foot" value="close">Close</button></form>
+      </div>
+    </section>`;
+}
+
+// 4-house metallic confetti particle burst (heavily weighted toward the winning house)
+function startFinaleConfetti(canvas, winnerColor, reduced) {
+  if (!canvas || reduced) return { stop() {} };
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return { stop() {} };
+
+  const allHouseColors = teams.map((t) => t.colour);
+  const winHex = winnerColor || "#e2b43a";
+  const pickColor = () => {
+    const r = Math.random();
+    if (r < 0.56) return winHex;
+    if (r < 0.7) return "#fff2bf";
+    return allHouseColors[Math.floor(Math.random() * allHouseColors.length)];
+  };
+
+  let width = 1;
+  let height = 1;
+  const resize = () => {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    width = window.innerWidth || 390;
+    height = window.innerHeight || 844;
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  };
+  resize();
+  window.addEventListener("resize", resize);
+
+  const count = width < 520 ? 115 : 165;
+  const pieces = [];
+  for (let i = 0; i < count; i += 1) {
+    const cannon = i % 3; // 0 = left cannon, 1 = right cannon, 2 = top gala shower
+    let x;
+    let y;
+    let vx;
+    let vy;
+    if (cannon === 0) {
+      x = width * (0.04 + Math.random() * 0.14);
+      y = height * (0.72 + Math.random() * 0.18);
+      vx = 180 + Math.random() * 340;
+      vy = -(480 + Math.random() * 380);
+    } else if (cannon === 1) {
+      x = width * (0.82 + Math.random() * 0.14);
+      y = height * (0.72 + Math.random() * 0.18);
+      vx = -(180 + Math.random() * 340);
+      vy = -(480 + Math.random() * 380);
+    } else {
+      x = width * Math.random();
+      y = -20 - Math.random() * height * 0.35;
+      vx = (Math.random() - 0.5) * 140;
+      vy = 90 + Math.random() * 190;
+    }
+    pieces.push({
+      x,
+      y,
+      vx,
+      vy,
+      w: 6 + Math.random() * 7,
+      h: 4 + Math.random() * 9,
+      color: pickColor(),
+      rot: Math.random() * Math.PI * 2,
+      vRot: (Math.random() - 0.5) * 10,
+      tilt: Math.random() * Math.PI * 2,
+      vTilt: 4 + Math.random() * 8,
+      wobble: Math.random() * Math.PI * 2,
+      isGold: Math.random() < 0.22
+    });
+  }
+
+  let frame = 0;
+  let stopped = false;
+  const started = performance.now();
+  let lastNow = started;
+  const DURATION = 5400;
+
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    cancelAnimationFrame(frame);
+    window.removeEventListener("resize", resize);
+    ctx.clearRect(0, 0, width, height);
+  };
+
+  const tick = (now) => {
+    if (stopped) return;
+    const elapsed = now - started;
+    if (elapsed > DURATION) {
+      stop();
+      return;
+    }
+    frame = requestAnimationFrame(tick);
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) * 0.001));
+    lastNow = now;
+    const fade = elapsed > DURATION - 1300 ? Math.max(0, (DURATION - elapsed) / 1300) : 1;
+
+    ctx.clearRect(0, 0, width, height);
+    for (const p of pieces) {
+      p.vy += 420 * dt; // gravity
+      p.vx *= Math.pow(0.985, dt * 60);
+      p.vy *= Math.pow(0.992, dt * 60);
+      p.wobble += 3.2 * dt;
+      p.x += (p.vx + Math.sin(p.wobble) * 34) * dt;
+      p.y += p.vy * dt;
+      p.rot += p.vRot * dt;
+      p.tilt += p.vTilt * dt;
+
+      if (p.y > height + 40) continue;
+      const scaleY = Math.cos(p.tilt);
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      ctx.scale(1, Math.max(0.18, Math.abs(scaleY)));
+      ctx.globalAlpha = fade * (0.78 + 0.22 * Math.abs(scaleY));
+      ctx.fillStyle = p.isGold && Math.abs(scaleY) > 0.85 ? "#fff9e0" : p.color;
+      ctx.fillRect(-p.w * 0.5, -p.h * 0.5, p.w, p.h);
+      ctx.restore();
+    }
+  };
+
+  frame = requestAnimationFrame(tick);
+  return { stop };
+}
+
+// 3D Trophy & Winning House Enamel Medal Spotlight tinted to winner's house color
+function mountFinaleTrophy(stageEl, winnerTeam, reduced) {
+  const canvas = stageEl?.querySelector("#finale-trophy-canvas");
+  const fallback = stageEl?.querySelector(".finale-trophy-fallback");
+  if (!stageEl || !canvas || !canWaxWebGL()) {
+    if (canvas) canvas.hidden = true;
+    if (fallback) fallback.hidden = false;
+    return { stop() {} };
+  }
+  canvas.hidden = false;
+  if (fallback) fallback.hidden = true;
+
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({
+      canvas,
+      alpha: true,
+      antialias: true,
+      powerPreference: "high-performance"
+    });
+  } catch {
+    canvas.hidden = true;
+    if (fallback) fallback.hidden = false;
+    return { stop() {} };
+  }
+
+  renderer.setClearColor(0x000000, 0);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
+
+  const scene = new THREE.Scene();
+  const accentHex = winnerTeam?.colour || "#e2b43a";
+  const accentColor = new THREE.Color(accentHex);
+
+  // Studio environment cube tinted subtly by the winning house color
+  const envRoom = new THREE.Scene();
+  const envBox = new THREE.BoxGeometry(16, 16, 16);
+  const envMats = [
+    0xffeec2,
+    accentColor.clone().lerp(new THREE.Color(0xffffff), 0.35),
+    0xfff6dc,
+    0x0c0a07,
+    0xfff1cc,
+    accentColor.clone().multiplyScalar(0.45)
+  ].map((c) => new THREE.MeshBasicMaterial({ color: c, side: THREE.BackSide }));
+  envRoom.add(new THREE.Mesh(envBox, envMats));
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envTex = pmrem.fromScene(envRoom, 0.04).texture;
+  scene.environment = envTex;
+  pmrem.dispose();
+  envBox.dispose();
+  envMats.forEach((m) => m.dispose());
+
+  const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 30);
+  camera.position.set(0, 0.55, 5.2);
+  camera.lookAt(0, 0.25, 0);
+
+  scene.add(new THREE.AmbientLight(0xfff4df, 0.32));
+  const key = new THREE.DirectionalLight(0xfff4d6, 3.2);
+  key.position.set(-2.4, 4.5, 4.0);
+  scene.add(key);
+  const houseSpot = new THREE.PointLight(accentColor, 7.5, 11);
+  houseSpot.position.set(2.2, 1.9, 2.2);
+  scene.add(houseSpot);
+  const houseRim = new THREE.DirectionalLight(accentColor, 2.4);
+  houseRim.position.set(3.2, 1.8, -3.0);
+  scene.add(houseRim);
+
+  const goldMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf4d581,
+    metalness: 1.0,
+    roughness: 0.16,
+    clearcoat: 0.95,
+    clearcoatRoughness: 0.08,
+    envMapIntensity: 1.65
+  });
+  const darkGoldMat = new THREE.MeshPhysicalMaterial({
+    color: 0xc59532,
+    metalness: 0.96,
+    roughness: 0.24,
+    clearcoat: 0.7,
+    envMapIntensity: 1.3
+  });
+  const plinthMat = new THREE.MeshPhysicalMaterial({
+    color: 0x0d1e17,
+    metalness: 0.08,
+    roughness: 0.24,
+    clearcoat: 0.85
+  });
+  const gemMat = new THREE.MeshPhysicalMaterial({
+    color: accentColor,
+    emissive: accentColor,
+    emissiveIntensity: 0.28,
+    metalness: 0.12,
+    roughness: 0.1,
+    clearcoat: 1.0
+  });
+
+  const rig = new THREE.Group();
+  rig.position.set(0, -0.58, 0);
+  scene.add(rig);
+
+  // Octagonal plinth + house-tinted halo collar
+  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.76, 0.26, 8), plinthMat);
+  plinth.rotation.y = Math.PI / 8;
+  plinth.position.y = 0.0;
+  const plinthRim = new THREE.Mesh(new THREE.CylinderGeometry(0.70, 0.72, 0.035, 8), darkGoldMat);
+  plinthRim.rotation.y = Math.PI / 8;
+  plinthRim.position.y = 0.14;
+  const haloRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.86, 0.02, 12, 72),
+    new THREE.MeshBasicMaterial({ color: accentColor, transparent: true, opacity: 0.72 })
+  );
+  haloRing.rotation.x = Math.PI / 2;
+  haloRing.position.y = -0.11;
+  rig.add(plinth, plinthRim, haloRing);
+
+  // Turned championship chalice
+  const profile = [
+    [0.01, 0.16], [0.46, 0.16], [0.46, 0.21], [0.34, 0.27], [0.16, 0.42],
+    [0.13, 0.54], [0.23, 0.62], [0.14, 0.72], [0.28, 0.88], [0.48, 1.05],
+    [0.58, 1.32], [0.64, 1.62], [0.69, 1.76], [0.64, 1.79], [0.58, 1.62],
+    [0.45, 1.18], [0.01, 0.94]
+  ].map(([r, y]) => new THREE.Vector2(r, y));
+  const cupMesh = new THREE.Mesh(new THREE.LatheGeometry(profile, 72), goldMat);
+  const rimRing = new THREE.Mesh(new THREE.TorusGeometry(0.665, 0.024, 14, 72), goldMat);
+  rimRing.rotation.x = Math.PI / 2;
+  rimRing.position.y = 1.77;
+  rig.add(cupMesh, rimRing);
+
+  // Winning house cabochon jewel set into front of knop
+  const gemMount = new THREE.Group();
+  const gemBezel = new THREE.Mesh(new THREE.TorusGeometry(0.082, 0.018, 10, 28), darkGoldMat);
+  const gemStone = new THREE.Mesh(new THREE.SphereGeometry(0.072, 24, 16), gemMat);
+  gemStone.scale.set(1, 1, 0.5);
+  gemMount.add(gemBezel, gemStone);
+  gemMount.position.set(0, 0.62, 0.22);
+  rig.add(gemMount);
+
+  // Twin S-scroll handles
+  [-1, 1].forEach((side) => {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.62, 1.64, 0),
+      new THREE.Vector3(side * 0.92, 1.70, 0),
+      new THREE.Vector3(side * 0.98, 1.44, 0),
+      new THREE.Vector3(side * 0.80, 1.14, 0),
+      new THREE.Vector3(side * 0.44, 0.98, 0)
+    ]);
+    rig.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 36, 0.036, 12, false), goldMat));
+  });
+
+  // Companion Winning House Enamel Medal angled beside the chalice
+  let frame = 0;
+  let stopped = false;
+  const medalGroup = new THREE.Group();
+  const medalCanvas = document.createElement("canvas");
+  medalCanvas.width = 256;
+  medalCanvas.height = 256;
+  const mctx = medalCanvas.getContext("2d");
+  const drawMedalFallback = () => {
+    const g = mctx.createRadialGradient(128, 110, 16, 128, 128, 128);
+    g.addColorStop(0, accentHex);
+    g.addColorStop(0.75, "#0d241b");
+    g.addColorStop(1, "#06110d");
+    mctx.fillStyle = g;
+    mctx.fillRect(0, 0, 256, 256);
+    mctx.fillStyle = "#f7efe0";
+    mctx.textAlign = "center";
+    mctx.textBaseline = "middle";
+    mctx.font = "650 74px Fraunces, Georgia, serif";
+    mctx.fillText(winnerTeam ? winnerTeam.name.slice(0, 1) : "CE", 128, 134);
+  };
+  drawMedalFallback();
+  const medalTex = new THREE.CanvasTexture(medalCanvas);
+  medalTex.colorSpace = THREE.SRGBColorSpace;
+  if (winnerTeam?.crest) {
+    const img = new Image();
+    img.decoding = "async";
+    img.onload = () => {
+      if (stopped) return;
+      mctx.clearRect(0, 0, 256, 256);
+      mctx.save();
+      mctx.beginPath();
+      mctx.arc(128, 128, 122, 0, Math.PI * 2);
+      mctx.clip();
+      mctx.drawImage(img, 0, 0, 256, 256);
+      mctx.restore();
+      medalTex.needsUpdate = true;
+      if (reduced) renderer.render(scene, camera);
+    };
+    img.src = winnerTeam.crest;
+  }
+
+  const medalDrum = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.08, 56), goldMat);
+  const medalFace = new THREE.Mesh(
+    new THREE.CircleGeometry(0.35, 48),
+    new THREE.MeshPhysicalMaterial({ map: medalTex, roughness: 0.34, metalness: 0.06, clearcoat: 0.85 })
+  );
+  medalFace.rotation.x = -Math.PI / 2;
+  medalFace.position.y = 0.045;
+  const medalRim = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.024, 12, 56), darkGoldMat);
+  medalRim.rotation.x = Math.PI / 2;
+  medalGroup.add(medalDrum, medalFace, medalRim);
+  medalGroup.position.set(1.18, 0.42, 0.34);
+  medalGroup.rotation.set(1.18, -0.35, 0);
+  rig.add(medalGroup);
+
+  // Floating house-tinted golden dust motes
+  const moteCount = 56;
+  const motePos = new Float32Array(moteCount * 3);
+  for (let i = 0; i < moteCount; i += 1) {
+    motePos[i * 3] = (Math.random() - 0.5) * 3.8;
+    motePos[i * 3 + 1] = Math.random() * 2.4 - 0.2;
+    motePos[i * 3 + 2] = (Math.random() - 0.5) * 2.2;
+  }
+  const moteGeo = new THREE.BufferGeometry();
+  moteGeo.setAttribute("position", new THREE.BufferAttribute(motePos, 3));
+  const moteMat = new THREE.PointsMaterial({
+    color: accentColor.clone().lerp(new THREE.Color(0xfff4cf), 0.5),
+    size: 0.055,
+    transparent: true,
+    opacity: 0.8,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+  });
+  const motes = new THREE.Points(moteGeo, moteMat);
+  rig.add(motes);
+
+  // Drag-to-spin interaction
+  let dragging = false;
+  let lastX = 0;
+  let targetYaw = -0.22;
+  let userYaw = -0.22;
+  let spinVel = 0;
+  const onDown = (e) => {
+    dragging = true;
+    lastX = e.clientX;
+    spinVel = 0;
+    canvas.setPointerCapture?.(e.pointerId);
+  };
+  const onMove = (e) => {
+    if (!dragging) return;
+    const dx = e.clientX - lastX;
+    lastX = e.clientX;
+    targetYaw += dx * 0.012;
+    spinVel = Math.max(-6, Math.min(6, dx * 0.14));
+  };
+  const onUp = () => { dragging = false; };
+  canvas.addEventListener("pointerdown", onDown);
+  canvas.addEventListener("pointermove", onMove, { passive: true });
+  canvas.addEventListener("pointerup", onUp);
+  canvas.addEventListener("pointercancel", onUp);
+
+  const fit = () => {
+    const w = Math.max(120, stageEl.clientWidth || 320);
+    const h = Math.max(120, stageEl.clientHeight || 200);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.position.z = w < 380 ? 5.9 : 5.1;
+    camera.updateProjectionMatrix();
+  };
+  fit();
+  const watch = new ResizeObserver(fit);
+  watch.observe(stageEl);
+
+  let lastNow = 0;
+  let elapsed = 0;
+
+  const renderFrame = (now) => {
+    if (stopped) return;
+    if (!reduced) frame = requestAnimationFrame(renderFrame);
+    const dt = lastNow ? Math.min(0.05, Math.max(0.001, (now - lastNow) * 0.001)) : 0.016;
+    lastNow = now;
+    elapsed += dt;
+
+    if (!dragging && Math.abs(spinVel) > 0.01) {
+      targetYaw += spinVel * dt;
+      spinVel *= Math.exp(-3.2 * dt);
+    }
+    userYaw += (targetYaw - userYaw) * (1 - Math.exp(-10 * dt));
+    rig.rotation.y = userYaw + (reduced ? 0 : elapsed * 0.34);
+
+    if (!reduced) {
+      medalGroup.position.y = 0.42 + Math.sin(elapsed * 1.4) * 0.06;
+      medalGroup.rotation.y = -0.35 + Math.sin(elapsed * 0.9) * 0.35;
+      const arr = moteGeo.attributes.position.array;
+      for (let i = 0; i < moteCount; i += 1) {
+        arr[i * 3 + 1] += 0.14 * dt;
+        if (arr[i * 3 + 1] > 2.2) arr[i * 3 + 1] = -0.2;
+      }
+      moteGeo.attributes.position.needsUpdate = true;
+    }
+
+    renderer.render(scene, camera);
+  };
+
+  if (reduced) {
+    renderFrame(performance.now());
+  } else {
+    frame = requestAnimationFrame(renderFrame);
+  }
+
+  return {
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      cancelAnimationFrame(frame);
+      watch.disconnect();
+      canvas.removeEventListener("pointerdown", onDown);
+      canvas.removeEventListener("pointermove", onMove);
+      canvas.removeEventListener("pointerup", onUp);
+      canvas.removeEventListener("pointercancel", onUp);
+      scene.traverse((obj) => {
+        obj.geometry?.dispose?.();
+        const mats = obj.material ? (Array.isArray(obj.material) ? obj.material : [obj.material]) : [];
+        for (const m of mats) {
+          m.map?.dispose?.();
+          m.dispose?.();
+        }
+      });
+      envTex?.dispose?.();
+      renderer.dispose();
+    }
+  };
+}
+
+export function stopFinaleCinema() {
+  if (!activeFinale) return;
+  activeFinale.stop();
+  activeFinale = null;
+}
+
+export function mountFinaleCinema(dialog, state, cup, spice) {
+  stopFinaleCinema();
+  if (!dialog) return;
+
+  const { champ } = computeFinaleData(state, cup, spice);
+  const winColor = champ?.colour || "#e2b43a";
+  const sealTeamId = champ ? champ.id : "estate";
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  dialog.style.setProperty("--win-c", winColor);
+  dialog.scrollTop = 0;
+
+  const confettiCanvas = dialog.querySelector("#finale-confetti");
+  const skipBtn = dialog.querySelector("#finale-skip");
+  const replayBtn = dialog.querySelector("#finale-replay");
+  const replayFootBtn = dialog.querySelector("#finale-replay-foot");
+  const waxHost = dialog.querySelector("#finale-wax-host");
+  const trophyStage = dialog.querySelector("#finale-trophy-stage");
+  const film = dialog.querySelector(".finale-hero-film");
+  const beats = [...dialog.querySelectorAll("[data-finale-beat]")];
+  const pips = [...dialog.querySelectorAll("[data-finale-pip]")];
+
+  let timers = [];
+  let confetti = null;
+  let waxHandle = null;
+  let trophyHandle = null;
+  let stopped = false;
+
+  const clearTimers = () => {
+    for (const id of timers) window.clearTimeout(id);
+    timers = [];
+  };
+
+  const emitStep = (stepName, index, extra = {}) => {
+    window.dispatchEvent(new CustomEvent("ce:finale-step", {
+      detail: {
+        step: stepName,
+        index,
+        total: FINALE_STEPS.length,
+        winnerId: champ?.id || null,
+        winnerName: champ?.name || null,
+        reduced: reduce,
+        skipped: false,
+        complete: index >= FINALE_STEPS.length - 1,
+        ...extra
+      }
+    }));
+  };
+
+  const startHouseFilm = () => {
+    if (!film || reduce) return;
+    const src = film.dataset.finaleFilm;
+    if (!src) return;
+    if (!film.getAttribute("src")) film.src = src;
+    film.muted = true;
+    film.defaultMuted = true;
+    film.playsInline = true;
+    try { film.currentTime = 0; } catch { /* not ready */ }
+    const playPromise = film.play();
+    film.onplaying = () => film.classList.add("is-playing");
+    film.onerror = () => film.classList.remove("is-playing");
+    if (playPromise?.catch) playPromise.catch(() => film.classList.remove("is-playing"));
+  };
+
+  const stopHouseFilm = () => {
+    if (!film) return;
+    film.pause();
+    film.classList.remove("is-playing");
+  };
+
+  const updatePips = (activeIdx, finished) => {
+    pips.forEach((pip, idx) => {
+      pip.classList.toggle("is-done", finished || idx < activeIdx);
+      pip.classList.toggle("is-active", !finished && idx === activeIdx);
+    });
+  };
+
+  const revealUpTo = (index, stepName, extra = {}) => {
+    if (stopped) return;
+    dialog.dataset.finaleStep = stepName;
+    beats.forEach((el, idx) => {
+      el.classList.toggle("is-revealed", idx <= index);
+    });
+    const complete = index >= FINALE_STEPS.length - 1;
+    dialog.dataset.finaleComplete = complete ? "true" : "false";
+    updatePips(index, complete);
+    if (skipBtn) skipBtn.hidden = complete;
+    emitStep(stepName, index, extra);
+  };
+
+  // Mount live 3D wax seal & 3D trophy highlight (2 temporary WebGL contexts disposed on close)
+  if (waxHost) {
+    waxHandle = mountWaxSeal(waxHost, sealTeamId, {
+      mode: "live",
+      interactive: true,
+      stamp: false,
+      source: "finale"
+    });
+  }
+  if (trophyStage) {
+    trophyHandle = mountFinaleTrophy(trophyStage, champ, reduce);
+  }
+
+  const runSequence = (isReplay = false, forceAnimate = false) => {
+    clearTimers();
+    confetti?.stop();
+    confetti = null;
+    stopHouseFilm();
+    dialog.scrollTop = 0;
+
+    if (reduce && !forceAnimate) {
+      dialog.dataset.finaleReduced = "true";
+      revealUpTo(FINALE_STEPS.length - 1, "standings", { reduced: true, replay: isReplay });
+      waxHandle?.stamp("finale");
+      return;
+    }
+
+    dialog.dataset.finaleReduced = "false";
+    beats.forEach((el) => el.classList.remove("is-revealed"));
+    dialog.dataset.finaleComplete = "false";
+    if (skipBtn) skipBtn.hidden = false;
+
+    FINALE_STEPS.forEach((step, idx) => {
+      const id = window.setTimeout(() => {
+        if (stopped) return;
+        revealUpTo(idx, step.name, { replay: isReplay });
+        if (step.name === "house-reveal") {
+          startHouseFilm();
+          waxHandle?.stamp("finale");
+        } else if (step.name === "trophy-burst") {
+          confetti?.stop();
+          confetti = startFinaleConfetti(confettiCanvas, winColor, false);
+        }
+      }, step.delay);
+      timers.push(id);
+    });
+  };
+
+  const onSkip = () => {
+    clearTimers();
+    confetti?.stop();
+    confetti = null;
+    revealUpTo(FINALE_STEPS.length - 1, "standings", { skipped: true });
+    startHouseFilm();
+  };
+
+  const onReplay = () => {
+    runSequence(true, true);
+  };
+
+  skipBtn?.addEventListener("click", onSkip);
+  replayBtn?.addEventListener("click", onReplay);
+  replayFootBtn?.addEventListener("click", onReplay);
+
+  activeFinale = {
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      clearTimers();
+      confetti?.stop();
+      stopHouseFilm();
+      waxHandle?.dispose();
+      trophyHandle?.stop();
+      stopWaxSeals(dialog);
+      skipBtn?.removeEventListener("click", onSkip);
+      replayBtn?.removeEventListener("click", onReplay);
+      replayFootBtn?.removeEventListener("click", onReplay);
+      delete dialog.dataset.finaleStep;
+      delete dialog.dataset.finaleComplete;
+      delete dialog.dataset.finaleReduced;
+    }
+  };
+
+  runSequence(false, false);
 }
 
 export function bindBets(root, state, hooks) {
   stopBetsTable();
+  hydrateWaxSeals(root);
   const roster = buildRosterMap();
   const canvas = root.querySelector("#bets-canvas");
   const gl = canvas ? mountBetsTable(canvas, roster) : null;
@@ -827,10 +1686,13 @@ export function bindBets(root, state, hooks) {
       return;
     }
     state.league.bettors[email] = next;
+    justLockedStamp = true;
     saveDraft(null);
     if (prefersReducedMotion()) {
       saveCeremony(null);
+      emitWaxStamp(squadSealHouse(next), "squad-lock");
       save();
+      window.scrollTo({ top: 0, behavior: "instant" });
       return;
     }
     saveCeremony({
@@ -839,10 +1701,7 @@ export function bindBets(root, state, hooks) {
       colour: next.house ? teamColour(next.house) : "#e2b43a"
     });
     save();
-    if (prefersReducedMotion()) {
-      document.dispatchEvent(new CustomEvent("ce:wax-stamp"));
-    }
-    window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "instant" : "smooth" });
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   root.querySelectorAll("[data-draft-toggle]").forEach((btn) => {
@@ -938,6 +1797,7 @@ export function bindBets(root, state, hooks) {
     }
     if (pending) {
       saveDraft(null);
+      justLockedStamp = true;
       if (!prefersReducedMotion()) {
         const seated = state.league.bettors[email];
         saveCeremony({
@@ -945,13 +1805,12 @@ export function bindBets(root, state, hooks) {
           phase: "stamp",
           colour: seated?.house ? teamColour(seated.house) : "#e2b43a"
         });
+      } else {
+        emitWaxStamp(squadSealHouse(state.league.bettors[email]), "squad-lock");
       }
     }
     remember(email);
     save();
-    if (pending?.length >= SQUAD && prefersReducedMotion()) {
-      document.dispatchEvent(new CustomEvent("ce:wax-stamp"));
-    }
   });
 
   const writeHouse = (next) => {
@@ -1087,7 +1946,7 @@ export function bindBets(root, state, hooks) {
     if (stampRaf) cancelAnimationFrame(stampRaf);
     stampRaf = 0;
     setStampUi(1);
-    document.dispatchEvent(new CustomEvent("ce:wax-stamp"));
+    emitWaxStamp(squadSealHouse(me()), "squad-lock");
     runTearAndDeal();
   };
   const tickStamp = (now) => {

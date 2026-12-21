@@ -405,7 +405,7 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
 .bet-strip {
   display: flex;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   align-items: center;
   margin: 10px 0 22px;
   padding: 13px 16px;
@@ -414,6 +414,17 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
   background:
     linear-gradient(135deg, rgba(226, 180, 58, 0.12), rgba(10, 26, 20, 0.92));
   color: #f4ead2;
+}
+
+.bet-strip-left {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.bet-strip-wax {
+  --wax-size: 42px;
 }
 
 .bet-strip p { margin: 0; display: grid; gap: 3px; }
@@ -436,15 +447,58 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
 
 /* Locked 3D hand ("Your side") */
 .locked-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
   margin-bottom: 10px;
+  padding: 12px 14px;
+  border-radius: 20px;
+  border: 1px solid color-mix(in srgb, var(--seal-c, var(--gold)) 36%, rgba(244, 234, 210, 0.14));
+  background:
+    radial-gradient(ellipse 80% 90% at 96% 50%, color-mix(in srgb, var(--seal-c, var(--gold)) 18%, transparent), transparent 72%),
+    rgba(9, 24, 18, 0.84);
+}
+
+.locked-banner-copy {
+  min-width: 0;
+}
+
+.locked-banner-kicker {
+  margin: 0 0 2px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--seal-c, var(--gold));
 }
 
 .locked-banner h3 {
   font-size: 26px;
-  margin: 0 0 2px;
+  margin: 0 0 3px;
 }
 
 .locked-banner .hint { margin: 0; }
+
+.locked-wax-wrap {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  flex: 0 0 auto;
+}
+
+.locked-wax-seal {
+  --wax-size: 66px;
+  cursor: pointer;
+}
+
+.locked-wax-label {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(244, 234, 210, 0.72);
+}
 
 .side-empty {
   margin: 8px 0 20px;
@@ -578,6 +632,7 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
 }
 
 .crest-bet {
+  position: relative;
   min-height: 110px;
   padding: 8px 4px 10px;
   border-radius: 18px;
@@ -592,6 +647,14 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
   gap: 6px;
   cursor: pointer;
   transition: transform 120ms ease, border-color 160ms ease, background-color 160ms ease;
+}
+
+.crest-bet-wax {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  --wax-size: 26px;
+  pointer-events: none;
 }
 
 .crest-bet:active { transform: scale(0.97); }
@@ -868,12 +931,19 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
   background: rgba(31, 154, 144, 0.16);
 }
 
-.deck-tag.is-house i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--c, var(--gold));
-  display: block;
+.deck-tag.is-sealed {
+  padding-left: 4px;
+  border-color: color-mix(in srgb, var(--c, var(--gold)) 52%, transparent);
+  background: color-mix(in srgb, var(--c, var(--gold)) 14%, rgba(6, 16, 12, 0.85));
+}
+
+.deck-tag.is-house {
+  padding-left: 4px;
+}
+
+.deck-wax-seal {
+  --wax-size: 20px;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.45));
 }
 
 .deck-score {
@@ -1383,80 +1453,697 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
   color: rgba(244, 234, 210, 0.6);
 }
 
-/* Finale dialog styles (preserved) */
-#finale-dialog[open] {
-  width: min(520px, calc(100% - 20px));
-  max-height: min(880px, calc(100dvh - 20px));
-  padding: 0 0 16px;
-  overflow: auto;
-  background: #071510;
-  border: 0;
+/* Boxing Day Finale Cinema */
+#finale-dialog {
+  --win-c: var(--gold);
+  --win-ink: #1a1404;
 }
 
+#finale-dialog::backdrop {
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 24%, color-mix(in srgb, var(--win-c) 14%, transparent), transparent 68%),
+    radial-gradient(ellipse 100% 100% at 50% 50%, rgba(3, 10, 7, 0.84), rgba(1, 5, 4, 0.96) 80%);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+#finale-dialog[open] {
+  position: fixed;
+  width: min(620px, calc(100vw - 16px));
+  max-width: none;
+  max-height: calc(100dvh - 16px);
+  margin: auto;
+  padding: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  border-radius: 26px;
+  border: 1px solid color-mix(in srgb, var(--win-c) 38%, rgba(244, 234, 210, 0.14));
+  background:
+    radial-gradient(ellipse 90% 42% at 50% 0%, color-mix(in srgb, var(--win-c) 18%, transparent), transparent 62%),
+    radial-gradient(ellipse 110% 80% at 50% 100%, rgba(4, 15, 11, 0.96), #050f0b 75%),
+    #050f0b;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 245, 212, 0.14),
+    0 28px 80px rgba(0, 0, 0, 0.78);
+  color: #f4ead2;
+  isolation: isolate;
+}
+
+/* Dark tropical vignette frame around the cinema stage */
+#finale-dialog[open]::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  background:
+    radial-gradient(ellipse 76% 68% at 50% 44%, transparent 50%, rgba(2, 8, 6, 0.72) 100%);
+  opacity: 0;
+  transition: opacity 720ms ease;
+}
+
+#finale-dialog[open][data-finale-step]::before {
+  opacity: 1;
+}
+
+.finale-confetti {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 40;
+}
+
+.finale-body {
+  position: relative;
+  z-index: 5;
+  padding-bottom: max(22px, env(safe-area-inset-bottom, 0px));
+}
+
+/* Sticky Cinema Controls Bar */
+.finale-bar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  background: linear-gradient(180deg, rgba(5, 15, 11, 0.96) 65%, rgba(5, 15, 11, 0.78));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(244, 234, 210, 0.1);
+}
+
+.finale-steps {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.finale-steps li {
+  width: 22px;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(244, 234, 210, 0.18);
+  transition: background-color 280ms ease, width 280ms ease, box-shadow 280ms ease;
+}
+
+.finale-steps li.is-done {
+  background: color-mix(in srgb, var(--win-c) 68%, #f4ead2);
+}
+
+.finale-steps li.is-active {
+  width: 34px;
+  background: var(--win-c);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--win-c) 65%, transparent);
+}
+
+.finale-bar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.finale-close-form {
+  display: contents;
+  margin: 0;
+}
+
+.finale-ctrl {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 234, 210, 0.2);
+  background: rgba(7, 21, 16, 0.78);
+  color: #f4ead2;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: transform 120ms ease, border-color 160ms ease, background-color 160ms ease;
+}
+
+.finale-ctrl:hover {
+  border-color: var(--gold);
+  background: rgba(226, 180, 58, 0.16);
+}
+
+.finale-ctrl:active { transform: scale(0.96); }
+
+.finale-ctrl.is-primary {
+  border-color: color-mix(in srgb, var(--gold) 70%, transparent);
+  background: rgba(226, 180, 58, 0.22);
+  color: #fff6dc;
+}
+
+/* Timed Reveal Beat Wrapper */
+.finale-beat {
+  opacity: 0;
+  transform: translateY(20px) scale(0.985);
+  filter: blur(5px);
+  pointer-events: none;
+  transition:
+    opacity 680ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 760ms cubic-bezier(0.16, 1, 0.3, 1),
+    filter 620ms ease;
+}
+
+.finale-beat.is-revealed {
+  opacity: 1;
+  transform: none;
+  filter: none;
+  pointer-events: auto;
+}
+
+/* Beat 1: Gold Chrome Title Sweep */
+.finale-curtain {
+  position: relative;
+  text-align: center;
+  padding: 20px 18px 14px;
+  overflow: hidden;
+}
+
+.finale-kicker {
+  margin: 0 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.finale-chrome-title {
+  position: relative;
+  display: inline-block;
+  margin: 0;
+  font-family: Fraunces, Georgia, serif;
+  font-size: clamp(32px, 8vw, 48px);
+  font-weight: 650;
+  line-height: 0.94;
+  letter-spacing: -0.03em;
+  color: #f7e7b4;
+  background: linear-gradient(
+    112deg,
+    #9f7017 0%,
+    #e2b43a 22%,
+    #fff7d6 44%,
+    #e7be4d 58%,
+    #a8771a 78%,
+    #f9e29c 100%
+  );
+  background-size: 220% 100%;
+  background-position: 110% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.finale-curtain.is-revealed .finale-chrome-title {
+  animation: finale-chrome-sweep 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes finale-chrome-sweep {
+  0% { background-position: 120% 0; filter: brightness(0.85); }
+  55% { background-position: 20% 0; filter: brightness(1.18); }
+  100% { background-position: 45% 0; filter: brightness(1); }
+}
+
+.finale-chrome-rule {
+  display: block;
+  width: 0;
+  height: 1px;
+  margin: 12px auto 0;
+  background: linear-gradient(90deg, transparent, var(--gold), transparent);
+  transition: width 900ms cubic-bezier(0.16, 1, 0.3, 1) 180ms;
+}
+
+.finale-curtain.is-revealed .finale-chrome-rule {
+  width: min(260px, 72%);
+}
+
+/* Beat 2: Winning House Celebration Banner + Film Preview + Live 3D Wax Seal */
 .finale-hero {
   position: relative;
-  height: 280px;
+  margin: 6px 14px 14px;
+  border-radius: 24px;
   overflow: hidden;
-  margin-bottom: 12px;
+  min-height: 310px;
+  display: grid;
+  align-content: end;
+  border: 1px solid color-mix(in srgb, var(--win-c) 52%, rgba(244, 234, 210, 0.16));
+  background: #071510;
+  box-shadow:
+    0 20px 44px rgba(0, 0, 0, 0.56),
+    0 0 42px color-mix(in srgb, var(--win-c) 18%, transparent);
 }
 
-.finale-hero img {
+.finale-hero-media {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.finale-hero-poster,
+.finale-hero-film {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 30%;
+  object-position: center 28%;
 }
 
-.finale-hero div {
+.finale-hero-film {
+  opacity: 0;
+  transition: opacity 600ms ease;
+}
+
+.finale-hero-film.is-playing {
+  opacity: 1;
+}
+
+.finale-hero-scrim {
   position: absolute;
-  left: 16px;
-  right: 16px;
-  bottom: 14px;
-  color: #f7f1df;
-  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.7);
+  inset: 0;
+  z-index: 1;
+  background:
+    radial-gradient(ellipse 74% 64% at 50% 34%, color-mix(in srgb, var(--win-c) 24%, transparent), transparent 68%),
+    linear-gradient(180deg, rgba(4, 12, 9, 0.24) 0%, rgba(4, 12, 9, 0.52) 48%, rgba(4, 12, 9, 0.96) 100%);
 }
 
-.finale-hero h2 {
+.finale-hero-content {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 14px;
+  padding: 20px 18px 18px;
+}
+
+.finale-house-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--win-c) 58%, transparent);
+  background: rgba(5, 14, 10, 0.72);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--win-c) 76%, #fff8e6);
+}
+
+.finale-hero-copy h2 {
   margin: 0;
-  font-size: clamp(40px, 10vw, 64px);
+  font-size: clamp(38px, 10vw, 58px);
   line-height: 0.9;
+  color: #fff7e4;
+  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.72);
 }
 
-.finale-hero p { margin: 0; }
+.finale-hero-sub {
+  margin: 7px 0 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: rgba(244, 234, 210, 0.88);
+}
 
+.finale-hero-roster {
+  margin: 8px 0 0;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: rgba(244, 234, 210, 0.68);
+}
+
+.finale-seal-stage {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+}
+
+.finale-wax-hero {
+  --wax-size: 114px;
+  filter: drop-shadow(0 14px 24px rgba(0, 0, 0, 0.65));
+}
+
+.finale-seal-cue {
+  margin: 0;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(244, 234, 210, 0.62);
+}
+
+/* Beat 3: 3D Trophy & Winning Medal Highlight */
+.finale-trophy-card {
+  position: relative;
+  margin: 0 14px 14px;
+  padding: 12px 14px 14px;
+  border-radius: 22px;
+  border: 1px solid color-mix(in srgb, var(--win-c) 38%, rgba(244, 234, 210, 0.12));
+  background:
+    radial-gradient(ellipse 68% 60% at 50% 42%, color-mix(in srgb, var(--win-c) 24%, transparent), transparent 72%),
+    linear-gradient(180deg, rgba(12, 30, 23, 0.86), rgba(5, 14, 10, 0.96));
+  overflow: hidden;
+}
+
+.finale-trophy-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.finale-trophy-head p {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--win-c) 72%, #fff6dc);
+}
+
+.finale-trophy-head span {
+  font-size: 11px;
+  color: rgba(244, 234, 210, 0.56);
+}
+
+.finale-trophy-stage {
+  position: relative;
+  width: 100%;
+  height: 220px;
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.finale-trophy-stage:active { cursor: grabbing; }
+
+.finale-trophy-stage canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.finale-trophy-fallback {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+
+.finale-trophy-fallback svg {
+  width: 96px;
+  height: 120px;
+  filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.55));
+}
+
+/* Beat 4: MVP Champion Portrait & "The Gambler" with Sweeping Gold Foil Glint */
 .finale-awards {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin: 0 16px 8px;
+  gap: 10px;
+  margin: 0 14px 16px;
 }
 
-.finale-awards article {
+.finale-laurel {
+  position: relative;
+  overflow: hidden;
   margin: 0;
-  padding: 12px;
-  border-radius: 16px;
-  background: #143028;
-  min-height: 120px;
+  padding: 15px 14px 14px;
+  border-radius: 20px;
+  border: 1px solid rgba(226, 180, 58, 0.34);
+  background:
+    radial-gradient(ellipse 90% 55% at 50% 0%, color-mix(in srgb, var(--laurel-c, var(--gold)) 24%, transparent), transparent 72%),
+    linear-gradient(165deg, #102820, #081712 85%);
+  display: grid;
+  align-content: start;
+  gap: 8px;
 }
 
-.finale-awards .is-gambler {
-  background: linear-gradient(160deg, #fff6d2, #e2b43a 55%, #8d5e16);
+.finale-laurel::after {
+  content: "";
+  position: absolute;
+  inset: -25% -60%;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 34%,
+    rgba(255, 248, 214, 0.38) 48%,
+    rgba(255, 255, 255, 0.62) 50%,
+    rgba(226, 180, 58, 0.24) 54%,
+    transparent 66%
+  );
+  transform: translateX(-85%) skewX(-16deg);
+}
+
+.finale-awards.is-revealed .finale-laurel::after {
+  animation: finale-foil-sweep 1.5s cubic-bezier(0.22, 1, 0.36, 1) 0.18s 1 both;
+}
+
+.finale-awards.is-revealed .finale-laurel.is-gambler::after {
+  animation-delay: 0.42s;
+}
+
+@keyframes finale-foil-sweep {
+  from { transform: translateX(-95%) skewX(-16deg); opacity: 0.95; }
+  to { transform: translateX(95%) skewX(-16deg); opacity: 0; }
+}
+
+.finale-laurel.is-gambler {
+  border-color: rgba(255, 242, 194, 0.72);
+  background:
+    radial-gradient(ellipse 95% 60% at 15% 5%, rgba(255, 250, 224, 0.62), transparent 58%),
+    linear-gradient(150deg, #fff3c4 0%, #e4b63d 48%, #9b6c16 100%);
   color: #1a1404;
+  box-shadow: 0 14px 30px rgba(226, 180, 58, 0.2);
 }
 
-.finale-awards p { margin: 0; font-size: 13px; }
+.finale-laurel-kicker {
+  margin: 0;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
 
-.finale-awards h3 {
-  margin: 6px 0;
+.finale-laurel.is-gambler .finale-laurel-kicker {
+  color: rgba(26, 20, 4, 0.72);
+}
+
+.finale-laurel-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.finale-mvp-portraits {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.finale-mvp-portrait {
+  position: relative;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 2px solid var(--laurel-c, var(--gold));
+  background: #0a1c15;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+
+.finale-mvp-portrait + .finale-mvp-portrait {
+  margin-left: -16px;
+}
+
+.finale-mvp-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+  display: block;
+}
+
+.finale-mvp-placeholder {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 1.5px dashed rgba(226, 180, 58, 0.45);
+  background: rgba(226, 180, 58, 0.08);
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+}
+
+.finale-gambler-seal {
+  --wax-size: 54px;
+}
+
+.finale-laurel h3 {
+  margin: 0;
   font-family: Fraunces, Georgia, serif;
-  font-size: 26px;
-  line-height: 0.95;
+  font-size: clamp(22px, 5vw, 27px);
+  line-height: 0.98;
 }
 
-#finale-dialog h3,
-#finale-dialog .ledger,
-#finale-dialog .hint,
-#finale-dialog form { margin-left: 16px; margin-right: 16px; }
+.finale-laurel-meta {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.38;
+  color: rgba(244, 234, 210, 0.8);
+}
+
+.finale-laurel.is-gambler .finale-laurel-meta {
+  color: rgba(26, 20, 4, 0.82);
+  font-weight: 550;
+}
+
+.finale-gambler-squad {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.finale-gambler-squad img {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center 20%;
+  border: 1.5px solid rgba(26, 20, 4, 0.42);
+}
+
+/* Beat 5: Clean Final Standings Cards */
+.finale-standings {
+  display: grid;
+  gap: 14px;
+  padding: 0 14px;
+}
+
+.finale-card {
+  padding: 14px;
+  border-radius: 20px;
+  border: 1px solid rgba(244, 234, 210, 0.12);
+  background:
+    linear-gradient(180deg, rgba(244, 234, 210, 0.045), rgba(7, 20, 15, 0.92));
+}
+
+.finale-card h3 {
+  margin: 0 0 10px;
+  font-size: 20px;
+  color: #f7efe0;
+}
+
+.finale-house-list,
+.finale-board-list,
+.finale-field-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.finale-house-list li,
+.finale-board-list li,
+.finale-field-list li {
+  display: grid;
+  grid-template-columns: 24px auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(244, 234, 210, 0.06);
+}
+
+.finale-house-list li.is-top,
+.finale-board-list li.is-top,
+.finale-field-list li.is-top {
+  border-color: color-mix(in srgb, var(--row-c, var(--gold)) 52%, transparent);
+  background: color-mix(in srgb, var(--row-c, var(--gold)) 13%, rgba(7, 20, 15, 0.85));
+}
+
+.finale-rank {
+  font-family: Fraunces, Georgia, serif;
+  font-style: normal;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--gold);
+  text-align: center;
+}
+
+.finale-row-wax {
+  --wax-size: 30px;
+}
+
+.finale-field-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center 20%;
+  border: 1.5px solid var(--row-c, var(--gold));
+}
+
+.finale-row-main {
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+
+.finale-row-main b {
+  font-size: 15px;
+  font-weight: 650;
+  color: #f7efe0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.finale-row-main small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.finale-row-score {
+  font-family: Fraunces, Georgia, serif;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.finale-empty {
+  margin: 0;
+  padding: 12px 0 4px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.finale-footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  padding: 6px 0 4px;
+}
 
 /* House trophy shelf stage (preserved) */
 .token-stage {
@@ -1473,18 +2160,8 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
   display: flex;
   align-items: end;
   justify-content: center;
-  gap: 18px;
+  gap: 14px;
   padding-bottom: 28px;
-}
-
-.token-fallback span {
-  width: 72px;
-  height: 72px;
-  border-radius: 50%;
-  background:
-    radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.75), transparent 36%),
-    var(--c);
-  box-shadow: 0 12px 18px rgba(0, 0, 0, 0.35), inset 0 0 0 3px rgba(247, 241, 223, 0.75);
 }
 
 .token-names {
@@ -1496,6 +2173,12 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
 
 @media (max-width: 520px) {
   .finale-awards { grid-template-columns: 1fr; }
+  .finale-hero { min-height: 284px; }
+  .finale-hero-content { grid-template-columns: 1fr; justify-items: start; gap: 12px; }
+  .finale-seal-stage { justify-self: center; }
+  .finale-wax-hero { --wax-size: 104px; }
+  .finale-trophy-stage { height: 196px; }
+  .locked-wax-seal { --wax-size: 56px; }
   .crest-bet img { width: 50px; height: 50px; }
   .crest-bet { min-height: 94px; }
   .crest-bet b { font-size: 11px; }
@@ -1565,7 +2248,18 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
   .stake-row button,
   .deck-card,
   .wax-envelope,
-  .wax-stamp i {
+  .wax-stamp i,
+  .finale-beat,
+  .finale-chrome-rule {
     transition-duration: 0.01ms !important;
+  }
+
+  .finale-curtain.is-revealed .finale-chrome-title,
+  .finale-awards.is-revealed .finale-laurel::after {
+    animation: none !important;
+  }
+
+  .finale-chrome-title {
+    background-position: 45% 0;
   }
 }

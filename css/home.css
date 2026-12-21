@@ -875,30 +875,59 @@ body.at-home .wrap {
 }
 
 .hall-houses {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px 18px;
-  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  width: min(460px, 100%);
+  margin: 4px 0 0;
   padding: 0;
   list-style: none;
   font-family: Fraunces, Georgia, serif;
-  font-size: 14px;
-  color: rgba(244, 234, 210, 0.88);
+  font-size: 13px;
+  color: rgba(244, 234, 210, 0.92);
 }
 
 .hall-houses li {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
+  display: flex;
+  justify-content: center;
 }
 
-.hall-houses i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--c, var(--gold));
-  display: block;
+.hall-seal-btn {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  width: 100%;
+  padding: 6px 4px 5px;
+  border: 1px solid rgba(244, 234, 210, 0.08);
+  border-radius: 16px;
+  background: rgba(6, 18, 13, 0.42);
+  color: inherit;
+  cursor: pointer;
+  transition: transform 160ms ease, border-color 180ms ease, background-color 180ms ease;
+}
+
+.hall-seal-btn:hover {
+  border-color: color-mix(in srgb, var(--c, var(--gold)) 65%, transparent);
+  background: rgba(10, 26, 20, 0.72);
+  transform: translateY(-2px);
+}
+
+.hall-seal-btn:active {
+  transform: scale(0.96);
+}
+
+.hall-wax-emblem {
+  --wax-size: 54px;
+}
+
+.hall-seal-btn span {
+  font-size: 12px;
+  line-height: 1.1;
+  color: rgba(244, 234, 210, 0.9);
+}
+
+.token-fallback-seal {
+  --wax-size: 72px;
 }
 
 /* Post-hall architectural tournament overview */
@@ -978,10 +1007,10 @@ body.at-home .wrap {
 
 .engraved li {
   display: grid;
-  grid-template-columns: 10px 1fr auto;
+  grid-template-columns: 28px 1fr auto;
   align-items: center;
-  gap: 12px;
-  padding: 12px 0;
+  gap: 10px;
+  padding: 10px 0;
   border-bottom: 1px solid rgba(244, 234, 210, 0.09);
   font-family: Fraunces, Georgia, serif;
   font-size: 17px;
@@ -990,12 +1019,9 @@ body.at-home .wrap {
 
 .engraved li:last-child { border-bottom: 0; }
 
-.engraved li i {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--c, var(--gold));
-  display: block;
+.engraved-wax {
+  --wax-size: 28px;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.42));
 }
 
 .engraved li strong {
@@ -1049,6 +1075,7 @@ body.at-home .wrap {
 }
 
 .crest-open {
+  position: relative;
   display: block;
   width: 100%;
   margin: 0;
@@ -1066,6 +1093,14 @@ body.at-home .wrap {
   border-radius: 50%;
   display: block;
   box-shadow: 0 12px 26px rgba(0, 0, 0, 0.55);
+}
+
+.crest-wax-badge {
+  position: absolute;
+  right: 12px;
+  bottom: 6px;
+  --wax-size: 56px;
+  pointer-events: auto;
 }
 
 .crest-body {
@@ -1169,6 +1204,10 @@ body.at-home .wrap {
 @media (max-width: 560px) {
   .crest-grid { grid-template-columns: 1fr; }
   .crest-open { padding: 18px 42px 12px; }
+  .crest-wax-badge { right: 34px; bottom: 8px; --wax-size: 62px; }
+  .hall-wax-emblem { --wax-size: 46px; }
+  .hall-houses { gap: 6px; }
+  .hall-seal-btn span { font-size: 11px; }
 }
 
 @media (min-width: 760px) {
