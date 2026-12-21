@@ -545,4 +545,103 @@ dialog::backdrop {
   gap: 10px;
 }
 
+/* Sculpted 3D & SVG House Wax Seals */
+.wax-seal {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: var(--wax-size, 56px);
+  height: var(--wax-size, 56px);
+  flex: 0 0 auto;
+  transform-style: preserve-3d;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.48));
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.wax-seal .wax-svg,
+.wax-seal .wax-3d-img,
+.wax-seal .wax-gl-canvas {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+}
+
+.wax-seal .wax-svg {
+  transition: opacity 220ms ease;
+}
+
+.wax-seal .wax-3d-img {
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 260ms ease;
+}
+
+.wax-seal.has-3d .wax-3d-img {
+  opacity: 1;
+}
+
+.wax-seal.has-3d .wax-svg {
+  opacity: 0;
+}
+
+.wax-seal .wax-gl-canvas {
+  touch-action: none;
+  cursor: grab;
+}
+
+.wax-seal .wax-gl-canvas:active {
+  cursor: grabbing;
+}
+
+.wax-seal.has-gl .wax-svg {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.wax-seal.is-interactive {
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), filter 200ms ease;
+  transform: perspective(420px) rotateX(var(--wax-rx, 0deg)) rotateY(var(--wax-ry, 0deg));
+}
+
+.wax-seal .wax-glint {
+  grid-area: 1 / 1;
+  width: 82%;
+  height: 82%;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  mix-blend-mode: screen;
+  background: radial-gradient(circle at var(--wax-gx, 32%) var(--wax-gy, 28%), rgba(255, 250, 228, 0.45), rgba(255, 240, 185, 0.08) 42%, transparent 68%);
+  transition: opacity 200ms ease;
+}
+
+.wax-seal.is-interactive:hover .wax-glint,
+.wax-seal.is-interactive:focus-within .wax-glint {
+  opacity: 1;
+}
+
+.wax-seal.is-stamping {
+  animation: wax-stamp-press 540ms cubic-bezier(0.2, 0.9, 0.25, 1.12) both;
+}
+
+@keyframes wax-stamp-press {
+  0% { transform: scale(1.36) rotate(-10deg); filter: drop-shadow(0 18px 26px rgba(0, 0, 0, 0.65)); }
+  45% { transform: scale(0.9) rotate(2deg); filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.52)); }
+  74% { transform: scale(1.04) rotate(-1deg); }
+  100% { transform: scale(1) rotate(0deg); filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.48)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wax-seal.is-interactive {
+    transform: none !important;
+    transition: none !important;
+  }
+  .wax-seal.is-stamping {
+    animation: none !important;
+  }
+}
+
 [hidden] { display: none !important; }
