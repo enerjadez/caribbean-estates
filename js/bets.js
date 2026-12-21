@@ -4,7 +4,7 @@ import {
   BANK, SQUAD, MAX_SQUAD, cardMeta, rarityRank, hasWild, maxSquadFor,
   isLocked, countdown, playerFantasy, squadCost, cleanBettor, orderFan, standings, mvpOf, scoreOf
 } from "./league.js?v=5";
-import { mountBetsTable, stopBetsTable, canWebGL, downloadCardKeepsake } from "./cards.js?v=6";
+import { mountBetsTable, stopBetsTable, canWebGL, downloadCardKeepsake } from "./cards.js?v=7";
 
 const ME = "ce-bettor";
 const DRAFT_STORE = "ce-draft-v2";

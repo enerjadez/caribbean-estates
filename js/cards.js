@@ -734,20 +734,21 @@ function paintCardFace(ctx, card, loadedImg, keepsake = false) {
           ? "#f2cb5e"
           : rarity === "rare"
             ? "#8ee0b4"
-            : "#6a5428";
+            : "#3d2e14";
       ctx.textAlign = "left";
       ctx.fillText(rarityText, 102, 641);
       paintMultBadge(ctx, W - 78, 636, multText, rarity);
     }
 
     ctx.textAlign = "center";
-    ctx.font = "500 13px Outfit, system-ui, sans-serif";
-    ctx.fillStyle = isDarkStock ? "rgba(244, 234, 210, 0.62)" : "rgba(42, 32, 16, 0.62)";
-    drawTrackedText(ctx, card.teamName.toUpperCase(), W / 2, keepsake ? 654 : 678, 2.6);
+    ctx.font = "600 13px Outfit, system-ui, sans-serif";
+    ctx.fillStyle = isDarkStock ? "rgba(244, 234, 210, 0.82)" : "rgba(36, 26, 12, 0.9)";
+    const houseY = keepsake ? (rarity === "elder" ? 666 : 654) : 678;
+    drawTrackedText(ctx, card.teamName.toUpperCase(), W / 2, houseY, 2.6);
     if (keepsake) {
       ctx.font = "600 11px Outfit, system-ui, sans-serif";
-      ctx.fillStyle = isDarkStock ? "rgba(226, 180, 58, 0.82)" : "rgba(138, 104, 42, 0.82)";
-      drawTrackedText(ctx, "CARIBBEAN ESTATES  2026", W / 2, 676, 2.0);
+      ctx.fillStyle = isDarkStock ? "rgba(226, 180, 58, 0.88)" : "rgba(92, 68, 24, 0.92)";
+      drawTrackedText(ctx, "CARIBBEAN ESTATES  2026", W / 2, rarity === "elder" ? 686 : 676, 2.0);
     }
     ctx.restore();
 }
