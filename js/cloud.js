@@ -1,4 +1,3 @@
-const TOKEN = "a3bb17469f6c8707f53d4213df95473955f5a1beb6d8ee2a4c4bb87ae3ab";
 const PATH = "Caribbean-Estates-11-11";
 
 function encode(board) {
@@ -31,31 +30,24 @@ export async function pullBoard() {
 }
 
 export async function pushBoard(board) {
-  const content = JSON.stringify([{ tag: "pre", children: [encode(board)] }]);
-  const body = new URLSearchParams({
-    access_token: TOKEN,
-    path: PATH,
-    title: "Caribbean Estates",
-    author_name: "Port Edward",
-    content
+  const response = await fetch("/api/board", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ board })
   });
-  const response = await fetch("https://api.telegra.ph/editPage", { method: "POST", body });
-  const payload = await response.json();
+  const payload = await response.json().catch(() => ({}));
   if (!response.ok || !payload.ok) throw new Error(payload.error || "board");
 }
 
 export async function savePhoto(base64) {
-  const content = JSON.stringify([{ tag: "pre", children: [base64] }]);
-  const body = new URLSearchParams({
-    access_token: TOKEN,
-    title: "Wall",
-    author_name: "Port Edward",
-    content
+  const response = await fetch("/api/photo", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ photo: base64 })
   });
-  const response = await fetch("https://api.telegra.ph/createPage", { method: "POST", body });
-  const payload = await response.json();
-  if (!response.ok || !payload.ok || !payload.result?.path) throw new Error(payload.error || "photo");
-  return payload.result.path;
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || !payload.ok || !payload.path) throw new Error(payload.error || "photo");
+  return payload.path;
 }
 
 export async function loadPhoto(path) {

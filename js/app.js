@@ -2,8 +2,8 @@ import { teams, poses, bounties, games, groups, players, teamById, tagChoices, t
 import { wordForDate } from "./words.js";
 import { rankEntries, formatPoints } from "./score.js";
 import { loadState, saveState, emptyState, sharedBoard, applyShared, mergeBoards, liveCustomGames, cleanCustomGame, cleanFinished } from "./store.js?v=22";
-import { pullBoard, pushBoard } from "./cloud.js?v=2";
-import { wallHtml, bindWall, installWall, wallSpice } from "./gallery.js?v=9";
+import { pullBoard, pushBoard } from "./cloud.js?v=3";
+import { wallHtml, bindWall, installWall, wallSpice } from "./gallery.js?v=10";
 import { mountStage, stopStage, toggleStage, stageIsPaused, playGift, stopGift, heroOf } from "./show.js?v=5";
 import { betsHtml, bindBets, finaleHtml, mountFinaleCinema, stopFinaleCinema } from "./bets.js?v=18";
 import { mountTokens, stopTokens, stopPack } from "./tokens.js?v=18";
