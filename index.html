@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,650&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=22">
+  <link rel="stylesheet" href="css/app.css?v=23">
   <link rel="stylesheet" href="css/home.css?v=25">
   <link rel="stylesheet" href="css/stage.css?v=15">
   <link rel="stylesheet" href="css/bets.css?v=9">
@@ -85,6 +85,26 @@
         <button class="crest-close" value="close" autofocus>Close</button>
       </form>
     </div>
+  </dialog>
+
+  <dialog id="vote-dialog" aria-labelledby="vote-dialog-title" closedby="any">
+    <p id="vote-dialog-group" class="kicker"></p>
+    <h2 id="vote-dialog-title"></h2>
+    <p id="vote-dialog-about"></p>
+    <p id="vote-dialog-how" class="hint"></p>
+    <p id="vote-dialog-status" role="status"></p>
+    <div class="actions">
+      <button class="gold" type="button" id="vote-toggle">Vote to play this</button>
+      <form method="dialog">
+        <button class="ghost" value="close">Close</button>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="add-game-dialog" aria-labelledby="add-game-title" closedby="any">
+    <h2 id="add-game-title">Add a game</h2>
+    <p class="hint">Invent it now. Every phone on this link can vote, filter, and score it.</p>
+    <div id="add-game-body"></div>
   </dialog>
 
   <dialog id="award-pick" aria-labelledby="award-pick-title" closedby="any">
@@ -166,6 +186,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="js/app.js?v=63"></script>
+  <script type="module" src="js/app.js?v=66"></script>
 </body>
 </html>

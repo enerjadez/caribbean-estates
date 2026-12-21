@@ -1,9 +1,9 @@
-import { teams, players, teamById } from "./house.js?v=15";
+import { teams, players, teamById } from "./house.js?v=16";
 import { formatPoints } from "./score.js";
 import {
   BANK, SQUAD, MAX_SQUAD, cardMeta, rarityRank, hasWild, maxSquadFor,
   isLocked, countdown, playerFantasy, squadCost, cleanBettor, orderFan, standings, mvpOf, scoreOf
-} from "./league.js?v=5";
+} from "./league.js?v=6";
 import { mountBetsTable, stopBetsTable, canWebGL } from "./cards.js?v=4";
 
 const ME = "ce-bettor";

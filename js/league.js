@@ -1,4 +1,4 @@
-import { teams, games, players, teamById } from "./house.js?v=15";
+import { teams, games, players, teamById } from "./house.js?v=16";
 import { rankEntries } from "./score.js";
 
 export const BANK = 10;
@@ -91,10 +91,15 @@ function applyCardMultiplier(id, raw) {
   return raw;
 }
 
+function catalogFrom(state) {
+  const extra = (state?.customGames || []).filter((game) => game?.id && game.name && !game.deleted);
+  return extra.length ? [...games, ...extra] : games;
+}
+
 export function playerFantasy(state) {
   const totals = Object.fromEntries(players().map((player) => [player.id, 0]));
   const played = Object.fromEntries(players().map((player) => [player.id, 0]));
-  for (const game of games) {
+  for (const game of catalogFrom(state)) {
     const saved = state.games?.[game.id] || {};
     const ranked = teamResult(game, saved);
     const scoredTeams = Object.entries(ranked);
