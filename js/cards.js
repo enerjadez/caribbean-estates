@@ -15,7 +15,16 @@ const RARITY_LABEL = {
   rare: "RARE",
   elder: "ELDER",
   wild: "WILD",
-  common: ""
+  common: "COMMON"
+};
+
+const SHORT_MULT = {
+  ultra: "×1.5",
+  s: "×1.25",
+  rare: "×1.2+3",
+  elder: "×2",
+  wild: "×1.15",
+  common: "×1"
 };
 
 const CARD_W = 1.0;
@@ -123,7 +132,10 @@ function whenFontsReady(cb) {
   }
   Promise.allSettled([
     fonts.load("650 56px Fraunces"),
-    fonts.load("600 22px Outfit")
+    fonts.load("650 28px Fraunces"),
+    fonts.load("600 22px Outfit"),
+    fonts.load("700 16px Outfit"),
+    fonts.load("600 13px Outfit")
   ]).then(cb).catch(cb);
 }
 
@@ -165,77 +177,298 @@ function paintPaperTooth(ctx, w, h, alpha = 0.045, dark = false) {
   ctx.restore();
 }
 
-function paintCardFaceTexture(card) {
+function paintLinenWeave(ctx, w, h) {
+  ctx.save();
+  ctx.globalAlpha = 0.09;
+  for (let y = 0; y < h; y += 3) {
+    ctx.fillStyle = y % 6 === 0 ? "#c4b089" : "#fff6e4";
+    ctx.fillRect(0, y, w, 1);
+  }
+  ctx.globalAlpha = 0.055;
+  for (let x = 0; x < w; x += 4) {
+    ctx.fillStyle = x % 8 === 0 ? "#8a7350" : "#fffaf0";
+    ctx.fillRect(x, 0, 1, h);
+  }
+  ctx.restore();
+}
+
+function paintHouseWatermark(ctx, w, h, hex, name) {
+  ctx.save();
+  ctx.globalAlpha = 0.07;
+  ctx.fillStyle = hex;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = "650 92px Fraunces, Georgia, serif";
+  ctx.fillText((name || "").slice(0, 1).toUpperCase(), w / 2, h * 0.46);
+  ctx.restore();
+}
+
+function paintSacredCorner(ctx, x, y, sx, sy, color) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(sx, sy);
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(0, 22);
+  ctx.lineTo(0, 0);
+  ctx.lineTo(22, 0);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(4, 16);
+  ctx.lineTo(4, 4);
+  ctx.lineTo(16, 4);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(11, 2);
+  ctx.lineTo(14, 8);
+  ctx.lineTo(11, 14);
+  ctx.lineTo(8, 8);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function paintRoyalFiligree(ctx, x, y, sx, sy) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(sx, sy);
+  ctx.strokeStyle = "#f4d378";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(0, 26);
+  ctx.quadraticCurveTo(0, 0, 26, 0);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(6, 20);
+  ctx.quadraticCurveTo(8, 8, 20, 6);
+  ctx.stroke();
+  ctx.fillStyle = "#ffe7a0";
+  ctx.beginPath();
+  ctx.arc(9, 9, 2.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function paintRaritySigil(ctx, x, y, rarity, hex) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.lineWidth = 1.6;
+  if (rarity === "ultra") {
+    ctx.fillStyle = "#f7d978";
+    ctx.beginPath();
+    for (let i = 0; i < 8; i += 1) {
+      const a = (i / 8) * Math.PI * 2 - Math.PI / 2;
+      const r = i % 2 === 0 ? 8 : 3.4;
+      const px = Math.cos(a) * r;
+      const py = Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+  } else if (rarity === "s") {
+    ctx.fillStyle = "#f2cb5e";
+    ctx.beginPath();
+    ctx.moveTo(0, -8);
+    ctx.lineTo(7, 0);
+    ctx.lineTo(0, 8);
+    ctx.lineTo(-7, 0);
+    ctx.closePath();
+    ctx.fill();
+  } else if (rarity === "rare") {
+    ctx.strokeStyle = "#7ddeb0";
+    ctx.fillStyle = "rgba(46, 168, 112, 0.85)";
+    ctx.beginPath();
+    for (let i = 0; i < 6; i += 1) {
+      const a = (i / 6) * Math.PI * 2 - Math.PI / 6;
+      const px = Math.cos(a) * 7.4;
+      const py = Math.sin(a) * 7.4;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (rarity === "elder") {
+    ctx.strokeStyle = "#f0c85c";
+    ctx.beginPath();
+    ctx.arc(0, 0, 7.2, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = "#ffe7a0";
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (rarity === "wild") {
+    ctx.fillStyle = hex;
+    ctx.beginPath();
+    ctx.moveTo(0, -8);
+    ctx.lineTo(6.5, 0);
+    ctx.lineTo(0, 8);
+    ctx.lineTo(-6.5, 0);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    ctx.strokeStyle = "#b8923a";
+    ctx.beginPath();
+    ctx.arc(0, 0, 6.2, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function paintMultBadge(ctx, x, y, text, rarity) {
+  ctx.save();
+  ctx.font = "700 13px Outfit, system-ui, sans-serif";
+  const tw = ctx.measureText(text).width;
+  const bw = Math.max(42, tw + 16);
+  const bh = 20;
+  roundPath(ctx, x - bw / 2, y - bh / 2, bw, bh, 9);
+  if (rarity === "elder" || rarity === "s" || rarity === "ultra") {
+    const g = ctx.createLinearGradient(x, y - 10, x, y + 10);
+    g.addColorStop(0, "#fff1c0");
+    g.addColorStop(0.5, "#e2b43a");
+    g.addColorStop(1, "#8c5c12");
+    ctx.fillStyle = g;
+  } else if (rarity === "rare") {
+    ctx.fillStyle = "#1d6b4a";
+  } else if (rarity === "wild") {
+    ctx.fillStyle = "#12352c";
+  } else {
+    ctx.fillStyle = "#2a2316";
+  }
+  ctx.fill();
+  ctx.strokeStyle = rarity === "common" ? "rgba(226, 180, 58, 0.85)" : "rgba(255, 244, 210, 0.7)";
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  ctx.fillStyle = rarity === "elder" || rarity === "s" || rarity === "ultra" ? "#1a1306" : "#f7efe0";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, x, y + 0.5);
+  ctx.restore();
+}
+
+function paintElderCrest(ctx, cx, y) {
+  const label = "ELDER  ·  ×2 MYTHIC";
+  ctx.save();
+  ctx.font = "700 15px Outfit, system-ui, sans-serif";
+  const tw = ctx.measureText(label).width;
+  const bw = tw + 36;
+  const bh = 28;
+  const x = cx - bw / 2;
+  const top = y - bh / 2;
+  const plaque = ctx.createLinearGradient(x, top, x, top + bh);
+  plaque.addColorStop(0, "#fff4c8");
+  plaque.addColorStop(0.42, "#e2b43a");
+  plaque.addColorStop(1, "#8a5a10");
+  roundPath(ctx, x, top, bw, bh, 8);
+  ctx.fillStyle = plaque;
+  ctx.fill();
+  ctx.strokeStyle = "#3a2808";
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  roundPath(ctx, x + 3, top + 3, bw - 6, bh - 6, 6);
+  ctx.strokeStyle = "rgba(255, 248, 220, 0.55)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = "#1a1204";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, cx, y + 0.5);
+  ctx.restore();
+}
+
+function paintWildEmblem(ctx, cx, y, hex) {
+  const label = "+1 WILD SLOT";
+  ctx.save();
+  ctx.font = "700 12px Outfit, system-ui, sans-serif";
+  const tw = ctx.measureText(label).width;
+  const bw = tw + 28;
+  const bh = 22;
+  roundPath(ctx, cx - bw / 2, y - bh / 2, bw, bh, 11);
+  ctx.fillStyle = "rgba(8, 18, 14, 0.88)";
+  ctx.fill();
+  ctx.strokeStyle = hex;
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  ctx.fillStyle = "#f4ead2";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, cx, y + 0.4);
+  ctx.restore();
+}
+
+function paintCardFace(ctx, card, loadedImg, keepsake = false) {
   const W = 512;
   const H = 716;
-  const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext("2d");
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-
   const rarity = card.rarity || "common";
-  const isDarkStock = rarity === "ultra" || rarity === "s" || rarity === "wild" || rarity === "rare";
+  const isDarkStock = rarity !== "common";
   const hex = card.colour || "#e2b43a";
 
-  let loadedImg = null;
-
-  const draw = () => {
     ctx.clearRect(0, 0, W, H);
 
     // 1. Card stock background per rarity tier
     if (rarity === "ultra") {
       const bg = ctx.createLinearGradient(0, 0, W, H);
-      bg.addColorStop(0, "#120c10");
-      bg.addColorStop(0.5, "#191114");
-      bg.addColorStop(1, "#0b090c");
+      bg.addColorStop(0, "#100b10");
+      bg.addColorStop(0.5, "#171014");
+      bg.addColorStop(1, "#09080b");
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, W, H);
     } else if (rarity === "s") {
       const bg = ctx.createLinearGradient(0, 0, W, H);
-      bg.addColorStop(0, "#241b0a");
-      bg.addColorStop(0.45, "#151109");
-      bg.addColorStop(1, "#2a1e0b");
+      bg.addColorStop(0, "#2a1e0a");
+      bg.addColorStop(0.45, "#141008");
+      bg.addColorStop(1, "#2c1f0b");
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, W, H);
     } else if (rarity === "rare") {
       const bg = ctx.createLinearGradient(0, 0, W, H);
-      bg.addColorStop(0, "#132226");
-      bg.addColorStop(0.5, "#0d171a");
-      bg.addColorStop(1, "#18272b");
+      bg.addColorStop(0, "#0d241c");
+      bg.addColorStop(0.5, "#081812");
+      bg.addColorStop(1, "#123026");
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, W, H);
     } else if (rarity === "elder") {
-      const bg = ctx.createRadialGradient(W / 2, H * 0.42, 40, W / 2, H / 2, 440);
-      bg.addColorStop(0, "#f0e1be");
-      bg.addColorStop(0.75, "#e0cb9e");
-      bg.addColorStop(1, "#c8ad79");
+      const bg = ctx.createRadialGradient(W / 2, H * 0.38, 30, W / 2, H / 2, 460);
+      bg.addColorStop(0, "#1a140c");
+      bg.addColorStop(0.55, "#0c0a08");
+      bg.addColorStop(1, "#050403");
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, W, H);
     } else if (rarity === "wild") {
       const bg = ctx.createLinearGradient(0, 0, 0, H);
-      bg.addColorStop(0, "#0d1f18");
+      bg.addColorStop(0, "#10241c");
       bg.addColorStop(1, "#07130f");
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, W, H);
+      ctx.save();
+      ctx.globalAlpha = 0.16;
+      ctx.strokeStyle = hex;
+      ctx.lineWidth = 1;
+      for (let i = -H; i < W + H; i += 11) {
+        ctx.beginPath();
+        ctx.moveTo(i, 0);
+        ctx.lineTo(i + H * 0.42, H);
+        ctx.stroke();
+      }
+      ctx.restore();
     } else {
-      // Common: real matte warm ivory collector stock
       const bg = ctx.createLinearGradient(0, 0, 0, H);
-      bg.addColorStop(0, "#f5ecd6");
-      bg.addColorStop(1, "#eae0c5");
+      bg.addColorStop(0, "#f7f0de");
+      bg.addColorStop(1, "#ebe1c8");
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, W, H);
+      paintLinenWeave(ctx, W, H);
+      paintHouseWatermark(ctx, W, H, hex, card.teamName);
     }
 
-    paintPaperTooth(ctx, W, H, rarity === "common" ? 0.065 : 0.035, isDarkStock);
+    paintPaperTooth(ctx, W, H, rarity === "common" ? 0.05 : 0.032, isDarkStock);
 
     // 2. Outer collector border frame
     const outerPad = 14;
     if (rarity === "s") {
-      // Heavy warm gold foil border
       const goldGrad = ctx.createLinearGradient(0, 0, W, H);
       goldGrad.addColorStop(0, "#fff2bd");
       goldGrad.addColorStop(0.28, "#e6b843");
@@ -246,68 +479,93 @@ function paintCardFaceTexture(card) {
       ctx.lineWidth = 14;
       roundPath(ctx, outerPad, outerPad, W - outerPad * 2, H - outerPad * 2, 22);
       ctx.stroke();
-
       ctx.strokeStyle = hex;
       ctx.lineWidth = 2.5;
       roundPath(ctx, outerPad + 11, outerPad + 11, W - (outerPad + 11) * 2, H - (outerPad + 11) * 2, 15);
       ctx.stroke();
+      paintRoyalFiligree(ctx, 22, 22, 1, 1);
+      paintRoyalFiligree(ctx, W - 22, 22, -1, 1);
+      paintRoyalFiligree(ctx, 22, H - 22, 1, -1);
+      paintRoyalFiligree(ctx, W - 22, H - 22, -1, -1);
     } else if (rarity === "ultra") {
-      // Ornate etched museum gold + crimson/team fillet
       const prismGold = ctx.createLinearGradient(0, 0, W, H);
-      prismGold.addColorStop(0, "#fff5d2");
+      prismGold.addColorStop(0, "#fff8de");
       prismGold.addColorStop(0.35, "#f0c85c");
       prismGold.addColorStop(0.65, hex);
       prismGold.addColorStop(1, "#f7e097");
       ctx.strokeStyle = prismGold;
-      ctx.lineWidth = 8;
+      ctx.lineWidth = 7;
       roundPath(ctx, outerPad, outerPad, W - outerPad * 2, H - outerPad * 2, 22);
       ctx.stroke();
-
-      ctx.strokeStyle = "rgba(255, 241, 200, 0.72)";
-      ctx.lineWidth = 1.8;
-      roundPath(ctx, outerPad + 10, outerPad + 10, W - (outerPad + 10) * 2, H - (outerPad + 10) * 2, 16);
+      ctx.strokeStyle = "rgba(255, 248, 220, 0.88)";
+      ctx.lineWidth = 1.4;
+      roundPath(ctx, outerPad + 9, outerPad + 9, W - (outerPad + 9) * 2, H - (outerPad + 9) * 2, 16);
       ctx.stroke();
     } else if (rarity === "rare") {
       const jewel = ctx.createLinearGradient(0, 0, W, H);
-      jewel.addColorStop(0, "#f2f8ff");
-      jewel.addColorStop(0.45, "#a9d4e8");
-      jewel.addColorStop(0.75, "#f4d786");
-      jewel.addColorStop(1, "#e2eef8");
+      jewel.addColorStop(0, "#d8ffe8");
+      jewel.addColorStop(0.4, "#3dbe86");
+      jewel.addColorStop(0.72, "#e2b43a");
+      jewel.addColorStop(1, "#b8f0d0");
       ctx.strokeStyle = jewel;
-      ctx.lineWidth = 6;
-      roundPath(ctx, outerPad, outerPad, W - outerPad * 2, H - outerPad * 2, 20);
-      ctx.stroke();
-    } else if (rarity === "elder") {
-      ctx.strokeStyle = "#8a682a";
       ctx.lineWidth = 7;
       roundPath(ctx, outerPad, outerPad, W - outerPad * 2, H - outerPad * 2, 20);
       ctx.stroke();
-      ctx.strokeStyle = "rgba(138, 104, 42, 0.45)";
-      ctx.lineWidth = 2;
-      roundPath(ctx, outerPad + 9, outerPad + 9, W - (outerPad + 9) * 2, H - (outerPad + 9) * 2, 14);
+      ctx.strokeStyle = "rgba(226, 180, 58, 0.55)";
+      ctx.lineWidth = 1.6;
+      roundPath(ctx, outerPad + 10, outerPad + 10, W - (outerPad + 10) * 2, H - (outerPad + 10) * 2, 14);
       ctx.stroke();
+    } else if (rarity === "elder") {
+      const gold = ctx.createLinearGradient(0, 0, W, H);
+      gold.addColorStop(0, "#fff1c0");
+      gold.addColorStop(0.35, "#e2b43a");
+      gold.addColorStop(0.7, "#8a5a10");
+      gold.addColorStop(1, "#f4d378");
+      ctx.strokeStyle = "#1a140c";
+      ctx.lineWidth = 16;
+      roundPath(ctx, outerPad - 1, outerPad - 1, W - (outerPad - 1) * 2, H - (outerPad - 1) * 2, 22);
+      ctx.stroke();
+      ctx.strokeStyle = gold;
+      ctx.lineWidth = 7;
+      roundPath(ctx, outerPad + 2, outerPad + 2, W - (outerPad + 2) * 2, H - (outerPad + 2) * 2, 20);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(255, 236, 176, 0.55)";
+      ctx.lineWidth = 1.6;
+      roundPath(ctx, outerPad + 11, outerPad + 11, W - (outerPad + 11) * 2, H - (outerPad + 11) * 2, 14);
+      ctx.stroke();
+      paintSacredCorner(ctx, 20, 20, 1, 1, "#f0c85c");
+      paintSacredCorner(ctx, W - 20, 20, -1, 1, "#f0c85c");
+      paintSacredCorner(ctx, 20, H - 20, 1, -1, "#f0c85c");
+      paintSacredCorner(ctx, W - 20, H - 20, -1, -1, "#f0c85c");
     } else if (rarity === "wild") {
       ctx.strokeStyle = hex;
       ctx.lineWidth = 7;
       roundPath(ctx, outerPad, outerPad, W - outerPad * 2, H - outerPad * 2, 20);
       ctx.stroke();
-      ctx.strokeStyle = "rgba(244, 234, 210, 0.28)";
-      ctx.lineWidth = 1.5;
+      const diamond = ctx.createLinearGradient(0, 0, W, H);
+      diamond.addColorStop(0, "rgba(255,255,255,0.85)");
+      diamond.addColorStop(0.5, hex);
+      diamond.addColorStop(1, "rgba(255,244,210,0.7)");
+      ctx.strokeStyle = diamond;
+      ctx.lineWidth = 1.8;
       roundPath(ctx, outerPad + 9, outerPad + 9, W - (outerPad + 9) * 2, H - (outerPad + 9) * 2, 14);
       ctx.stroke();
     } else {
-      // Common: crisp printed team border
-      ctx.strokeStyle = hex;
-      ctx.lineWidth = 5;
+      const goldHair = ctx.createLinearGradient(0, 0, W, H);
+      goldHair.addColorStop(0, "#f4e2a8");
+      goldHair.addColorStop(0.5, "#c9a24a");
+      goldHair.addColorStop(1, "#f0d78a");
+      ctx.strokeStyle = goldHair;
+      ctx.lineWidth = 2.2;
       roundPath(ctx, outerPad + 2, outerPad + 2, W - (outerPad + 2) * 2, H - (outerPad + 2) * 2, 18);
       ctx.stroke();
-      ctx.strokeStyle = "rgba(26, 20, 4, 0.14)";
-      ctx.lineWidth = 1.5;
-      roundPath(ctx, outerPad + 9, outerPad + 9, W - (outerPad + 9) * 2, H - (outerPad + 9) * 2, 13);
+      ctx.strokeStyle = hex;
+      ctx.lineWidth = 1.4;
+      roundPath(ctx, outerPad + 8, outerPad + 8, W - (outerPad + 8) * 2, H - (outerPad + 8) * 2, 14);
       ctx.stroke();
     }
 
-    // 3. Champion Artwork Window (~74% of card height for real presence)
+    // 3. Champion Artwork Window — UV layout locked for G-Buffer POM
     const artX = 32;
     const artY = 34;
     const artW = W - 64;
@@ -328,31 +586,39 @@ function paintCardFaceTexture(card) {
       ctx.fillRect(artX, artY, artW, artH);
     }
 
-    // Subtle painterly vignette strictly along very bottom edge of art for frame depth
     const edgeShade = ctx.createLinearGradient(0, artY + artH - 68, 0, artY + artH);
     edgeShade.addColorStop(0, "rgba(6, 12, 10, 0)");
-    edgeShade.addColorStop(1, "rgba(6, 12, 10, 0.42)");
+    edgeShade.addColorStop(1, rarity === "elder" ? "rgba(8, 6, 2, 0.55)" : "rgba(6, 12, 10, 0.42)");
     ctx.fillStyle = edgeShade;
     ctx.fillRect(artX, artY + artH - 68, artW, 68);
     ctx.restore();
 
-    // Engraved inner art frame stroke
-    ctx.strokeStyle = rarity === "ultra" || rarity === "s"
-      ? "rgba(247, 224, 150, 0.85)"
-      : rarity === "rare"
-        ? "rgba(218, 240, 255, 0.78)"
-        : rarity === "elder"
-          ? "rgba(138, 104, 42, 0.75)"
-          : rarity === "wild"
-            ? hex
-            : "rgba(26, 20, 4, 0.22)";
-    ctx.lineWidth = rarity === "s" || rarity === "ultra" ? 3 : 2;
-    roundPath(ctx, artX, artY, artW, artH, artR);
-    ctx.stroke();
+    if (rarity === "rare") {
+      ctx.strokeStyle = "rgba(18, 48, 34, 0.9)";
+      ctx.lineWidth = 6;
+      roundPath(ctx, artX - 2, artY - 2, artW + 4, artH + 4, artR + 2);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(126, 222, 176, 0.9)";
+      ctx.lineWidth = 2.2;
+      roundPath(ctx, artX, artY, artW, artH, artR);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(226, 180, 58, 0.7)";
+      ctx.lineWidth = 1.2;
+      roundPath(ctx, artX + 4, artY + 4, artW - 8, artH - 8, artR - 2);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = rarity === "ultra" || rarity === "s" || rarity === "elder"
+        ? "rgba(247, 224, 150, 0.9)"
+        : rarity === "wild"
+          ? hex
+          : "rgba(184, 146, 58, 0.7)";
+      ctx.lineWidth = rarity === "s" || rarity === "ultra" || rarity === "elder" ? 3 : 2;
+      roundPath(ctx, artX, artY, artW, artH, artR);
+      ctx.stroke();
+    }
 
-    // Corner filigree diamonds for Ultra, S, Rare, Elder
     if (rarity === "ultra" || rarity === "s" || rarity === "rare" || rarity === "elder") {
-      const cColor = rarity === "rare" ? "#dceeff" : rarity === "elder" ? "#9d7933" : "#f4d378";
+      const cColor = rarity === "rare" ? "#8ee0b4" : rarity === "elder" ? "#f0c85c" : "#f4d378";
       const pts = [
         [artX + 4, artY + 4],
         [artX + artW - 4, artY + 4],
@@ -371,7 +637,7 @@ function paintCardFaceTexture(card) {
       }
     }
 
-    // 4. Engraved circular cost seal stamped in top-right corner of art frame
+    // 4. Cost coin — pinned UV so the number stays razor-sharp
     const sealX = artX + artW - 30;
     const sealY = artY + 30;
     const sealR = 23;
@@ -384,18 +650,18 @@ function paintCardFaceTexture(card) {
     ctx.beginPath();
     ctx.arc(sealX, sealY, sealR, 0, Math.PI * 2);
     const sealGrad = ctx.createRadialGradient(sealX - 7, sealY - 7, 3, sealX, sealY, sealR);
-    if (rarity === "ultra" || rarity === "s") {
+    if (rarity === "ultra" || rarity === "s" || rarity === "elder") {
       sealGrad.addColorStop(0, "#fff5c8");
       sealGrad.addColorStop(0.55, "#e2b43a");
       sealGrad.addColorStop(1, "#8c5c12");
     } else if (rarity === "rare") {
-      sealGrad.addColorStop(0, "#f2fbff");
-      sealGrad.addColorStop(0.55, "#9ecce3");
-      sealGrad.addColorStop(1, "#436e87");
-    } else if (rarity === "elder") {
-      sealGrad.addColorStop(0, "#f2dfb0");
-      sealGrad.addColorStop(0.6, "#bfa062");
-      sealGrad.addColorStop(1, "#745926");
+      sealGrad.addColorStop(0, "#e8fff2");
+      sealGrad.addColorStop(0.55, "#4cbe86");
+      sealGrad.addColorStop(1, "#1d5a3e");
+    } else if (rarity === "common") {
+      sealGrad.addColorStop(0, "#fff4cc");
+      sealGrad.addColorStop(0.55, "#d4ae4a");
+      sealGrad.addColorStop(1, "#8a6820");
     } else {
       sealGrad.addColorStop(0, "#21362d");
       sealGrad.addColorStop(1, "#0a1712");
@@ -403,76 +669,102 @@ function paintCardFaceTexture(card) {
     ctx.fillStyle = sealGrad;
     ctx.fill();
     ctx.lineWidth = 2;
-    ctx.strokeStyle = isDarkStock || rarity === "elder" ? "rgba(255, 245, 212, 0.85)" : hex;
+    ctx.strokeStyle = rarity === "wild" ? hex : "rgba(255, 245, 212, 0.88)";
     ctx.stroke();
 
-    ctx.fillStyle = (rarity === "ultra" || rarity === "s" || rarity === "rare" || rarity === "elder")
-      ? "#1a1306"
-      : "#f4ead2";
+    ctx.fillStyle = rarity === "wild" ? "#f4ead2" : "#1a1306";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.font = "650 25px Fraunces, Georgia, serif";
     ctx.fillText(String(card.price), sealX, sealY + 1);
     ctx.restore();
 
-    // Small house-colour jewel pip top-left
+    // House gem / emblem
     ctx.save();
     ctx.beginPath();
-    ctx.arc(artX + 24, artY + 24, 9, 0, Math.PI * 2);
+    ctx.arc(artX + 24, artY + 24, 10, 0, Math.PI * 2);
     ctx.fillStyle = hex;
     ctx.fill();
     ctx.lineWidth = 2;
-    ctx.strokeStyle = "rgba(255, 248, 226, 0.82)";
+    ctx.strokeStyle = "rgba(255, 248, 226, 0.88)";
     ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(artX + 24, artY + 24, 4.2, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(255, 248, 226, 0.55)";
+    ctx.fill();
     ctx.restore();
 
-    // 5. Printed Nameplate (Fraunces + Print Rarity, ZERO middle dots)
-    const nameY = 610;
+    // 5. Sculpted metadata footer
     ctx.save();
     ctx.textAlign = "center";
     ctx.textBaseline = "alphabetic";
 
-    // Hairline decorative rule separating portrait and footer print
     ctx.strokeStyle = isDarkStock
-      ? "rgba(244, 224, 168, 0.25)"
-      : "rgba(26, 20, 4, 0.16)";
-    ctx.lineWidth = 1.5;
+      ? "rgba(244, 224, 168, 0.28)"
+      : "rgba(184, 146, 58, 0.45)";
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.moveTo(46, 566);
-    ctx.lineTo(W - 46, 566);
+    ctx.moveTo(46, 560);
+    ctx.lineTo(W - 46, 560);
     ctx.stroke();
 
-    // Champion Name in Fraunces
     ctx.fillStyle = isDarkStock ? "#f7efe0" : "#181208";
-    ctx.font = "650 56px Fraunces, Georgia, serif";
-    ctx.fillText(card.name, W / 2, nameY);
+    ctx.font = "650 52px Fraunces, Georgia, serif";
+    ctx.fillText(card.name, W / 2, 604);
 
-    // Printed Rarity & House Footer — high contrast, crisp letterpress
-    const rarityText = RARITY_LABEL[rarity];
-    ctx.font = "600 18px Outfit, system-ui, sans-serif";
-    if (rarityText) {
+    const rarityText = RARITY_LABEL[rarity] || "COMMON";
+    const multText = SHORT_MULT[rarity] || "×1";
+
+    if (rarity === "elder") {
+      paintElderCrest(ctx, W / 2, 638);
+    } else if (rarity === "wild") {
+      paintRaritySigil(ctx, 78, 636, rarity, hex);
+      ctx.font = "600 15px Outfit, system-ui, sans-serif";
+      ctx.fillStyle = hex;
+      ctx.textAlign = "left";
+      ctx.fillText(rarityText, 94, 641);
+      paintWildEmblem(ctx, W / 2 + 28, 636, hex);
+      paintMultBadge(ctx, W - 72, 636, multText, rarity);
+    } else {
+      paintRaritySigil(ctx, 86, 636, rarity, hex);
+      ctx.font = "600 15px Outfit, system-ui, sans-serif";
       ctx.fillStyle = rarity === "ultra"
         ? "#f7d978"
         : rarity === "s"
           ? "#f2cb5e"
           : rarity === "rare"
-            ? "#b8e2f5"
-            : rarity === "elder"
-              ? "#6b4e1c"
-              : hex;
-      // Draw tracked print letters cleanly
-      drawTrackedText(ctx, rarityText, W / 2, 650, 3.6);
+            ? "#8ee0b4"
+            : "#6a5428";
+      ctx.textAlign = "left";
+      ctx.fillText(rarityText, 102, 641);
+      paintMultBadge(ctx, W - 78, 636, multText, rarity);
+    }
 
-      ctx.font = "500 14px Outfit, system-ui, sans-serif";
-      ctx.fillStyle = isDarkStock ? "rgba(244, 234, 210, 0.56)" : "rgba(26, 20, 4, 0.56)";
-      drawTrackedText(ctx, card.teamName.toUpperCase(), W / 2, 676, 2.4);
-    } else {
-      // Common prints house cleanly with high contrast
-      ctx.fillStyle = "#5c4d35";
-      drawTrackedText(ctx, card.teamName.toUpperCase(), W / 2, 654, 3.2);
+    ctx.textAlign = "center";
+    ctx.font = "500 13px Outfit, system-ui, sans-serif";
+    ctx.fillStyle = isDarkStock ? "rgba(244, 234, 210, 0.62)" : "rgba(42, 32, 16, 0.62)";
+    drawTrackedText(ctx, card.teamName.toUpperCase(), W / 2, keepsake ? 654 : 678, 2.6);
+    if (keepsake) {
+      ctx.font = "600 11px Outfit, system-ui, sans-serif";
+      ctx.fillStyle = isDarkStock ? "rgba(226, 180, 58, 0.82)" : "rgba(138, 104, 42, 0.82)";
+      drawTrackedText(ctx, "CARIBBEAN ESTATES  2026", W / 2, 676, 2.0);
     }
     ctx.restore();
+}
 
+function paintCardFaceTexture(card) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 716;
+  const ctx = canvas.getContext("2d");
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+
+  let loadedImg = null;
+  const draw = () => {
+    paintCardFace(ctx, card, loadedImg, false);
     texture.needsUpdate = true;
   };
 
@@ -487,6 +779,55 @@ function paintCardFaceTexture(card) {
   }
 
   return texture;
+}
+
+function loadImageOnce(url) {
+  return new Promise((resolve) => {
+    if (!url) {
+      resolve(null);
+      return;
+    }
+    const img = new Image();
+    img.decoding = "async";
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+}
+
+function fontsReadyPromise() {
+  return new Promise((resolve) => whenFontsReady(resolve));
+}
+
+export async function downloadCardKeepsake(card) {
+  if (!card) return false;
+  await fontsReadyPromise();
+  const img = await loadImageOnce(card.art);
+  const scale = 3;
+  const canvas = document.createElement("canvas");
+  canvas.width = 512 * scale;
+  canvas.height = 716 * scale;
+  const ctx = canvas.getContext("2d");
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.scale(scale, scale);
+  paintCardFace(ctx, card, img, true);
+
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!blob) return false;
+  const rarity = (card.rarity || "common").replace(/\s+/g, "-");
+  const safeName = String(card.name || "champion").replace(/[^a-z0-9]+/gi, "-");
+  const filename = `${safeName}-${rarity}-caribbean-estates-2026.png`;
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.rel = "noopener";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  return true;
 }
 
 function drawTrackedText(ctx, text, cx, y, spacing) {
@@ -514,33 +855,60 @@ function paintCardBackTexture() {
   texture.anisotropy = 4;
 
   const draw = () => {
-    const bg = ctx.createRadialGradient(W / 2, H / 2, 30, W / 2, H / 2, 460);
-    bg.addColorStop(0, "#123225");
-    bg.addColorStop(0.65, "#091b14");
-    bg.addColorStop(1, "#040d09");
+    const bg = ctx.createRadialGradient(W / 2, H / 2, 24, W / 2, H / 2, 470);
+    bg.addColorStop(0, "#16382a");
+    bg.addColorStop(0.58, "#0a1c15");
+    bg.addColorStop(1, "#030907");
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
-    paintPaperTooth(ctx, W, H, 0.04, true);
+    paintPaperTooth(ctx, W, H, 0.038, true);
 
-    // Ornate double gold frame
-    ctx.strokeStyle = "#e2b43a";
-    ctx.lineWidth = 6;
-    roundPath(ctx, 22, 22, W - 44, H - 44, 20);
+    const goldFrame = ctx.createLinearGradient(0, 0, W, H);
+    goldFrame.addColorStop(0, "#fff1c0");
+    goldFrame.addColorStop(0.4, "#e2b43a");
+    goldFrame.addColorStop(1, "#8a5a10");
+    ctx.strokeStyle = goldFrame;
+    ctx.lineWidth = 7;
+    roundPath(ctx, 20, 20, W - 40, H - 40, 20);
     ctx.stroke();
-    ctx.strokeStyle = "rgba(243, 217, 138, 0.45)";
-    ctx.lineWidth = 2;
-    roundPath(ctx, 36, 36, W - 72, H - 72, 14);
+    ctx.strokeStyle = "rgba(243, 217, 138, 0.5)";
+    ctx.lineWidth = 1.6;
+    roundPath(ctx, 34, 34, W - 68, H - 68, 14);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(226, 180, 58, 0.28)";
+    ctx.lineWidth = 1;
+    roundPath(ctx, 44, 44, W - 88, H - 88, 12);
     ctx.stroke();
 
-    // Compass rose & guilloche rings
     const cx = W / 2;
     const cy = H / 2;
-    ctx.strokeStyle = "rgba(226, 180, 58, 0.32)";
-    ctx.lineWidth = 1.5;
-    for (let i = 0; i < 16; i += 1) {
-      const a = (i / 16) * Math.PI * 2;
-      const r1 = 92;
-      const r2 = i % 2 === 0 ? 190 : 148;
+
+    // Engraved gold guilloche: overlapping hypotrochoid rings
+    ctx.save();
+    ctx.translate(cx, cy);
+    for (let ring = 0; ring < 7; ring += 1) {
+      const R = 78 + ring * 16;
+      const r = 11 + (ring % 3) * 3;
+      const d = 18 + ring * 2;
+      ctx.beginPath();
+      ctx.strokeStyle = `rgba(226, 180, 58, ${0.16 + ring * 0.025})`;
+      ctx.lineWidth = 1;
+      for (let t = 0; t <= Math.PI * 2 + 0.02; t += 0.035) {
+        const x = (R - r) * Math.cos(t) + d * Math.cos(((R - r) / r) * t);
+        const y = (R - r) * Math.sin(t) - d * Math.sin(((R - r) / r) * t);
+        if (t === 0) ctx.moveTo(x * 0.92, y * 0.92);
+        else ctx.lineTo(x * 0.92, y * 0.92);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.strokeStyle = "rgba(226, 180, 58, 0.38)";
+    ctx.lineWidth = 1.3;
+    for (let i = 0; i < 32; i += 1) {
+      const a = (i / 32) * Math.PI * 2;
+      const r1 = 96;
+      const r2 = i % 2 === 0 ? 198 : 154;
       ctx.beginPath();
       ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
       ctx.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
@@ -548,27 +916,34 @@ function paintCardBackTexture() {
     }
 
     ctx.beginPath();
-    ctx.arc(cx, cy, 94, 0, Math.PI * 2);
-    ctx.fillStyle = "#081711";
+    ctx.arc(cx, cy, 92, 0, Math.PI * 2);
+    ctx.fillStyle = "#07140f";
     ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = "#e2b43a";
+    ctx.lineWidth = 3.2;
+    ctx.strokeStyle = goldFrame;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy, 78, 0, Math.PI * 2);
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = "rgba(243, 217, 138, 0.55)";
     ctx.stroke();
 
-    // Four house colour jewels at cardinal compass tips
     const houses = ["#e2b43a", "#3d7ec4", "#d4534c", "#1f9a90"];
     houses.forEach((col, i) => {
       const a = (i * Math.PI) / 2 - Math.PI / 2;
-      const x = cx + Math.cos(a) * 150;
-      const y = cy + Math.sin(a) * 150;
+      const x = cx + Math.cos(a) * 156;
+      const y = cy + Math.sin(a) * 156;
       ctx.beginPath();
-      ctx.moveTo(x, y - 10);
+      ctx.moveTo(x, y - 11);
       ctx.lineTo(x + 8, y);
-      ctx.lineTo(x, y + 10);
+      ctx.lineTo(x, y + 11);
       ctx.lineTo(x - 8, y);
       ctx.closePath();
       ctx.fillStyle = col;
       ctx.fill();
+      ctx.strokeStyle = "rgba(255, 244, 210, 0.55)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
     });
 
     ctx.fillStyle = "#f4e2b2";
@@ -578,7 +953,7 @@ function paintCardBackTexture() {
     ctx.fillText("CE", cx, cy + 2);
 
     ctx.font = "600 15px Outfit, system-ui, sans-serif";
-    ctx.fillStyle = "rgba(226, 180, 58, 0.8)";
+    ctx.fillStyle = "rgba(226, 180, 58, 0.86)";
     drawTrackedText(ctx, "PORT EDWARD", cx, H - 68, 3.6);
     drawTrackedText(ctx, "MMXXVI", cx, 78, 4.2);
 
@@ -718,6 +1093,7 @@ const FACE_FRAG = /* glsl */ `
   uniform float uIsLoupe;
   uniform float uWavePos;
   uniform vec3 uLoupe;
+  uniform float uMotion;
 
   varying vec2 vUv;
   varying vec3 vViewNormal;
@@ -923,6 +1299,45 @@ const FACE_FRAG = /* glsl */ `
     return outerRidge * 0.75 + artBevel + sealDome + gemDome;
   }
 
+  float elderVeins(vec2 uv, vec2 tilt, float t) {
+    vec2 p = uv * vec2(6.4, 9.2) + tilt * 0.42;
+    float n = sin(p.x * 1.65 + sin(p.y * 2.15 + t * 0.35));
+    n += sin(p.y * 1.95 - p.x * 1.05 + t * 0.22);
+    float v = abs(sin(n * 2.35 + p.x * 2.8 + tilt.x * 1.4));
+    float filigree = pow(1.0 - v, 9.0);
+    float weave = pow(abs(sin((uv.x * 18.0 + uv.y * 11.0) + tilt.y * 2.0 + t * 0.18)), 18.0);
+    return clamp(filigree * 0.82 + weave * 0.28, 0.0, 1.0);
+  }
+
+  float elderEmbers(vec2 uv, float t, vec2 tilt, float motion) {
+    float acc = 0.0;
+    float drift = t * motion;
+    for (int i = 0; i < 16; i++) {
+      float fi = float(i);
+      vec2 seed = vec2(hash21(vec2(fi, 2.4)), hash21(vec2(fi, 8.1)));
+      vec2 pos = fract(seed + vec2(drift * (0.010 + seed.x * 0.018), drift * (0.016 + seed.y * 0.014)) + tilt * 0.035);
+      vec2 dlt = (uv - pos) * vec2(0.72, 1.0);
+      float d = dot(dlt, dlt);
+      float twinkle = 0.45 + 0.55 * sin(drift * 2.4 + fi * 1.7);
+      acc += exp(-d * 2100.0) * twinkle;
+    }
+    return acc;
+  }
+
+  float fireflyGlints(vec2 uv, vec2 tilt, float t, float motion) {
+    float acc = 0.0;
+    float drift = t * motion;
+    for (int i = 0; i < 10; i++) {
+      float fi = float(i);
+      vec2 seed = vec2(hash21(vec2(fi, 4.8)), hash21(vec2(fi, 1.9)));
+      vec2 pos = fract(seed + vec2(sin(drift * 0.35 + fi) * 0.04, drift * 0.012) + tilt * 0.02);
+      float d = length((uv - pos) * vec2(0.75, 1.0));
+      float pulse = pow(0.5 + 0.5 * sin(drift * 3.1 + fi * 2.2 + tilt.x * 4.0), 6.0);
+      acc += smoothstep(0.028, 0.0, d) * pulse;
+    }
+    return acc;
+  }
+
   void main() {
     float cardAspect = 0.715;
     // Optional 2.38x Optical Jeweler's Loupe UV magnification (active inside 3D Loupe when toggled)
@@ -986,7 +1401,7 @@ const FACE_FRAG = /* glsl */ `
     vec3 aux  = sampleGBufAux(pomImgUv);
     float mask = mix(0.5, aux.g, uHasGBuf);
 
-    float normalScale = uRarity >= 3.5 ? 1.30 : uRarity >= 1.5 ? 1.16 : uRarity >= 0.5 ? 1.08 : 0.86;
+    float normalScale = uRarity >= 4.5 ? 1.38 : uRarity >= 3.5 ? 1.32 : uRarity >= 2.5 ? 1.22 : uRarity >= 1.5 ? 1.28 : uRarity >= 0.5 ? 1.10 : 0.92;
     vec3 N_art = normalize(vec3((rawN.xy * 2.0 - 1.0) * normalScale, max(rawN.z * 2.0 - 1.0, 0.22)));
 
     // Outer frame & cost seal embossed normal
@@ -994,7 +1409,7 @@ const FACE_FRAG = /* glsl */ `
     float hF = frameRelief(baseUv);
     float dFx = (frameRelief(baseUv + vec2(eps, 0.0)) - hF) / eps;
     float dFy = (frameRelief(baseUv + vec2(0.0, eps)) - hF) / eps;
-    float fStrength = uRarity > 0.5 ? 0.024 : 0.011;
+    float fStrength = uRarity >= 4.5 ? 0.030 : uRarity >= 1.5 ? 0.026 : uRarity > 0.5 ? 0.022 : 0.016;
     vec3 N_frame = normalize(vec3(-dFx * fStrength, -dFy * fStrength, 1.0));
 
     float artActive = inArt * (1.0 - sealPin) * uHasGBuf;
@@ -1020,7 +1435,7 @@ const FACE_FRAG = /* glsl */ `
     float fresnel = pow(1.0 - ndotv, 3.0);
 
     // Relief self-shadowing inside art window
-    float shadowStr = uRarity >= 2.5 ? 0.58 : uRarity >= 0.5 ? 0.48 : 0.34;
+    float shadowStr = uRarity >= 1.5 ? 0.60 : uRarity >= 0.5 ? 0.48 : 0.36;
     float shadow = mix(1.0, reliefShadow(pomImgUv, hitDepth, L, pomDepth, shadowStr), artActive);
 
     // Glare-free perceptual guards (banana-relight-card inkGuard, hiGuard & porcelain/warm skinGuard!)
@@ -1063,32 +1478,54 @@ const FACE_FRAG = /* glsl */ `
 
     if (artActive > 0.01) {
       float relDot = dot(N, L);
-      if (uRarity < 0.5 || (uRarity >= 1.5 && uRarity < 2.5)) {
-        // FINE-ART MATTE PORTRAIT MODE (Common 0 & Elder 2): velvety museum 3D sculptural depth, zero plastic washout
+      if (uRarity >= 1.5 && uRarity < 2.5) {
+        // ELDER MYTHIC GOD CARD: sculptural portrait + molten gold veins + celestial halo
+        float sculptDiff = smoothstep(-0.26, 0.86, relDot);
+        float sculptShade = mix(0.70, 1.06, mix(0.46 + 0.54 * sculptDiff, sculptDiff, mask));
+        float reliefCast = mix(1.0, shadow, mix(0.34, 0.74, mask));
+        vec3 shadowTint = mix(vec3(0.90, 0.86, 0.78), vec3(1.0), reliefCast);
+        float depthPop = mix(0.86, 1.06, smoothstep(0.08, 0.82, hitDepth));
+        artCol = albedo * sculptShade * reliefCast * shadowTint * mix(1.0, depthPop, 0.62);
+
+        float ridgeOnly = smoothstep(0.28, 0.74, slopeMag);
+        float metalCatch = clamp(mask * ridgeOnly * 0.72, 0.0, 1.0);
+        float softSpec = ggxSpecular(N, Vtan, L, 0.22) * metalCatch * NdotL * 0.30 * shadow;
+        artCol += vec3(1.0, 0.90, 0.62) * min(softSpec, 0.20) * hiGuard * specSafety;
+
+        float veins = elderVeins(pomArtUv, tilt, uTime * uMotion);
+        float bgZone = 1.0 - mask * 0.78;
+        vec3 molten = mix(vec3(1.0, 0.72, 0.22), vec3(1.0, 0.94, 0.70), pow(ndh, 5.0));
+        artCol += molten * veins * (0.22 + 0.78 * bgZone) * (0.28 + 0.72 * angleWake) * inkGuard * hiGuard;
+
+        vec2 haloUv = (pomArtUv - vec2(0.50, 0.46)) * vec2(0.92, 1.08);
+        float haloR = length(haloUv);
+        float haloRing = exp(-pow((haloR - 0.34) * 7.2, 2.0));
+        float nRim = clamp(length(N.xy) * 1.15 + (1.0 - clamp(N.z, 0.0, 1.0)) * 0.85, 0.0, 1.0);
+        float halo = haloRing * (0.35 + 0.65 * nRim) * (0.40 + 0.60 * mask);
+        artCol += vec3(1.0, 0.84, 0.42) * halo * (0.34 + 0.40 * fresnel) * hiGuard;
+
+        float embers = elderEmbers(baseUv, uTime, tilt, uMotion);
+        artCol += vec3(1.0, 0.82, 0.38) * embers * 0.55 * hiGuard;
+
+        float beam = exp(-pow((diag - 0.50 + tilt.x * 0.40 - tilt.y * 0.28), 2.0) * 24.0);
+        artCol += molten * beam * bgZone * 0.22 * (0.18 + 0.82 * angleWake) * inkGuard * hiGuard;
+      } else if (uRarity < 0.5) {
+        // COMMON: classy linen museum portrait with restrained gold catchlights
         float sculptDiff = smoothstep(-0.28, 0.84, relDot);
-        float sculptShade = mix(0.72, 1.04, mix(0.48 + 0.52 * sculptDiff, sculptDiff, mask));
-        float reliefCast = mix(1.0, shadow, mix(0.32, 0.70, mask));
-        vec3 shadowTint = mix(vec3(0.93, 0.95, 0.99), vec3(1.0), reliefCast);
-        float depthPop = mix(0.88, 1.04, smoothstep(0.08, 0.82, hitDepth));
-        float bgRecede = mix(0.92, 1.0, smoothstep(0.15, 0.85, mask));
-        artCol = albedo * sculptShade * reliefCast * shadowTint * mix(1.0, depthPop * bgRecede, 0.68);
+        float sculptShade = mix(0.74, 1.04, mix(0.50 + 0.50 * sculptDiff, sculptDiff, mask));
+        float reliefCast = mix(1.0, shadow, mix(0.32, 0.68, mask));
+        vec3 shadowTint = mix(vec3(0.94, 0.95, 0.98), vec3(1.0), reliefCast);
+        float depthPop = mix(0.90, 1.03, smoothstep(0.08, 0.82, hitDepth));
+        artCol = albedo * sculptShade * reliefCast * shadowTint * mix(1.0, depthPop, 0.58);
 
-        float ridgeOnly = smoothstep(0.32, 0.76, slopeMag);
-        float metalAmt = uRarity >= 1.5 ? 0.58 : 0.24;
-        float metalCatch = clamp(mask * ridgeOnly * metalAmt, 0.0, 1.0);
-        float softSpec = ggxSpecular(N, Vtan, L, 0.28) * metalCatch * NdotL * 0.24 * shadow;
-        artCol += mix(vec3(1.0), lightColor, 0.55) * min(softSpec, 0.16) * hiGuard * specSafety;
-        artCol += rimColor * fresnel * ridgeOnly * mask * (0.35 + 0.65 * rimAlign) * (uRarity >= 1.5 ? 0.22 : 0.10) * hiGuard * specSafety;
-
-        if (uRarity >= 1.5) {
-          // Elder (2): Subtle antique museum gilded sheen along sculptural contours
-          float beam = exp(-pow((diag - 0.50 + tilt.x * 0.40 - tilt.y * 0.28), 2.0) * 28.0);
-          float bgZone = 1.0 - mask * 0.84;
-          vec3 oldGold = mix(vec3(0.96, 0.78, 0.40), vec3(1.0, 0.94, 0.76), pow(ndh, 6.0));
-          artCol += oldGold * (beam * bgZone * 0.18 + pow(ndh, 12.0) * metalCatch * 0.34) * (0.14 + 0.86 * angleWake) * inkGuard * hiGuard * specSafety;
-        }
+        float ridgeOnly = smoothstep(0.34, 0.78, slopeMag);
+        float metalCatch = clamp(mask * ridgeOnly * 0.22, 0.0, 1.0);
+        float softSpec = ggxSpecular(N, Vtan, L, 0.34) * metalCatch * NdotL * 0.18 * shadow;
+        artCol += vec3(1.0, 0.96, 0.88) * min(softSpec, 0.12) * hiGuard * specSafety;
+        float linen = 0.5 + 0.5 * sin((pomArtUv.x * 92.0 + pomArtUv.y * 18.0) + N.x * 3.0);
+        artCol += vec3(0.96, 0.90, 0.74) * linen * 0.035 * (1.0 - mask * 0.4);
       } else {
-        // COLLECTOR TCG MODE (Wild 1, Rare 3, S-Rank 4, Ultra 5): deep velvet darks + bevel-gated GGX + collector foil!
+        // COLLECTOR TCG MODE (Wild 1, Rare 3, S-Rank 4, Ultra 5)
         float diffCurve = smoothstep(-0.32, 0.86, relDot);
         float shadowMix = mix(1.0, shadow, mix(0.30, 0.82, mask));
         float lightGain = clamp(0.92 + 0.15 * atten * spotBeam, 0.92, 1.12);
@@ -1098,19 +1535,18 @@ const FACE_FRAG = /* glsl */ `
         vec3 shadowTint = mix(vec3(0.92, 0.94, 1.0), vec3(1.0), shadowMix * (0.4 + 0.6 * diffCurve));
         artCol = albedo * sculpt * shadowMix * depthSep * bgCalm * shadowTint;
 
-        float tierMetal = uRarity >= 4.5 ? 0.92 : uRarity >= 3.5 ? 0.90 : uRarity >= 2.5 ? 0.78 : 0.66;
-        float metalMask = clamp(mask * (0.14 + 0.86 * bevelMask) * (0.35 + 0.65 * smoothstep(0.14, 0.74, luma)) * tierMetal, 0.0, 1.0);
-        float roughness = mix(0.36, 0.12, metalMask);
+        float crispBevel = uRarity >= 4.5 ? smoothstep(0.10, 0.58, slopeMag) : bevelMask;
+        float tierMetal = uRarity >= 4.5 ? 0.96 : uRarity >= 3.5 ? 0.92 : uRarity >= 2.5 ? 0.80 : 0.70;
+        float metalMask = clamp(mask * (0.14 + 0.86 * crispBevel) * (0.35 + 0.65 * smoothstep(0.14, 0.74, luma)) * tierMetal, 0.0, 1.0);
+        float roughness = mix(uRarity >= 4.5 ? 0.30 : 0.36, uRarity >= 4.5 ? 0.08 : 0.12, metalMask);
         float specBroad = ggxSpecular(N, Vtan, L, roughness) * metalMask;
-        float specSharp = ggxSpecular(N, Vtan, L, 0.085) * metalMask * bevelMask * 0.56;
+        float specSharp = ggxSpecular(N, Vtan, L, uRarity >= 4.5 ? 0.062 : 0.085) * metalMask * crispBevel * (uRarity >= 4.5 ? 0.72 : 0.56);
         vec3 metalTint = mix(lightColor, albedo * 1.30 + vec3(0.10), 0.60);
-        vec3 specContrib = (specBroad * 0.36 + specSharp * 0.44) * metalTint * NdotL * shadow * atten * 1.12;
-        artCol += min(specContrib, vec3(0.42)) * inkGuard * hiGuard * specSafety;
+        vec3 specContrib = (specBroad * 0.36 + specSharp * 0.48) * metalTint * NdotL * shadow * atten * 1.14;
+        artCol += min(specContrib, vec3(uRarity >= 4.5 ? 0.50 : 0.42)) * inkGuard * hiGuard * specSafety;
 
-        // Sculpted silhouette Fresnel rim light
-        artCol += rimColor * fresnel * mask * (0.22 + 0.78 * bevelMask) * (0.28 + 0.72 * rimAlign) * 0.28 * hiGuard * specSafety;
+        artCol += rimColor * fresnel * mask * (0.22 + 0.78 * crispBevel) * (0.28 + 0.72 * rimAlign) * (uRarity >= 4.5 ? 0.34 : 0.28) * hiGuard * specSafety;
 
-        // Spot-UV selective crystal dispersion on saturated jewels, fire, embroidery & water highlights
         float spotUvMask = smoothstep(0.44, 0.80, sat) * smoothstep(0.30, 0.86, luma) * mask * (1.0 - skinGuard);
         if (spotUvMask > 0.01) {
           vec3 prismGlint = holoSpectrum(phase + 0.22);
@@ -1118,7 +1554,6 @@ const FACE_FRAG = /* glsl */ `
           artCol += mix(vec3(1.0), prismGlint, 0.62) * crystalCatch * spotUvMask * 0.34 * hiGuard;
         }
 
-        // Tactile Japanese SAR Topographic Silk Etch ridges (Wild, S-Rank, Ultra)
         float microRidge = sarMicroEtch(pomArtUv, hitDepth, N.xy, 0.86, inLens, tilt);
         float bgFoilZone = 1.0 - mask * 0.82;
         float beam1 = exp(-pow((diag - 0.50 + tilt.x * 0.42 - tilt.y * 0.32), 2.0) * 26.0);
@@ -1126,42 +1561,46 @@ const FACE_FRAG = /* glsl */ `
 
         vec3 foilGlow = vec3(0.0);
         if (uRarity >= 4.5) {
-          // ULTRA RARE (5): Prism Rainbow Diffraction + Cosmos Starlight + SAR Micro-Etch!
           vec3 rainbow = holoSpectrum(phase);
-          rainbow = mix(vec3(dot(rainbow, vec3(0.333))), rainbow, 1.24);
-          float bgRibbon = bgFoilZone * (beam1 + beam2) * 0.64;
-          float heroBevelFoil = mask * bevelMask * (pow(ndh, 11.0) * 0.96 + fresnel * 0.42) * (0.35 + 0.65 * metalMask);
+          rainbow = mix(vec3(dot(rainbow, vec3(0.333))), rainbow, 1.28);
+          float bgRibbon = bgFoilZone * (beam1 + beam2) * 0.68;
+          float heroBevelFoil = mask * crispBevel * (pow(ndh, 12.0) * 1.05 + fresnel * 0.48) * (0.35 + 0.65 * metalMask);
           float stars = cosmosSparkle(pomArtUv, tilt, mask * 0.62, 0.86);
+          vec3 studioCatch = sampleStudioSoftboxes(reflect(-Vtan, N), 14.0);
           vec3 tintMix = mix(vec3(1.0), albedo * 1.32 + vec3(0.20), 0.34);
-          foilGlow = rainbow * (bgRibbon + heroBevelFoil * 0.76) * tintMix
-                   + mix(vec3(1.0, 0.98, 0.92), rainbow, 0.52) * stars * 0.95
-                   + mix(vec3(1.0, 0.95, 0.84), rainbow, 0.45) * microRidge * (beam1 * 0.55 + pow(ndh, 10.0) * 0.40) * (bgFoilZone + bevelMask * mask * 0.45) * 0.32;
+          foilGlow = rainbow * (bgRibbon + heroBevelFoil * 0.80) * tintMix
+                   + mix(vec3(1.0, 0.98, 0.92), rainbow, 0.52) * stars * 1.02
+                   + studioCatch * crispBevel * mask * 0.22
+                   + mix(vec3(1.0, 0.95, 0.84), rainbow, 0.45) * microRidge * (beam1 * 0.55 + pow(ndh, 10.0) * 0.40) * (bgFoilZone + crispBevel * mask * 0.45) * 0.34;
         } else if (uRarity >= 3.5) {
-          // S RANK (4): 24K Gilded Liquid Brushed Gold + SAR Topographic Etch!
-          float fineBrushed = 0.90 + 0.10 * sin((pomArtUv.x * 112.0 - pomArtUv.y * 64.0) + N.x * 8.0);
+          float fineBrushed = 0.88 + 0.12 * sin((pomArtUv.x * 118.0 - pomArtUv.y * 68.0) + N.x * 8.0);
           vec3 gold = mix(vec3(1.0, 0.78, 0.28), vec3(1.0, 0.96, 0.76), pow(ndh, 5.0));
-          float goldZone = bgFoilZone * 0.46 + mask * (0.24 + 0.76 * bevelMask) * 0.90;
-          foilGlow = gold * ((beam1 * 0.62 + pow(ndh, 10.0) * 0.98) * fineBrushed + fresnel * bevelMask * 0.34) * goldZone
-                   + mix(gold, vec3(1.0, 0.96, 0.86), 0.4) * microRidge * (beam1 + beam2 * 0.6) * goldZone * 0.28;
+          float goldZone = bgFoilZone * 0.50 + mask * (0.24 + 0.76 * bevelMask) * 0.92;
+          float royalDiag = exp(-pow((diag - 0.48 + tilt.x * 0.55 - tilt.y * 0.40), 2.0) * 18.0);
+          foilGlow = gold * ((beam1 * 0.58 + royalDiag * 0.72 + pow(ndh, 10.0) * 1.02) * fineBrushed + fresnel * bevelMask * 0.38) * goldZone
+                   + mix(gold, vec3(1.0, 0.96, 0.86), 0.4) * microRidge * (beam1 + beam2 * 0.6 + royalDiag * 0.5) * goldZone * 0.30;
         } else if (uRarity >= 2.5) {
-          // RARE (3): Vintage Cosmos Holo — 2-layer 4-point starlight + WotC circular holo bokeh orbs behind subject!
-          vec3 opal = holoSpectrum(phase * 0.85 + 0.16);
+          vec3 emerald = mix(vec3(0.28, 0.86, 0.58), vec3(0.92, 0.98, 0.78), 0.5 + 0.5 * sin(phase * 1.4));
+          vec3 opal = mix(emerald, holoSpectrum(phase * 0.7 + 0.08), 0.28);
           float stars = cosmosSparkle(pomArtUv, tilt, mask * 0.68, 0.86);
           float orbs  = cosmosOrbs(pomArtUv, tilt, mask, 0.86);
-          foilGlow = mix(vec3(1.0, 0.98, 0.92), opal, 0.48) * stars * 1.15
-                   + mix(opal, vec3(0.75, 0.94, 1.0), 0.34) * orbs * 0.56
-                   + opal * (beam1 * bgFoilZone * 0.28 + fresnel * mask * bevelMask * 0.34);
+          float flies = fireflyGlints(pomArtUv, tilt, uTime, uMotion);
+          foilGlow = mix(vec3(0.82, 1.0, 0.88), opal, 0.55) * stars * 1.05
+                   + mix(opal, vec3(0.55, 0.92, 0.70), 0.40) * orbs * 0.50
+                   + vec3(1.0, 0.86, 0.38) * flies * 0.85
+                   + opal * (beam1 * bgFoilZone * 0.32 + fresnel * mask * bevelMask * 0.36);
         } else {
-          // WILD (1): Japanese SAR Topographic Silk Foil tinted in house colour!
-          vec3 sarTint = mix(vec3(1.0, 0.96, 0.88), uTeamColor, 0.46);
+          vec3 silkTint = mix(vec3(1.0, 0.96, 0.88), uTeamColor, 0.52);
+          float weave = 0.5 + 0.5 * sin((pomArtUv.x * 46.0 + pomArtUv.y * 18.0) + tilt.x * 3.0 + N.y * 4.0);
+          float irid = 0.5 + 0.5 * sin(phase * 2.2 + weave * 3.0);
+          vec3 silk = mix(silkTint, holoSpectrum(phase + weave * 0.2), 0.28 + 0.22 * irid);
           float sarSweep = beam1 * 0.82 + beam2 * 0.54 + pow(ndh, 9.0) * 0.48;
-          float sarZone = bgFoilZone * 0.70 + mask * (0.18 + 0.82 * bevelMask) * 0.70;
-          foilGlow = sarTint * (0.18 + 0.82 * microRidge) * sarSweep * sarZone * 0.54;
+          float sarZone = bgFoilZone * 0.72 + mask * (0.18 + 0.82 * bevelMask) * 0.72;
+          foilGlow = silk * (0.16 + 0.84 * microRidge) * (0.55 + 0.45 * weave) * sarSweep * sarZone * 0.62;
         }
 
-        artCol += foilGlow * (0.14 + 0.86 * angleWake) * 0.66 * inkGuard * hiGuard * specSafety;
+        artCol += foilGlow * (0.14 + 0.86 * angleWake) * 0.68 * inkGuard * hiGuard * specSafety;
 
-        // Narrow diagonal UV-varnish clear-coat glint only while tilting
         float clearCoatBand = exp(-pow((diag - 0.50 + tilt.x * 0.52 - tilt.y * 0.38) * 9.5, 2.0));
         artCol += mix(vec3(1.0), holoSpectrum(tilt.x + artUv.y), 0.24) * clearCoatBand * angleWake * 0.11 * hiGuard;
       }
@@ -1169,34 +1608,42 @@ const FACE_FRAG = /* glsl */ `
 
     // Outer embossed collector border, cost seal, house jewel & Fraunces nameplate lighting
     vec3 frameCol = flat2D;
-    vec3 softbox = sampleStudioSoftboxes(Rview, uRarity >= 3.5 ? 11.5 : 8.0);
+    vec3 softbox = sampleStudioSoftboxes(Rview, uRarity >= 4.5 ? 14.0 : uRarity >= 3.5 ? 12.0 : 8.5);
     float frameNdotL = clamp(dot(N_frame, L), 0.0, 1.0);
     frameCol *= mix(0.84, 1.06, frameNdotL);
     if (uRarity < 0.5) {
-      float tooth = (hash21(floor(baseUv * vec2(260.0, 360.0))) - 0.5) * 0.028;
-      frameCol += vec3(tooth) + vec3(1.0, 0.96, 0.88) * ggxSpecular(N_frame, Vtan, L, 0.65) * 0.05;
+      float linen = 0.5 + 0.5 * sin(baseUv.x * 180.0) * sin(baseUv.y * 140.0);
+      frameCol += vec3(0.08, 0.06, 0.03) * (linen - 0.5) * 0.08;
+      frameCol += vec3(1.0, 0.90, 0.58) * (borderEdge + sealPin * 0.4) * (0.10 + softbox * 0.42 + fresnel * 0.22);
+      frameCol += vec3(1.0, 0.96, 0.88) * ggxSpecular(N_frame, Vtan, L, 0.48) * 0.08;
     } else if (uRarity >= 4.5) {
       vec3 prism = holoSpectrum(phase * 0.9);
-      frameCol += mix(vec3(1.0, 0.88, 0.48), prism, 0.48) * (borderEdge + sealPin * 0.55) * (0.16 + softbox * 0.72 + fresnel * 0.42);
+      frameCol += mix(vec3(1.0, 0.88, 0.48), prism, 0.48) * (borderEdge + sealPin * 0.55) * (0.18 + softbox * 0.82 + fresnel * 0.48);
     } else if (uRarity >= 3.5) {
       vec3 goldRich = mix(vec3(0.94, 0.68, 0.18), vec3(1.0, 0.95, 0.72), clamp(dot(softbox, vec3(0.4)) + fresnel * 0.5, 0.0, 1.0));
-      frameCol += goldRich * (borderEdge + sealPin * 0.55) * (0.14 + softbox * 0.68 + fresnel * 0.42);
+      float royalDiag = exp(-pow(((baseUv.x * 0.7 + (1.0 - baseUv.y) * 0.3) - 0.5 + tilt.x * 0.35), 2.0) * 16.0);
+      frameCol += goldRich * (borderEdge + sealPin * 0.55) * (0.16 + softbox * 0.74 + fresnel * 0.44 + royalDiag * 0.22);
     } else if (uRarity >= 2.5) {
-      vec3 jewel = mix(vec3(0.82, 0.94, 1.0), vec3(1.0, 0.92, 0.72), 0.35);
-      frameCol += jewel * (borderEdge + sealPin * 0.5) * (softbox * 0.58 + fresnel * 0.40);
+      vec3 jewel = mix(vec3(0.42, 0.88, 0.64), vec3(1.0, 0.90, 0.62), 0.32);
+      frameCol += jewel * (borderEdge + sealPin * 0.5) * (softbox * 0.62 + fresnel * 0.42);
     } else if (uRarity >= 1.5) {
-      frameCol += vec3(0.95, 0.78, 0.42) * (borderEdge + sealPin * 0.45) * (softbox * 0.46 + fresnel * 0.28);
+      float veins = elderVeins(baseUv, tilt, uTime * uMotion);
+      vec3 obsidianGold = mix(vec3(0.18, 0.14, 0.08), vec3(1.0, 0.84, 0.40), 0.55 + 0.45 * veins);
+      frameCol += obsidianGold * (borderEdge + sealPin * 0.5) * (0.18 + softbox * 0.70 + fresnel * 0.40);
+      frameCol += vec3(1.0, 0.82, 0.38) * elderEmbers(baseUv, uTime, tilt, uMotion) * 0.42;
     } else {
       float ang = atan(baseUv.y - 0.5, baseUv.x - 0.5);
-      float pulse = 0.62 + 0.38 * sin(ang * 2.0 - uTime * 2.0 + tilt.x * 4.0);
+      float pulse = 0.62 + 0.38 * sin(ang * 2.0 - uTime * uMotion * 2.0 + tilt.x * 4.0);
       frameCol += uTeamColor * (borderEdge + sealPin * 0.45) * (0.24 * pulse + softbox * 0.48 + fresnel * 0.42);
+      float diamondEdge = pow(abs(sin((baseUv.x + baseUv.y) * 48.0 + tilt.x * 3.0)), 10.0);
+      frameCol += mix(vec3(1.0), uTeamColor, 0.35) * diamondEdge * borderEdge * 0.18;
     }
 
-    // Ultra-thin diamond-cut chamfer glint on tilted outer card edge
     vec2 edgeVec = baseUv - 0.5;
     float edgeAlign = clamp(dot(normalize(edgeVec + vec2(1e-4)), vec2(-tilt.x, tilt.y) + L.xy * 0.25), 0.0, 1.0);
     float thinChamfer = smoothstep(0.010, 0.0015, min(min(baseUv.x, 1.0 - baseUv.x), min(baseUv.y, 1.0 - baseUv.y)));
-    frameCol += mix(vec3(1.0, 0.92, 0.74), rimColor, 0.40) * thinChamfer * edgeAlign * angleWake * (uRarity > 0.5 ? 0.32 : 0.12);
+    float chamferAmt = uRarity >= 1.5 ? 0.38 : uRarity > 0.5 ? 0.34 : 0.20;
+    frameCol += mix(vec3(1.0, 0.92, 0.74), rimColor, 0.40) * thinChamfer * edgeAlign * angleWake * chamferAmt;
 
     vec3 shadedColor = mix(frameCol, artCol, artActive);
 
@@ -1213,7 +1660,12 @@ const FACE_FRAG = /* glsl */ `
       float localReveal = 1.0 - waveEdge;
       float scanGlow = exp(-pow((diagCoord - uWavePos) * 26.0, 2.0));
       finalColor = mix(flat2D, shadedColor, localReveal);
-      finalColor += mix(vec3(0.45, 0.92, 1.0), vec3(1.0, 0.88, 0.55), 0.48) * scanGlow * 0.82;
+      if (uRarity >= 1.5 && uRarity < 2.5) {
+        finalColor += vec3(1.0, 0.84, 0.38) * scanGlow * 1.28;
+        finalColor += vec3(1.0, 0.94, 0.72) * scanGlow * scanGlow * 0.55;
+      } else {
+        finalColor += mix(vec3(0.45, 0.92, 1.0), vec3(1.0, 0.88, 0.55), 0.48) * scanGlow * 0.82;
+      }
     }
 
     // Optical 2.38x Jeweler's Loupe Bezel, Glass Reflection Arc & Exterior Drop Shadow
@@ -1253,10 +1705,17 @@ const AURA_FRAG = /* glsl */ `
   uniform float uTime;
   uniform vec3 uTeamColor;
   uniform float uTilt;
+  uniform float uMotion;
   varying vec2 vUv;
 
   vec3 prismSpectrum(float t) {
     return 0.5 + 0.5 * cos(6.28318 * (t + vec3(0.0, 0.33, 0.67)));
+  }
+
+  float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
   }
 
   float sdRoundedBox(vec2 p, vec2 b, float r) {
@@ -1295,22 +1754,35 @@ const AURA_FRAG = /* glsl */ `
       col = mix(vec3(0.92, 0.64, 0.14), vec3(1.0, 0.90, 0.54), exp(-outside * 18.0));
       alpha = glow * 0.74 * smoothstep(-0.055, 0.014, d);
     } else if (uRarity >= 2.5) {
-      // RARE: Clear cool jewel halo
-      float pulse = 0.82 + 0.18 * sin(angle * 2.0 + uTime * 1.5);
+      // RARE: Emerald-cosmos jewel halo
+      float pulse = 0.82 + 0.18 * sin(angle * 2.0 + uTime * uMotion * 1.5);
       float glow = exp(-outside * 18.5) * pulse;
-      col = mix(vec3(0.76, 0.92, 1.0), vec3(1.0, 0.91, 0.68), 0.32);
-      alpha = glow * 0.54 * smoothstep(-0.045, 0.014, d);
+      col = mix(vec3(0.32, 0.86, 0.58), vec3(1.0, 0.88, 0.52), 0.28);
+      alpha = glow * 0.58 * smoothstep(-0.045, 0.014, d);
     } else if (uRarity >= 1.5) {
-      // ELDER: Soft antique gold whisper
-      float glow = exp(-outside * 19.5) * (0.85 + 0.15 * sin(uTime * 1.1));
-      col = vec3(0.84, 0.68, 0.36);
-      alpha = glow * 0.42 * smoothstep(-0.045, 0.014, d);
+      // ELDER: Divine gold corona + drifting stardust
+      float pulse = 0.78 + 0.22 * sin(angle * 5.0 - uTime * uMotion * 1.6 + uTilt * 3.0);
+      float glow = exp(-outside * 12.5) * pulse + exp(-outside * 26.0) * 0.72;
+      float halo = exp(-pow((outside - 0.045) * 18.0, 2.0));
+      col = mix(vec3(1.0, 0.78, 0.28), vec3(1.0, 0.94, 0.70), exp(-outside * 16.0));
+      alpha = (glow * 0.78 + halo * 0.42) * smoothstep(-0.06, 0.016, d);
+      float dust = 0.0;
+      float drift = uTime * uMotion;
+      for (int i = 0; i < 14; i++) {
+        float fi = float(i);
+        vec2 seed = vec2(hash21(vec2(fi, 3.3)), hash21(vec2(fi, 7.7)));
+        vec2 pos = fract(seed + vec2(drift * 0.012, drift * 0.018) + vec2(uTilt * 0.03, 0.0));
+        float dd = length((vUv - pos) * vec2(1.0, 1.35));
+        dust += exp(-dd * dd * 2400.0) * (0.4 + 0.6 * sin(drift * 2.2 + fi));
+      }
+      col += vec3(1.0, 0.86, 0.42) * dust;
+      alpha = max(alpha, dust * 0.55);
     } else {
-      // WILD: Tight living edge hugging the rim in team colour
-      float flow = 0.58 + 0.42 * sin(angle * 2.0 - uTime * 2.4 + uTilt * 3.5);
+      // WILD: House-colour silk rim with diamond sparkle
+      float flow = 0.58 + 0.42 * sin(angle * 2.0 - uTime * uMotion * 2.4 + uTilt * 3.5);
       float glow = exp(-outside * 24.0) * flow;
-      col = uTeamColor;
-      alpha = glow * 0.55 * smoothstep(-0.038, 0.012, d);
+      col = mix(uTeamColor, prismSpectrum(angle * 0.4 + uTilt), 0.22);
+      alpha = glow * 0.58 * smoothstep(-0.038, 0.012, d);
     }
 
     alpha *= edgeFade;
@@ -1346,36 +1818,41 @@ function createEdgeMaterial(rarity, colourHex) {
   }
   if (rarity === "rare") {
     return new THREE.MeshPhysicalMaterial({
-      color: 0xd9ebf7,
+      color: 0x7ddeb0,
       metalness: 0.92,
-      roughness: 0.18,
-      iridescence: 0.45,
-      clearcoat: 0.9,
-      envMapIntensity: 1.35
+      roughness: 0.16,
+      iridescence: 0.55,
+      clearcoat: 0.92,
+      envMapIntensity: 1.4
     });
   }
   if (rarity === "elder") {
     return new THREE.MeshPhysicalMaterial({
-      color: 0xc29e56,
-      metalness: 0.82,
-      roughness: 0.36,
-      clearcoat: 0.4,
-      envMapIntensity: 1.0
+      color: 0x1a140c,
+      metalness: 0.94,
+      roughness: 0.18,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.12,
+      envMapIntensity: 1.55
     });
   }
   if (rarity === "wild") {
     return new THREE.MeshPhysicalMaterial({
       color: teamCol,
-      metalness: 0.72,
-      roughness: 0.28,
-      clearcoat: 0.7,
-      envMapIntensity: 1.15
+      metalness: 0.78,
+      roughness: 0.22,
+      iridescence: 0.62,
+      iridescenceIOR: 1.4,
+      clearcoat: 0.82,
+      envMapIntensity: 1.25
     });
   }
-  return new THREE.MeshStandardMaterial({
-    color: 0xe7dbc0,
-    metalness: 0.0,
-    roughness: 0.88
+  return new THREE.MeshPhysicalMaterial({
+    color: 0xe8d7a8,
+    metalness: 0.55,
+    roughness: 0.42,
+    clearcoat: 0.35,
+    envMapIntensity: 0.9
   });
 }
 
@@ -1413,7 +1890,8 @@ function createCardObject(card, geos, faceTex, backTex, defaultGBuf) {
       uTilt: { value: new THREE.Vector2(0, 0) },
       uIsLoupe: { value: 0 },
       uWavePos: { value: 2.0 },
-      uLoupe: { value: new THREE.Vector3(0.5, 0.56, 0.0) }
+      uLoupe: { value: new THREE.Vector3(0.5, 0.56, 0.0) },
+      uMotion: { value: 1 }
     }
   });
   const front = new THREE.Mesh(geos.face, faceMat);
@@ -1421,10 +1899,10 @@ function createCardObject(card, geos, faceTex, backTex, defaultGBuf) {
 
   const backMat = new THREE.MeshPhysicalMaterial({
     map: backTex,
-    metalness: 0.28,
-    roughness: 0.42,
-    clearcoat: 0.45,
-    clearcoatRoughness: 0.2
+    metalness: 0.46,
+    roughness: 0.28,
+    clearcoat: 0.72,
+    clearcoatRoughness: 0.14
   });
   const back = new THREE.Mesh(geos.face, backMat);
   back.rotation.y = Math.PI;
@@ -1444,7 +1922,8 @@ function createCardObject(card, geos, faceTex, backTex, defaultGBuf) {
         uRarity: { value: rCode },
         uTime: { value: 0 },
         uTeamColor: { value: teamCol },
-        uTilt: { value: 0 }
+        uTilt: { value: 0 },
+        uMotion: { value: 1 }
       }
     });
     const aura = new THREE.Mesh(geos.aura, auraMat);
@@ -1518,7 +1997,8 @@ function applyStudioEnv(renderer, scene) {
 }
 
 function buildLights(scene) {
-  scene.add(new THREE.HemisphereLight(0xfff1d4, 0x0b1c18, 0.55));
+  const hemi = new THREE.HemisphereLight(0xfff1d4, 0x0b1c18, 0.55);
+  scene.add(hemi);
   const key = new THREE.DirectionalLight(0xfff1d0, 3.4);
   key.position.set(-2.2, 3.4, 3.2);
   scene.add(key);
@@ -1528,6 +2008,62 @@ function buildLights(scene) {
   const gold = new THREE.PointLight(0xf0c24b, 3.8, 11);
   gold.position.set(-0.4, 1.5, 3.0);
   scene.add(gold);
+  return { hemi, key, rim, gold };
+}
+
+function tuneStudioLights(lights, card, loupeOn) {
+  if (!lights) return;
+  if (!loupeOn || !card) {
+    lights.hemi.intensity = 0.55;
+    lights.key.color.set(0xfff1d0);
+    lights.key.intensity = 3.4;
+    lights.rim.color.set(0x90c4f4);
+    lights.rim.intensity = 2.1;
+    lights.gold.color.set(0xf0c24b);
+    lights.gold.intensity = 3.8;
+    return;
+  }
+  const rarity = card.rarity || "common";
+  const house = new THREE.Color(card.colour || "#e2b43a");
+  lights.hemi.intensity = 0.42;
+  lights.key.intensity = 3.7;
+  if (rarity === "elder") {
+    lights.key.color.set(0xffe2a0);
+    lights.rim.color.set(0xffc85a);
+    lights.rim.intensity = 3.4;
+    lights.gold.color.set(0xffc14a);
+    lights.gold.intensity = 6.2;
+  } else if (rarity === "ultra") {
+    lights.key.color.set(0xfff4dc);
+    lights.rim.color.copy(house).lerp(new THREE.Color(0xf0a3c2), 0.35);
+    lights.rim.intensity = 3.0;
+    lights.gold.color.set(0xffe08a);
+    lights.gold.intensity = 5.0;
+  } else if (rarity === "s") {
+    lights.key.color.set(0xffe7b0);
+    lights.rim.color.set(0xf0c24b);
+    lights.rim.intensity = 2.8;
+    lights.gold.color.set(0xf0c24b);
+    lights.gold.intensity = 5.4;
+  } else if (rarity === "rare") {
+    lights.key.color.set(0xe8ffe8);
+    lights.rim.color.set(0x3dbe86);
+    lights.rim.intensity = 2.9;
+    lights.gold.color.set(0xe2b43a);
+    lights.gold.intensity = 4.2;
+  } else if (rarity === "wild") {
+    lights.key.color.set(0xfff1d0);
+    lights.rim.color.copy(house);
+    lights.rim.intensity = 2.8;
+    lights.gold.color.copy(house).lerp(new THREE.Color(0xf0c24b), 0.4);
+    lights.gold.intensity = 4.4;
+  } else {
+    lights.key.color.set(0xfff4e0);
+    lights.rim.color.copy(house).lerp(new THREE.Color(0xe2b43a), 0.45);
+    lights.rim.intensity = 2.2;
+    lights.gold.color.set(0xe2b43a);
+    lights.gold.intensity = 3.6;
+  }
 }
 
 function buildSealedPack(packTex) {
@@ -1661,6 +2197,9 @@ export function stopBetsTable() {
   live.geos.body.dispose();
   live.geos.face.dispose();
   live.geos.aura.dispose();
+  live.pedestalGeo?.dispose();
+  live.pedestalMat?.map?.dispose();
+  live.pedestalMat?.dispose();
   live.scene.environment?.dispose?.();
   live.renderer.dispose();
 }
@@ -1686,7 +2225,33 @@ export function mountBetsTable(canvas, rosterMap) {
 
   const scene = new THREE.Scene();
   applyStudioEnv(renderer, scene);
-  buildLights(scene);
+  const studioLights = buildLights(scene);
+
+  const pedestalCanvas = document.createElement("canvas");
+  pedestalCanvas.width = 256;
+  pedestalCanvas.height = 128;
+  const pctx = pedestalCanvas.getContext("2d");
+  const pgrad = pctx.createRadialGradient(128, 64, 8, 128, 64, 120);
+  pgrad.addColorStop(0, "rgba(255,255,255,0.95)");
+  pgrad.addColorStop(0.45, "rgba(255,255,255,0.28)");
+  pgrad.addColorStop(1, "rgba(255,255,255,0)");
+  pctx.fillStyle = pgrad;
+  pctx.fillRect(0, 0, 256, 128);
+  const pedestalTex = new THREE.CanvasTexture(pedestalCanvas);
+  pedestalTex.colorSpace = THREE.SRGBColorSpace;
+  const pedestalGeo = new THREE.PlaneGeometry(1.85, 0.72);
+  const pedestalMat = new THREE.MeshBasicMaterial({
+    map: pedestalTex,
+    color: 0xe2b43a,
+    transparent: true,
+    opacity: 0.0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+  });
+  const pedestal = new THREE.Mesh(pedestalGeo, pedestalMat);
+  pedestal.position.set(0, -0.82, -0.08);
+  pedestal.visible = false;
+  scene.add(pedestal);
 
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 40);
   const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
@@ -1826,6 +2391,12 @@ export function mountBetsTable(canvas, rosterMap) {
   };
 
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const motionAmt = reduce ? 0 : 1;
+  const applyMotion = (obj) => {
+    if (!obj) return;
+    obj.faceMat.uniforms.uMotion.value = motionAmt;
+    if (obj.auraMat) obj.auraMat.uniforms.uMotion.value = motionAmt;
+  };
   const navEl = document.querySelector(".nav");
   const pointerCleanup = [];
   let lastNow = 0;
@@ -1936,6 +2507,7 @@ export function mountBetsTable(canvas, rosterMap) {
     u.uIsLoupe.value = isLoupe ? 1.0 : 0.0;
     u.uWavePos.value = wavePos;
     u.uLoupe.value.set(lensX, lensY, lensOpen);
+    applyMotion(obj);
 
     if (obj.auraMat) {
       obj.auraMat.uniforms.uTime.value = t;
@@ -2021,6 +2593,7 @@ export function mountBetsTable(canvas, rosterMap) {
       u.uIsLoupe.value = 0.0;
       u.uWavePos.value = 2.0;
       u.uLoupe.value.set(0.5, 0.56, 0.0);
+      applyMotion(obj);
 
       if (obj.auraMat) {
         obj.auraMat.uniforms.uTime.value = t;
@@ -2076,9 +2649,9 @@ export function mountBetsTable(canvas, rosterMap) {
     if (loupeState.id && slotEls.loupeEl) {
       const wantY = loupeState.targetY + (loupeState.gyroOn ? loupeState.gyroY : 0);
       const wantX = loupeState.targetX + (loupeState.gyroOn ? loupeState.gyroX : 0);
-      loupeState.rotY = damp(loupeState.rotY, Math.max(-0.85, Math.min(0.85, wantY)), 12, dt);
-      loupeState.rotX = damp(loupeState.rotX, Math.max(-0.52, Math.min(0.52, wantX)), 12, dt);
-      loupeState.flipAngle = damp(loupeState.flipAngle, loupeState.flipped ? Math.PI : 0, 10, dt);
+      loupeState.rotY = damp(loupeState.rotY, Math.max(-1.05, Math.min(1.05, wantY)), 11, dt);
+      loupeState.rotX = damp(loupeState.rotX, Math.max(-0.58, Math.min(0.58, wantX)), 11, dt);
+      loupeState.flipAngle = damp(loupeState.flipAngle, loupeState.flipped ? Math.PI : 0, 8.5, dt);
       loupeState.zoom = damp(loupeState.zoom, loupeState.targetZoom, 14, dt);
       loupeState.panX = damp(loupeState.panX, loupeState.targetPanX, 14, dt);
       loupeState.panY = damp(loupeState.panY, loupeState.targetPanY, 14, dt);
@@ -2092,8 +2665,11 @@ export function mountBetsTable(canvas, rosterMap) {
         loupeState.onZoomChange?.(reportedZoom);
       }
 
+      const loupeCard = rosterMap.get(loupeState.id);
+      const waveDur = loupeCard?.rarity === "elder" ? 1.05 : 0.78;
       const waveElapsed = reduce ? 10 : (now - loupeState.awakenStart) * 0.001;
-      const wavePos = waveElapsed < 0.78 ? (-0.30 + (waveElapsed / 0.78) * 1.78) : 2.0;
+      const wavePos = waveElapsed < waveDur ? (-0.30 + (waveElapsed / waveDur) * 1.78) : 2.0;
+      tuneStudioLights(studioLights, loupeCard, true);
 
       // Calm idle breathing gently tapers down as you zoom in for crisp detail inspection
       const idleScale = Math.max(0.15, 1 - (loupeState.zoom - 1) * 0.55);
@@ -2127,6 +2703,16 @@ export function mountBetsTable(canvas, rosterMap) {
         obj.group.rotation.set(rotX, rotY, 0);
         obj.group.scale.setScalar(1.0);
 
+        pedestal.visible = loupeState.zoom < 1.35;
+        pedestal.position.set(loupeState.panX, shiftWorldY + loupeState.panY - 0.82, -0.08);
+        const pedCol = loupeCard?.rarity === "elder"
+          ? 0xffc85a
+          : loupeCard?.rarity === "rare"
+            ? 0x3dbe86
+            : loupeCard?.colour || "#e2b43a";
+        pedestalMat.color.set(pedCol);
+        pedestalMat.opacity = reduce ? 0.10 : 0.12 + 0.05 * Math.sin(t * 1.1);
+
         const u = obj.faceMat.uniforms;
         u.uTime.value = t;
         u.uHover.value = 1.0;
@@ -2137,6 +2723,7 @@ export function mountBetsTable(canvas, rosterMap) {
         u.uIsLoupe.value = 1.0;
         u.uWavePos.value = wavePos;
         u.uLoupe.value.set(loupeState.lensX, loupeState.lensY, loupeState.lensOpen);
+        applyMotion(obj);
         if (obj.auraMat) {
           obj.auraMat.uniforms.uTime.value = t;
           obj.auraMat.uniforms.uTilt.value = rawYaw * 1.45 + rotX * 0.7;
@@ -2157,9 +2744,13 @@ export function mountBetsTable(canvas, rosterMap) {
         camera.lookAt(0, 0, 0);
         renderer.render(scene, camera);
         obj.group.visible = false;
+        pedestal.visible = false;
       }
       return;
     }
+
+    tuneStudioLights(studioLights, null, false);
+    pedestal.visible = false;
 
     // 1. Live Draft / Team Fan Stage
     if (slotEls.stage && stageState.mode !== "empty") {
@@ -2475,8 +3066,8 @@ export function mountBetsTable(canvas, rosterMap) {
               loupeState.targetY = Math.max(-0.55, Math.min(0.55, loupeState.targetY + dxPx / 280));
               loupeState.targetX = Math.max(-0.34, Math.min(0.34, loupeState.targetX + dyPx / 320));
             } else {
-              loupeState.targetY = Math.max(-0.85, Math.min(0.85, loupeState.targetY + dxPx / 110));
-              loupeState.targetX = Math.max(-0.52, Math.min(0.52, loupeState.targetX + dyPx / 130));
+              loupeState.targetY = Math.max(-1.05, Math.min(1.05, loupeState.targetY + dxPx / 110));
+              loupeState.targetX = Math.max(-0.58, Math.min(0.58, loupeState.targetX + dyPx / 130));
             }
           } else if (!dragging && e.pointerType === "mouse") {
             const r = slotEls.loupeEl.getBoundingClientRect();
@@ -2723,6 +3314,8 @@ export function mountBetsTable(canvas, rosterMap) {
     gbufTextures,
     cardMeshes,
     sealedPack,
+    pedestalGeo,
+    pedestalMat,
     stopGyro,
     cleanupSlots,
     onVis,
