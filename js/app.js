@@ -5,10 +5,12 @@ import { loadState, saveState, emptyState, sharedBoard, applyShared, mergeBoards
 import { pullBoard, pushBoard } from "./cloud.js?v=2";
 import { wallHtml, bindWall, installWall, wallSpice } from "./gallery.js?v=7";
 import { mountStage, stopStage, toggleStage, stageIsPaused, playGift, stopGift, heroOf } from "./show.js?v=5";
-import { betsHtml, bindBets, finaleHtml } from "./bets.js?v=12";
+import { betsHtml, bindBets, finaleHtml } from "./bets.js?v=13";
 import { mountTokens, stopTokens, stopPack } from "./tokens.js?v=18";
 import { mountCurtainCloth, stopCurtain } from "./curtain.js?v=2";
 import { isLocked } from "./league.js?v=5";
+import { mountSky, setSkyLead, setSkyCovered } from "./sky.js?v=1";
+import { installDock, syncDock } from "./dock.js?v=1";
 
 const PIN = "0000";
 const QUESTS_LOCKED = true;
@@ -124,6 +126,16 @@ function prettyDate(key) {
 
 function orderedTeams(cup, spice) {
   return [...teams].sort((a, b) => (cup[b.id] - cup[a.id]) || (spice[b.id] - spice[a.id]) || a.name.localeCompare(b.name));
+}
+
+function cupHolder() {
+  const cup = cupTotals();
+  const spice = spiceTotals();
+  const ordered = orderedTeams(cup, spice);
+  const [first, second] = ordered;
+  if (!(cup[first.id] > 0)) return null;
+  if (second && cup[second.id] === cup[first.id] && spice[second.id] === spice[first.id]) return null;
+  return first;
 }
 
 function votesFor(date, playerId) {
@@ -717,11 +729,14 @@ function render() {
     else if (view.page === "wall") viewRoot.innerHTML = wallHtml(state, esc);
     else viewRoot.innerHTML = gameHtml(view.gameId);
     const current = view.page === "game" ? "games" : view.page;
-    document.querySelectorAll("nav [data-tab]").forEach((button) => {
+    document.querySelectorAll("nav [data-tab], #more-sheet [data-tab]").forEach((button) => {
       const on = button.dataset.tab === current;
       button.classList.toggle("on", on);
       button.setAttribute("aria-current", on ? "page" : "false");
     });
+    syncDock(current);
+    setSkyLead(cupHolder()?.colour);
+    setSkyCovered(view.page === "home");
     if (view.page === "games") applyFilters();
     if (view.page === "home") bindCurtain();
     if (view.page === "house") bindHome();
@@ -1801,5 +1816,7 @@ const wallHooks = {
   render
 };
 installWall(() => state, wallHooks);
+installDock();
+try { mountSky(); } catch { /* the CSS gradient stays */ }
 
 boot();

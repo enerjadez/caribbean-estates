@@ -1,0 +1,41 @@
+const EXTRA = new Set(["games", "quests", "wall"]);
+
+const more = document.querySelector("#nav-more");
+const sheet = document.querySelector("#more-sheet");
+
+function setOpen(open) {
+  if (!more || !sheet) return;
+  sheet.hidden = !open;
+  more.setAttribute("aria-expanded", open ? "true" : "false");
+  more.classList.toggle("is-open", open);
+}
+
+export function closeMore() {
+  setOpen(false);
+}
+
+export function syncDock(current) {
+  closeMore();
+  if (!more) return;
+  const inside = EXTRA.has(current);
+  more.classList.toggle("on", inside);
+  more.setAttribute("aria-current", inside ? "page" : "false");
+}
+
+export function installDock() {
+  if (!more || !sheet) return;
+  more.addEventListener("click", () => setOpen(sheet.hidden));
+  document.addEventListener("pointerdown", (event) => {
+    if (sheet.hidden) return;
+    if (sheet.contains(event.target) || more.contains(event.target)) return;
+    closeMore();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || sheet.hidden) return;
+    closeMore();
+    more.focus();
+  });
+  window.matchMedia("(min-width: 801px)").addEventListener("change", (event) => {
+    if (event.matches) closeMore();
+  });
+}

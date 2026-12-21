@@ -6,6 +6,39 @@ body.at-home .wrap {
   width: min(1080px, calc(100% - 20px));
 }
 
+.wordmark {
+  color: #ecc65a;
+  text-shadow: none;
+}
+
+@supports ((background-clip: text) or (-webkit-background-clip: text)) {
+  .wordmark {
+    background-image:
+      linear-gradient(100deg, transparent 43%, rgba(255, 250, 228, 0.55) 47.5%, rgba(255, 255, 248, 1) 50%, rgba(255, 250, 228, 0.55) 52.5%, transparent 57%),
+      repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.07) 0 1px, rgba(60, 36, 4, 0.07) 1px 2px, transparent 2px 4px),
+      linear-gradient(180deg, #fff6d2 0%, #f5d983 20%, #e2b43a 40%, #8d5f13 53%, #c3922b 62%, #f1cf73 80%, #fff0c0 93%, #b98a2a 100%);
+    background-size: 250% 100%, auto, 100% 100%;
+    background-position: 0% 0, 0 0, 0 0;
+    background-repeat: no-repeat, repeat, no-repeat;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+    filter: drop-shadow(0 1px 0 rgba(58, 34, 4, 0.7)) drop-shadow(0 6px 16px rgba(0, 0, 0, 0.5));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .wordmark { animation: wordmark-sweep 1.7s cubic-bezier(0.45, 0, 0.2, 1) 0.75s 1 both; }
+}
+
+@keyframes wordmark-sweep {
+  from { background-position: 100% 0, 0 0, 0 0; }
+  to { background-position: 0% 0, 0 0, 0 0; }
+}
+
 .sync {
   margin: 6px 0 0;
   color: var(--muted);
@@ -142,7 +175,7 @@ body.at-home .wrap {
   gap: 7px;
 }
 
-.liquid {
+.cup-scene .liquid {
   flex: 1;
   height: var(--h);
   transform-origin: center bottom;

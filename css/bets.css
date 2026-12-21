@@ -13,15 +13,11 @@
 
 .nav {
   z-index: 30;
-  background: rgba(7, 21, 16, 0.88);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(233, 246, 238, 0.12);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
   transition: opacity 160ms ease;
 }
 
-body:has(.card-loupe:not([hidden])) .nav {
+body:has(.card-loupe:not([hidden])) .nav,
+body:has(.card-loupe:not([hidden])) .more-sheet {
   opacity: 0;
   pointer-events: none;
 }
@@ -66,12 +62,8 @@ body:has(.card-loupe:not([hidden])) .nav {
   margin-bottom: 12px;
   padding: 12px 15px;
   border-radius: 20px;
-  border: 1px solid rgba(226, 180, 58, 0.28);
-  background:
-    linear-gradient(135deg, rgba(226, 180, 58, 0.12), rgba(10, 26, 20, 0.94));
-  box-shadow:
-    inset 0 1px 0 rgba(255, 245, 212, 0.1),
-    0 12px 28px rgba(0, 0, 0, 0.32);
+  border-color: rgba(226, 180, 58, 0.2);
+  position: relative;
 }
 
 .draft-stat {
