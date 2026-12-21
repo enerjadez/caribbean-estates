@@ -602,6 +602,7 @@ export function bindBets(root, state, hooks) {
     loupe.hidden = false;
     canvas?.classList.add("is-loupe");
     gl?.openLoupe(id);
+    document.dispatchEvent(new CustomEvent("ce:card-reveal", { detail: { rarity: cardMeta(id).rarity } }));
   };
 
   const focusChip = (idx) => {
@@ -692,6 +693,7 @@ export function bindBets(root, state, hooks) {
     state.league.bettors[email] = next;
     saveDraft(null);
     save();
+    document.dispatchEvent(new CustomEvent("ce:wax-stamp"));
   };
 
   root.querySelectorAll("[data-draft-toggle]").forEach((btn) => {
@@ -788,6 +790,9 @@ export function bindBets(root, state, hooks) {
     if (pending) saveDraft(null);
     remember(email);
     save();
+    if (pending?.length >= SQUAD) {
+      document.dispatchEvent(new CustomEvent("ce:wax-stamp"));
+    }
   });
 
   const writeHouse = (next) => {

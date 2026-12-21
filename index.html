@@ -20,7 +20,10 @@
   <div class="wrap">
     <header class="top">
       <h1><span class="wordmark">Caribbean Estates</span><small>Port Edward · 23–26 Dec</small></h1>
-      <button class="ghost" id="captain-btn" type="button">Captain</button>
+      <div class="top-actions">
+        <button type="button" class="ghost sound-pill" id="sound-toggle" aria-pressed="false" aria-label="Sound on">Sound</button>
+        <button class="ghost" id="captain-btn" type="button">Captain</button>
+      </div>
     </header>
     <p id="sync-status" class="sync" role="status">Opening the shared board…</p>
     <nav class="nav liquid" aria-label="Sections">
@@ -58,7 +61,7 @@
 
   <dialog id="gift-dialog" class="gift" aria-labelledby="gift-title" closedby="any">
     <div class="gift-stage">
-      <video id="gift-film" playsinline preload="auto" width="720" height="1280" hidden aria-hidden="true"></video>
+      <video id="gift-film" playsinline preload="metadata" width="720" height="1280" hidden aria-hidden="true"></video>
     </div>
     <div class="gift-flash" aria-hidden="true"></div>
     <div class="gift-scrim" aria-hidden="true"></div>

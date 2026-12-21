@@ -229,6 +229,7 @@ export function installWall(getState, hooks) {
   let detecting = false;
   let still = null;
   let flakes = [];
+  let camPaused = document.hidden;
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   who.innerHTML = `<option value="">Who</option>${players().map((player) => {
@@ -245,6 +246,19 @@ export function installWall(getState, hooks) {
     stream = null;
     video.srcObject = null;
   }
+
+  function onCamVis() {
+    camPaused = document.hidden;
+    if (camPaused) {
+      cancelAnimationFrame(loop);
+      loop = 0;
+    } else if (stream && dialog?.open && (!review || review.hidden)) {
+      lastCamNow = 0;
+      loop = requestAnimationFrame(tick);
+    }
+  }
+
+  document.addEventListener("visibilitychange", onCamVis);
 
   function fit() {
     const rect = stage.getBoundingClientRect();
@@ -373,6 +387,7 @@ export function installWall(getState, hooks) {
 
   let lastCamNow = 0;
   function tick(now) {
+    if (camPaused || document.hidden) return;
     loop = requestAnimationFrame(tick);
     const dt = lastCamNow ? Math.min(0.05, Math.max(0.001, (now - lastCamNow) * 0.001)) : 0.016;
     lastCamNow = now;
