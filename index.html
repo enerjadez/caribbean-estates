@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,650&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=23">
+  <link rel="stylesheet" href="css/app.css?v=28">
   <link rel="stylesheet" href="css/home.css?v=26">
   <link rel="stylesheet" href="css/stage.css?v=16">
   <link rel="stylesheet" href="css/bets.css?v=10">
@@ -96,6 +96,45 @@
     </div>
   </dialog>
 
+  <dialog id="vote-dialog" class="liquid" aria-labelledby="vote-dialog-title" closedby="any">
+    <p id="vote-dialog-group" class="kicker"></p>
+    <h2 id="vote-dialog-title"></h2>
+    <p id="vote-dialog-about"></p>
+    <p id="vote-dialog-how" class="hint"></p>
+    <p id="vote-dialog-status" role="status"></p>
+    <div class="actions">
+      <button class="gold" type="button" id="vote-toggle">Vote to play this</button>
+      <form method="dialog">
+        <button class="ghost" value="close">Close</button>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="spin-dialog" class="spin-dialog liquid" aria-labelledby="spin-title" closedby="any">
+    <div class="spin-head">
+      <h2 id="spin-title">Spin</h2>
+      <form method="dialog">
+        <button class="spin-close" value="close" aria-label="Close">Close</button>
+      </form>
+    </div>
+    <div class="spin-scope" role="group" aria-label="Spin pool">
+      <button class="chip" type="button" id="spin-scope-all">All 94 Games</button>
+      <button class="chip" type="button" id="spin-scope-filter" hidden>Current Filter</button>
+    </div>
+    <div id="spin-slots" class="spin-slots" aria-live="polite"></div>
+    <div id="spin-detail" class="spin-detail" hidden></div>
+    <p class="hint" id="spin-status" role="status"></p>
+    <div class="spin-actions">
+      <button class="spin-btn" type="button" id="spin-again" hidden>Spin Again</button>
+    </div>
+  </dialog>
+
+  <dialog id="add-game-dialog" class="liquid" aria-labelledby="add-game-title" closedby="any">
+    <h2 id="add-game-title">Add a game</h2>
+    <p class="hint">Invent it now. Every phone on this link can vote, filter, and score it.</p>
+    <div id="add-game-body"></div>
+  </dialog>
+
   <dialog id="award-pick" class="liquid" aria-labelledby="award-pick-title" closedby="any">
     <h2 id="award-pick-title">Who takes the trophy</h2>
     <p class="hint">Pick the winning team. They get the Cup Winners 2026 trophy. The other teams get a participation badge.</p>
@@ -173,6 +212,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="js/app.js?v=64"></script>
+  <script type="module" src="js/app.js?v=71"></script>
 </body>
 </html>
