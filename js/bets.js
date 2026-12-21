@@ -174,7 +174,7 @@ export function betsHtml(state, cup, spice, esc) {
   ).join("");
 
   const draftHudHtml = isDrafting ? `
-    <div class="draft-hud" aria-label="Draft budget and team slots">
+    <div class="draft-hud liquid" aria-label="Draft budget and team slots">
       <div class="draft-stat">
         <span class="draft-label">Balance</span>
         <div class="draft-balance-row">

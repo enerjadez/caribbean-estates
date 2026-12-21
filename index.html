@@ -10,31 +10,37 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,650&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=22">
-  <link rel="stylesheet" href="css/home.css?v=25">
-  <link rel="stylesheet" href="css/stage.css?v=15">
-  <link rel="stylesheet" href="css/bets.css?v=9">
+  <link rel="stylesheet" href="css/app.css?v=23">
+  <link rel="stylesheet" href="css/home.css?v=26">
+  <link rel="stylesheet" href="css/stage.css?v=16">
+  <link rel="stylesheet" href="css/bets.css?v=10">
   <link rel="stylesheet" href="css/gallery.css?v=1">
 </head>
 <body>
   <div class="wrap">
     <header class="top">
-      <h1>Caribbean Estates<small>Port Edward · 23–26 Dec</small></h1>
+      <h1><span class="wordmark">Caribbean Estates</span><small>Port Edward · 23–26 Dec</small></h1>
       <button class="ghost" id="captain-btn" type="button">Captain</button>
     </header>
     <p id="sync-status" class="sync" role="status">Opening the shared board…</p>
-    <nav class="nav" aria-label="Sections">
-      <button type="button" data-tab="home">Home</button>
-      <button type="button" data-tab="house">House</button>
-      <button type="button" data-tab="games">Games</button>
-      <button type="button" data-tab="quests">Quests</button>
-      <button type="button" data-tab="bets">Bets</button>
-      <button type="button" data-tab="wall">Wall</button>
+    <nav class="nav liquid" aria-label="Sections">
+      <button type="button" data-tab="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20h-5v-5.5H9V20H4z"/></svg><span>Home</span></button>
+      <button type="button" data-tab="house"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5.5a3 3 0 0 0 2.8 4M16 6h2.5a3 3 0 0 1-2.8 4M12 13v4m-3.5 3h7M10 17h4"/></svg><span>House</span></button>
+      <button type="button" class="nav-extra" data-tab="games">Games</button>
+      <button type="button" class="nav-extra" data-tab="quests">Quests</button>
+      <button type="button" data-tab="bets"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="6.5" width="9.5" height="13.5" rx="2" transform="rotate(-9 8 13)"/><rect x="10.5" y="4.5" width="9.5" height="13.5" rx="2" transform="rotate(8 15 11)"/></svg><span>Bets</span></button>
+      <button type="button" class="nav-extra" data-tab="wall">Wall</button>
+      <button type="button" class="nav-more" id="nav-more" aria-haspopup="true" aria-expanded="false" aria-controls="more-sheet"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18" cy="12" r="1.5"/></svg><span>More</span></button>
     </nav>
+    <div id="more-sheet" class="more-sheet liquid" role="group" aria-label="More sections" hidden>
+      <button type="button" data-tab="games"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="9" cy="9" r="1.1"/><circle cx="15" cy="9" r="1.1"/><circle cx="9" cy="15" r="1.1"/><circle cx="15" cy="15" r="1.1"/></svg><b>Games</b><span>The library and today's vote</span></button>
+      <button type="button" data-tab="quests"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></svg><b>Quests</b><span>Daily word, pose and bounties</span></button>
+      <button type="button" data-tab="wall"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg><b>Wall</b><span>Photos and finds</span></button>
+    </div>
     <main id="view"></main>
   </div>
 
-  <dialog id="pin-dialog" aria-labelledby="pin-title" closedby="any">
+  <dialog id="pin-dialog" class="liquid captain-sheet" aria-labelledby="pin-title" closedby="any">
     <h2 id="pin-title">Captain code</h2>
     <p class="hint">Scores, bounty confirms, and the trophy use this code.</p>
     <form id="pin-form">
@@ -87,7 +93,7 @@
     </div>
   </dialog>
 
-  <dialog id="award-pick" aria-labelledby="award-pick-title" closedby="any">
+  <dialog id="award-pick" class="liquid" aria-labelledby="award-pick-title" closedby="any">
     <h2 id="award-pick-title">Who takes the trophy</h2>
     <p class="hint">Pick the winning team. They get the Cup Winners 2026 trophy. The other teams get a participation badge.</p>
     <div id="award-picks" class="award-picks"></div>
@@ -96,7 +102,7 @@
     </form>
   </dialog>
 
-  <dialog id="award-dialog" aria-labelledby="award-dialog-title" closedby="any">
+  <dialog id="award-dialog" class="liquid" aria-labelledby="award-dialog-title" closedby="any">
     <h2 id="award-dialog-title">The awards</h2>
     <p id="award-dialog-lead"></p>
     <div id="award-dialog-list"></div>
@@ -105,7 +111,7 @@
     </form>
   </dialog>
 
-  <dialog id="import-dialog" aria-labelledby="import-title">
+  <dialog id="import-dialog" class="liquid" aria-labelledby="import-title">
     <h2 id="import-title">Replace the shared board?</h2>
     <p class="hint">Every phone on this link will show this file. Photos stay on this phone.</p>
     <form method="dialog">
@@ -157,7 +163,7 @@
     </div>
   </dialog>
 
-  <dialog id="wall-look" aria-labelledby="wall-look-title" closedby="any">
+  <dialog id="wall-look" class="liquid" aria-labelledby="wall-look-title" closedby="any">
     <h1 id="wall-look-title"></h1>
     <img id="wall-look-img" alt="">
     <form method="dialog">
@@ -166,6 +172,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="js/app.js?v=63"></script>
+  <script type="module" src="js/app.js?v=64"></script>
 </body>
 </html>

@@ -42,17 +42,17 @@ body.at-home .sync {
   display: none;
 }
 
-body.at-home .nav {
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: max(12px, env(safe-area-inset-bottom));
-  top: auto;
-  z-index: 4;
-  margin: 0;
-  width: auto;
-  background: rgba(7, 21, 16, 0.55);
-  backdrop-filter: blur(12px);
+@media (min-width: 801px) {
+  body.at-home .nav {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    top: auto;
+    z-index: 4;
+    margin: 0;
+    width: auto;
+  }
 }
 
 .curtain {
