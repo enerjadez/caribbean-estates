@@ -9,6 +9,7 @@ import { betsHtml, bindBets, finaleHtml } from "./bets.js?v=12";
 import { mountTokens, stopTokens, stopPack } from "./tokens.js?v=18";
 import { mountCurtainCloth, stopCurtain } from "./curtain.js?v=2";
 import { isLocked } from "./league.js?v=5";
+import { installSound, notifyCupLead } from "./sound.js?v=1";
 
 const PIN = "0000";
 const QUESTS_LOCKED = true;
@@ -38,6 +39,7 @@ const captainBtn = document.querySelector("#captain-btn");
 const SKY_URL = "https://api.open-meteo.com/v1/forecast?latitude=-31.07645&longitude=30.19613&current=temperature_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Africa%2FJohannesburg&forecast_days=4";
 const SKY_WEEK = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 let skyPromise = null;
+let lastCupLeader = "";
 
 function todayKey() {
   const now = new Date();
@@ -675,12 +677,35 @@ function questPost(bounty) {
     </article>`;
 }
 
+function cupLeaderLine() {
+  const cup = cupTotals();
+  const spice = spiceTotals();
+  const ordered = orderedTeams(cup, spice);
+  const bestCup = cup[ordered[0].id];
+  const bestSpice = spice[ordered[0].id];
+  const holders = ordered.filter((team) => cup[team.id] === bestCup && spice[team.id] === bestSpice);
+  if (bestCup <= 0) return "";
+  if (holders.length === 1) return `${holders[0].name} holds the cup.`;
+  if (holders.length > 1) return `${holders.map((team) => team.name).join(" and ")} share the cup.`;
+  return "";
+}
+
+function syncCupLeadSound() {
+  if (view.page !== "home") return;
+  const leader = cupLeaderLine();
+  if (leader && leader !== lastCupLeader) {
+    notifyCupLead(leader);
+  }
+  lastCupLeader = leader;
+}
+
 function openFinale() {
   const dialog = document.querySelector("#finale-dialog");
   const body = document.querySelector("#finale-body");
   if (!dialog || !body) return;
   body.innerHTML = finaleHtml(state, cupTotals(), spiceTotals(), esc);
   if (!dialog.open) dialog.showModal();
+  document.dispatchEvent(new CustomEvent("ce:finale-step", { detail: { reason: "finale-open" } }));
 }
 
 function maybeFinale() {
@@ -723,7 +748,10 @@ function render() {
       button.setAttribute("aria-current", on ? "page" : "false");
     });
     if (view.page === "games") applyFilters();
-    if (view.page === "home") bindCurtain();
+    if (view.page === "home") {
+      bindCurtain();
+      syncCupLeadSound();
+    }
     if (view.page === "house") bindHome();
     if (view.page === "bets") bindBets(viewRoot, state, { save: () => saveState(state), publish, render, openFinale });
     if (view.page === "wall") bindWall(viewRoot, state, wallHooks);
@@ -1382,9 +1410,9 @@ function openCrest(teamId) {
   film.defaultMuted = true;
   film.playsInline = true;
   film.setAttribute("playsinline", "");
-  film.preload = "auto";
+  film.preload = "metadata";
   film.poster = `assets/gifts/${team.id}-poster.jpg?v=2`;
-  const src = `assets/gifts/${team.id}.mp4?v=4`;
+  const src = `assets/gifts/${team.id}.mp4?v=5`;
   const fail = () => {
     if (!dialog.open) return;
     film.pause();
@@ -1802,4 +1830,5 @@ const wallHooks = {
 };
 installWall(() => state, wallHooks);
 
+installSound();
 boot();
