@@ -19,6 +19,7 @@ export function emptyState() {
     league: { bettors: {} },
     award: null,
     customGames: [],
+    finished: null,
     revision: 0,
     updatedAt: null
   };
@@ -188,6 +189,36 @@ function cleanAward(award) {
   return { winner, at: typeof award.at === "string" ? award.at : null };
 }
 
+const HOUSE_IDS = new Set(["jamaica", "barbados", "trinidad", "bahamas"]);
+
+export function cleanFinished(finished) {
+  if (finished == null) return null;
+  if (typeof finished !== "object" || Array.isArray(finished)) return null;
+  const winnerHouse = String(finished.winnerHouse || "").trim();
+  if (!HOUSE_IDS.has(winnerHouse)) return null;
+  const at = typeof finished.at === "string" && finished.at ? finished.at : null;
+  const by = String(finished.by || "captain").trim().slice(0, 40) || "captain";
+  return { at, by, winnerHouse };
+}
+
+function hasFinishedKey(board) {
+  return !!board && Object.prototype.hasOwnProperty.call(board, "finished");
+}
+
+function mergeFinished(remoteBoard, localBoard, baseBoard) {
+  const localHas = hasFinishedKey(localBoard);
+  const remoteHas = hasFinishedKey(remoteBoard);
+  const localVal = cleanFinished(localBoard?.finished);
+  const remoteVal = cleanFinished(remoteBoard?.finished);
+  const baseVal = cleanFinished(baseBoard?.finished);
+  const localChanged = localHas && changed(localBoard.finished ?? null, baseBoard?.finished ?? null);
+  if (localChanged) return localVal;
+  if (remoteHas) return remoteVal;
+  // Older clients omit `finished` entirely. Keep the last known crown so a
+  // stale phone cannot wipe the Captain's finish on the next save.
+  return localVal || baseVal || null;
+}
+
 export function loadState() {
   try {
     const raw = localStorage.getItem(KEY);
@@ -204,6 +235,7 @@ export function loadState() {
       league: cleanLeague(parsed.league),
       award: cleanAward(parsed.award),
       customGames: customGamesFromBoard(parsed, parsed.customGames),
+      finished: cleanFinished(parsed.finished),
       revision: Number(parsed.revision) || 0,
       updatedAt: parsed.updatedAt || null
     };
@@ -247,6 +279,7 @@ export function sharedBoard(state) {
     league: cleanLeague(state.league),
     award: cleanAward(state.award),
     customGames: cleanCustomGames(state.customGames),
+    finished: cleanFinished(state.finished),
     revision: Number(state.revision) || 0,
     updatedAt: state.updatedAt || null
   });
@@ -278,6 +311,7 @@ export function applyShared(state, board) {
   state.gallery = cleanGallery(board.gallery);
   state.league = cleanLeague(board.league);
   state.award = cleanAward(board.award);
+  if (hasFinishedKey(board)) state.finished = cleanFinished(board.finished);
   state.bounties = {};
   for (const [id, row] of Object.entries(board.bounties || {})) {
     state.bounties[id] = {};
@@ -466,6 +500,7 @@ export function mergeBoards(remote, local, base) {
     }),
     award: changed(safeLocal.award, safeBase.award) ? cleanAward(safeLocal.award) : cleanAward(safeRemote.award),
     customGames: mergeCustomGames(safeRemote.customGames, safeLocal.customGames, safeBase.customGames, safeRemote, safeLocal),
+    finished: mergeFinished(safeRemote, safeLocal, safeBase),
     revision: Number(safeRemote.revision) || 0,
     updatedAt: safeRemote.updatedAt || null
   };

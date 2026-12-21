@@ -893,6 +893,10 @@ button.spin-tile { cursor: pointer; }
 
 .add-tag-row .ghost { margin-top: 4px; }
 
+#award-dialog[open] {
+  width: min(720px, calc(100% - 24px));
+}
+
 .award-picks { display: grid; gap: 8px; margin: 12px 0; }
 
 .award-pick {
