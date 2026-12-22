@@ -4,7 +4,23 @@ import { playerFantasy, standings, mvpOf, cardMeta, squadCost } from "./league.j
 import { wallSpice } from "./gallery.js?v=8";
 
 export const AWARD_DATE = "26 Dec 2026";
-export const EDITION_TOTAL = 20;
+export const EDITION_TOTAL = 14;
+
+export const AWARD_ART = {
+  mvp: "assets/awards/collector-trophy-mvp.png",
+  gambler: "assets/awards/collector-trophy-gambler.png"
+};
+
+export function awardArtSrc(award) {
+  if (!award) return AWARD_ART.mvp;
+  if (award.badge) return award.badge;
+  if (award.id === "mvp") return AWARD_ART.mvp;
+  if (award.id === "gambler") return AWARD_ART.gambler;
+  const houseId = award.house?.id || "jamaica";
+  return award.id === "cup"
+    ? `assets/awards/${houseId}-winner.png`
+    : `assets/awards/${houseId}-play.png`;
+}
 
 const imageCache = new Map();
 
@@ -165,10 +181,10 @@ function awardCard(partial, index) {
       : house.crest,
     crest: house.crest,
     badge: partial.id === "mvp"
-      ? "assets/awards/collector-trophy-mvp.png"
+      ? AWARD_ART.mvp
       : partial.id === "gambler"
-        ? "assets/awards/collector-trophy-gambler.png"
-        : `assets/awards/${house.id}-${partial.id === "cup" ? "winner" : "play"}.png?v=3`
+        ? AWARD_ART.gambler
+        : `assets/awards/${house.id}-${partial.id === "cup" ? "winner" : "play"}.png`
   };
 }
 
@@ -435,6 +451,30 @@ function cover(ctx, img, x, y, w, h) {
   ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
 }
 
+function contain(ctx, img, x, y, w, h) {
+  if (!img) return;
+  const scale = Math.min(w / img.width, h / img.height);
+  const dw = img.width * scale;
+  const dh = img.height * scale;
+  ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+}
+
+async function readyFonts() {
+  try {
+    await document.fonts?.ready;
+  } catch { /* canvas falls back to the loaded families */ }
+}
+
+function fitFont(ctx, text, maxWidth, start, min, family) {
+  let size = start;
+  ctx.font = family.replace("{size}", String(size));
+  while (size > min && ctx.measureText(String(text || "")).width > maxWidth) {
+    size -= 1;
+    ctx.font = family.replace("{size}", String(size));
+  }
+  return size;
+}
+
 function roundRect(ctx, x, y, w, h, r) {
   const radius = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
@@ -446,164 +486,75 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function foilBorder(ctx, x, y, w, h, r, houseColor) {
+function hairlineFrame(ctx, x, y, w, h, r) {
   ctx.save();
   roundRect(ctx, x, y, w, h, r);
-  const foil = ctx.createLinearGradient(x, y, x + w, y + h);
-  foil.addColorStop(0, "#fff4c8");
-  foil.addColorStop(0.18, "#e2b43a");
-  foil.addColorStop(0.36, houseColor);
-  foil.addColorStop(0.52, "#f7e7b0");
-  foil.addColorStop(0.7, "#9a6d16");
-  foil.addColorStop(0.86, "#f3d98a");
-  foil.addColorStop(1, "#fff8dc");
-  ctx.strokeStyle = foil;
-  ctx.lineWidth = 18;
-  ctx.stroke();
-  roundRect(ctx, x + 14, y + 14, w - 28, h - 28, r - 8);
-  ctx.strokeStyle = "rgba(255, 244, 210, 0.55)";
+  ctx.strokeStyle = "rgba(226, 180, 58, 0.42)";
   ctx.lineWidth = 2;
-  ctx.stroke();
-  roundRect(ctx, x + 22, y + 22, w - 44, h - 44, r - 12);
-  ctx.strokeStyle = "rgba(20, 12, 4, 0.45)";
-  ctx.lineWidth = 3;
   ctx.stroke();
   ctx.restore();
 }
 
 function paintBackdrop(ctx, w, h, houseColor) {
-  const sea = ctx.createLinearGradient(0, 0, w, h);
-  sea.addColorStop(0, "#071510");
-  sea.addColorStop(0.45, "#10241c");
-  sea.addColorStop(1, "#08140f");
-  ctx.fillStyle = sea;
+  ctx.fillStyle = "#05080a";
   ctx.fillRect(0, 0, w, h);
-  const glow = ctx.createRadialGradient(w * 0.5, h * 0.28, 20, w * 0.5, h * 0.32, w * 0.72);
-  glow.addColorStop(0, `${houseColor}cc`);
-  glow.addColorStop(0.45, `${houseColor}44`);
-  glow.addColorStop(1, "rgba(7,21,16,0)");
+  const glow = ctx.createRadialGradient(w * 0.5, h * 0.34, 12, w * 0.5, h * 0.38, w * 0.62);
+  glow.addColorStop(0, `${houseColor}33`);
+  glow.addColorStop(1, "rgba(5, 8, 10, 0)");
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, w, h);
-  ctx.save();
-  ctx.globalAlpha = 0.12;
-  for (let i = 0; i < 18; i += 1) {
-    ctx.strokeStyle = i % 2 ? "#e2b43a" : houseColor;
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(0, 40 + i * 70);
-    ctx.bezierCurveTo(w * 0.3, 10 + i * 70, w * 0.7, 90 + i * 70, w, 30 + i * 70);
-    ctx.stroke();
-  }
-  ctx.restore();
-}
-
-function paintPortrait(ctx, img, x, y, w, h, houseColor) {
-  ctx.save();
-  roundRect(ctx, x, y, w, h, 28);
-  ctx.clip();
-  ctx.fillStyle = "#0b1713";
-  ctx.fillRect(x, y, w, h);
-  if (img) cover(ctx, img, x, y, w, h);
-  const shade = ctx.createLinearGradient(x, y + h * 0.45, x, y + h);
-  shade.addColorStop(0, "rgba(7,21,16,0)");
-  shade.addColorStop(1, "rgba(7,21,16,0.82)");
-  ctx.fillStyle = shade;
-  ctx.fillRect(x, y, w, h);
-  ctx.restore();
-  ctx.save();
-  roundRect(ctx, x, y, w, h, 28);
-  ctx.strokeStyle = houseColor;
-  ctx.lineWidth = 4;
-  ctx.stroke();
-  ctx.restore();
 }
 
 export async function renderCollectorCard(award, options = {}) {
   const w = options.width || 1080;
-  const h = options.height || 1512;
+  const h = options.height || 1440;
+  await readyFonts();
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext("2d");
   const house = award.house || teams[0];
-  const [portrait, crest, badge] = await Promise.all([
-    loadArt(award.portrait),
-    loadArt(award.crest || house.crest),
-    loadArt(award.badge)
-  ]);
+  const art = await loadArt(awardArtSrc(award));
   paintBackdrop(ctx, w, h, house.colour);
-  foilBorder(ctx, 28, 28, w - 56, h - 56, 42, house.colour);
+  hairlineFrame(ctx, 28, 28, w - 56, h - 56, 28);
 
-  ctx.fillStyle = "rgba(7,21,16,0.35)";
-  roundRect(ctx, 64, 64, w - 128, h - 128, 28);
+  const pad = Math.round(w * 0.08);
+  const stage = w - pad * 2;
+  const stageY = Math.round(h * 0.07);
+  ctx.fillStyle = "#030506";
+  roundRect(ctx, pad, stageY, stage, stage, 18);
   ctx.fill();
-
-  if (crest) {
+  if (art) {
     ctx.save();
-    ctx.beginPath();
-    ctx.arc(148, 148, 62, 0, Math.PI * 2);
+    roundRect(ctx, pad, stageY, stage, stage, 18);
     ctx.clip();
-    cover(ctx, crest, 86, 86, 124, 124);
-    ctx.restore();
-    ctx.beginPath();
-    ctx.arc(148, 148, 64, 0, Math.PI * 2);
-    ctx.strokeStyle = "#f3d98a";
-    ctx.lineWidth = 5;
-    ctx.stroke();
-  }
-
-  ctx.fillStyle = "#e2b43a";
-  ctx.font = "600 28px Outfit, sans-serif";
-  ctx.textAlign = "left";
-  ctx.fillText("CARIBBEAN ESTATES  2026", 230, 128);
-  ctx.fillStyle = "#e9f6ee";
-  ctx.font = "650 54px Fraunces, Georgia, serif";
-  ctx.fillText(award.title, 230, 186);
-
-  const trophyFirst = award.id === "mvp" || award.id === "gambler" || award.id === "cup";
-  paintPortrait(ctx, trophyFirst && badge ? badge : (portrait || badge), 120, 240, w - 240, 760, house.colour);
-  if (portrait && trophyFirst) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(w - 210, 860, 78, 0, Math.PI * 2);
-    ctx.clip();
-    cover(ctx, portrait, w - 288, 782, 156, 156);
-    ctx.restore();
-    ctx.beginPath();
-    ctx.arc(w - 210, 860, 80, 0, Math.PI * 2);
-    ctx.strokeStyle = "#f3d98a";
-    ctx.lineWidth = 5;
-    ctx.stroke();
-  } else if (badge) {
-    ctx.save();
-    ctx.globalAlpha = 0.96;
-    cover(ctx, badge, w - 340, 248, 220, 220);
+    contain(ctx, art, pad, stageY, stage, stage);
     ctx.restore();
   }
+  hairlineFrame(ctx, pad, stageY, stage, stage, 18);
 
+  const plaqueY = stageY + stage + Math.round(h * 0.055);
   ctx.textAlign = "center";
-  ctx.fillStyle = "#f7f1df";
-  ctx.font = "650 72px Fraunces, Georgia, serif";
-  ctx.fillText(award.name, w / 2, 1100);
-  ctx.fillStyle = house.colour;
-  ctx.font = "600 32px Outfit, sans-serif";
-  ctx.fillText(award.kicker, w / 2, 1154);
-  ctx.fillStyle = "#cfe3d6";
-  ctx.font = "500 28px Outfit, sans-serif";
-  wrapText(ctx, award.blurb, w / 2, 1204, w - 220, 36);
-
   ctx.fillStyle = "#e2b43a";
-  ctx.font = "700 30px Outfit, sans-serif";
-  ctx.fillText(award.serial, w / 2, 1348);
-  ctx.fillStyle = "#9db5a8";
-  ctx.font = "500 24px Outfit, sans-serif";
-  ctx.fillText(`${house.name}  ·  ${AWARD_DATE}  ·  ${award.detail || ""}`.slice(0, 64), w / 2, 1394);
+  const kicker = String(award.kicker || "Caribbean Estates 2026").toUpperCase();
+  const kickerSize = fitFont(ctx, kicker, w - pad * 2, Math.round(w * 0.024), 14, "600 {size}px Outfit, sans-serif");
+  ctx.font = `600 ${kickerSize}px Outfit, sans-serif`;
+  ctx.fillText(kicker, w / 2, plaqueY);
 
-  ctx.strokeStyle = "rgba(226,180,58,0.45)";
-  ctx.beginPath();
-  ctx.moveTo(180, 1288);
-  ctx.lineTo(w - 180, 1288);
-  ctx.stroke();
+  ctx.fillStyle = "#f7f1df";
+  const titleSize = fitFont(ctx, award.title, w - pad * 2, Math.round(w * 0.058), 28, "650 {size}px Fraunces, Georgia, serif");
+  ctx.font = `650 ${titleSize}px Fraunces, Georgia, serif`;
+  ctx.fillText(award.title, w / 2, plaqueY + Math.round(h * 0.048));
+
+  ctx.fillStyle = "#e9f6ee";
+  const nameSize = fitFont(ctx, award.name, w - pad * 2, Math.round(w * 0.034), 20, "600 {size}px Outfit, sans-serif");
+  ctx.font = `600 ${nameSize}px Outfit, sans-serif`;
+  ctx.fillText(award.name, w / 2, plaqueY + Math.round(h * 0.086));
+
+  ctx.fillStyle = "#9db5a8";
+  ctx.font = `500 ${Math.round(w * 0.022)}px Outfit, sans-serif`;
+  const meta = `${house.name}   ·   ${award.serial}   ·   ${AWARD_DATE}`;
+  ctx.fillText(meta, w / 2, plaqueY + Math.round(h * 0.118));
   return canvas;
 }
 
@@ -618,16 +569,17 @@ export async function renderWinnerPoster(recap, cup, spice) {
   const [crest, poster, badge] = await Promise.all([
     loadArt(house.crest),
     loadArt(`assets/videos/${house.id}-champions-poster.jpg`),
-    loadArt(`assets/awards/${house.id}-winner.png?v=3`)
+    loadArt(`assets/awards/${house.id}-winner.png`)
   ]);
+  await readyFonts();
   paintBackdrop(ctx, w, h, house.colour);
   if (poster) {
     ctx.save();
-    ctx.globalAlpha = 0.38;
+    ctx.globalAlpha = 0.22;
     cover(ctx, poster, 0, 0, w, h);
     ctx.restore();
   }
-  foilBorder(ctx, 36, 36, w - 72, h - 72, 48, house.colour);
+  hairlineFrame(ctx, 36, 36, w - 72, h - 72, 32);
 
   ctx.textAlign = "center";
   ctx.fillStyle = "#e2b43a";
@@ -687,8 +639,7 @@ export async function renderWinnerPoster(recap, cup, spice) {
 
   if (badge) {
     ctx.save();
-    ctx.globalAlpha = 0.95;
-    cover(ctx, badge, w / 2 - 160, 1280, 320, 320);
+    contain(ctx, badge, w / 2 - 170, 1268, 340, 340);
     ctx.restore();
   }
 
@@ -702,21 +653,6 @@ export async function renderWinnerPoster(recap, cup, spice) {
   ctx.font = "700 28px Outfit, sans-serif";
   ctx.fillText("#001/004  ·  CHAMPIONSHIP EDITION", w / 2, 1820);
   return canvas;
-}
-
-function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
-  const words = String(text || "").split(/\s+/);
-  let line = "";
-  let cursor = y;
-  for (const word of words) {
-    const next = line ? `${line} ${word}` : word;
-    if (ctx.measureText(next).width > maxWidth && line) {
-      ctx.fillText(line, x, cursor);
-      line = word;
-      cursor += lineHeight;
-    } else line = next;
-  }
-  if (line) ctx.fillText(line, x, cursor);
 }
 
 export function downloadCanvas(canvas, filename) {
@@ -741,12 +677,17 @@ export function downloadCanvas(canvas, filename) {
 
 export function downloadButtonHtml(label = "Save collector PNG") {
   return `<button type="button" class="keepsake-dl" aria-label="${label}" title="${label}">
-    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12 4v11"/>
       <path d="M7 11l5 5 5-5"/>
       <path d="M5 19h14"/>
     </svg>
   </button>`;
+}
+
+export function awardFileName(award) {
+  const serial = String(award?.serial || "").replace("#", "").replace("/", "-");
+  return `${award?.title || "Award"} ${award?.name || ""} ${serial}`.replace(/\s+/g, " ").trim() + ".png";
 }
 
 export function squadCostOf(squad) {
