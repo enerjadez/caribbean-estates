@@ -152,7 +152,8 @@ body.at-wall .wrap {
   inset: 0;
 }
 
-#wall-stage {
+#wall-stage,
+#wall-ar {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -160,12 +161,105 @@ body.at-wall .wrap {
   display: block;
 }
 
+#wall-ar {
+  pointer-events: none;
+  z-index: 1;
+}
+
+.wall-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.wall-flash.is-on {
+  animation: wall-flash 0.28s ease-out;
+}
+
+@keyframes wall-flash {
+  0% { opacity: 0.85; }
+  100% { opacity: 0; }
+}
+
+.wall-ar-load,
+.wall-face-hint {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #f4ead2;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.wall-ar-load { top: max(58px, calc(env(safe-area-inset-top) + 46px)); }
+.wall-face-hint { top: 46%; }
+
+.wall-cam-meta {
+  position: absolute;
+  z-index: 3;
+  left: 16px;
+  top: max(18px, env(safe-area-inset-top));
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: #f4ead2;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.wall-cam-meta span,
+#wall-mark {
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+#wall-mark {
+  border: 0;
+  color: #f4ead2;
+  min-height: 32px;
+  cursor: pointer;
+}
+
+.wall-filter-name {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: 196px;
+  transform: translateX(-50%) translateY(6px);
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.5);
+  color: #f4ead2;
+  font-size: 13px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.wall-filter-name.is-on {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
 #wall-cam-note {
   position: absolute;
   z-index: 3;
   left: 16px;
   right: 96px;
-  top: max(18px, env(safe-area-inset-top));
+  top: max(52px, calc(env(safe-area-inset-top) + 38px));
   margin: 0;
   min-height: 1.3em;
   color: #f4ead2;
@@ -198,29 +292,54 @@ body.at-wall .wrap {
   right: 0;
   bottom: 108px;
   display: flex;
-  gap: 8px;
+  gap: 12px;
   overflow-x: auto;
-  padding: 0 12px;
+  padding: 8px 18px 4px;
   scrollbar-width: none;
+  scroll-snap-type: x proximity;
 }
 
 .wall-fx::-webkit-scrollbar { display: none; }
 
-.wall-fx button {
+.wall-filter {
   flex: 0 0 auto;
-  min-height: 44px;
-  padding: 0 14px;
-  border-radius: 999px;
-  border: 1px solid rgba(244, 234, 210, 0.35);
-  background: rgba(0, 0, 0, 0.4);
+  width: 68px;
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: #f4ead2;
   cursor: pointer;
+  scroll-snap-align: center;
+}
+
+.wall-filter i {
+  display: block;
+  width: 58px;
+  height: 58px;
+  margin: 0 auto 4px;
+  border-radius: 50%;
+  border: 2px solid rgba(244, 234, 210, 0.35);
+  background: radial-gradient(circle at 35% 30%, var(--a), var(--b));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.wall-filter span {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wall-filter[aria-pressed="true"] i {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px rgba(226, 180, 58, 0.95), 0 0 18px rgba(226, 180, 58, 0.55);
 }
 
 .wall-fx button[aria-pressed="true"] {
-  background: var(--gold);
-  color: #1a1404;
-  border-color: transparent;
+  color: var(--gold);
 }
 
 .wall-bar {
@@ -265,11 +384,38 @@ body.at-wall .wrap {
   overflow: auto;
 }
 
-#wall-still {
+#wall-review[hidden] { display: none !important; }
+
+.wall-still-wrap {
+  position: relative;
+}
+
+#wall-still,
+#wall-look img {
   width: 100%;
+  height: auto;
+  display: block;
+  background: #05080a;
+}
+
+#wall-still {
   max-height: 46dvh;
   object-fit: contain;
-  background: #05080a;
+}
+
+.wall-dl-png {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(226, 180, 58, 0.94);
+  color: #1a1404;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 #wall-review .actions {
@@ -288,13 +434,6 @@ body.at-wall .wrap {
 #wall-look h1 {
   font-size: 28px;
   margin: 0 0 10px;
-}
-
-#wall-look img {
-  width: 100%;
-  height: auto;
-  display: block;
-  background: #05080a;
 }
 
 #wall-look form {

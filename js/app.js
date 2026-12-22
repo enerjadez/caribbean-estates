@@ -1,18 +1,24 @@
-import { teams, poses, bounties, games, groups, players, teamById, gameById } from "./house.js?v=15";
+import { teams, poses, bounties, games, groups, players, teamById, tagChoices, tagPresets, gameHaystack, gameMatchesTags } from "./house.js?v=16";
 import { wordForDate } from "./words.js";
 import { rankEntries, formatPoints } from "./score.js";
-import { loadState, saveState, emptyState, sharedBoard, applyShared, mergeBoards } from "./store.js?v=20";
-import { pullBoard, pushBoard } from "./cloud.js?v=2";
-import { wallHtml, bindWall, installWall, wallSpice } from "./gallery.js?v=7";
+import { loadState, saveState, emptyState, sharedBoard, applyShared, mergeBoards, liveCustomGames, cleanCustomGame, cleanFinished } from "./store.js?v=22";
+import { pullBoard, pushBoard, unlockCaptain, lockCaptain } from "./cloud.js?v=4";
+import { wallHtml, bindWall, installWall, wallSpice } from "./gallery.js?v=11";
 import { mountStage, stopStage, toggleStage, stageIsPaused, playGift, stopGift, heroOf } from "./show.js?v=5";
-import { betsHtml, bindBets, finaleHtml } from "./bets.js?v=12";
+import { betsHtml, bindBets, finaleHtml, mountFinaleCinema, stopFinaleCinema } from "./bets.js?v=18";
 import { mountTokens, stopTokens, stopPack } from "./tokens.js?v=18";
 import { mountCurtainCloth, stopCurtain } from "./curtain.js?v=2";
-import { isLocked } from "./league.js?v=5";
+import { isLocked } from "./league.js?v=7";
+import { mountSky, setSkyLead, setSkyCovered } from "./sky.js?v=1";
+import { installDock, syncDock } from "./dock.js?v=1";
+import { installSound, notifyCupLead } from "./sound.js?v=1";
+import { waxSealHtml, hydrateWaxSeals, stopWaxSeals } from "./wax.js?v=1";
+import { mountSpin } from "./spin.js?v=5";
+import { openWrapped, closeWrapped, wrappedIsOpen, houseAwardsHtml, bindHouseAwards } from "./wrapped.js?v=4";
+import { winnerHouseOf } from "./awards.js?v=3";
 
-const PIN = "0000";
 const QUESTS_LOCKED = true;
-const view = { page: "home", gameId: null, group: "All", query: "", voter: null, reading: null, poster: "", letterDraft: "", letterStatus: "", dropping: false };
+const view = { page: "home", gameId: null, group: "All", query: "", tags: [], night: false, preset: "all", voter: null, reading: null, poster: "", letterDraft: "", letterStatus: "", dropping: false, addTags: [], addCustomTag: "", addStatus: "", jackpotId: null, expandedId: null, moreTags: false };
 const drafts = { games: {}, spirit: null, pose: {} };
 let state = loadState();
 let base = sharedBoard(state);
@@ -38,6 +44,7 @@ const captainBtn = document.querySelector("#captain-btn");
 const SKY_URL = "https://api.open-meteo.com/v1/forecast?latitude=-31.07645&longitude=30.19613&current=temperature_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Africa%2FJohannesburg&forecast_days=4";
 const SKY_WEEK = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 let skyPromise = null;
+let lastCupLeader = "";
 
 function todayKey() {
   const now = new Date();
@@ -68,9 +75,17 @@ function poseToday() {
   return poses[index];
 }
 
+function catalog() {
+  return [...games, ...liveCustomGames(state.customGames)];
+}
+
+function findGame(id) {
+  return catalog().find((item) => item.id === id);
+}
+
 function cupTotals() {
   const totals = Object.fromEntries(teams.map((team) => [team.id, 0]));
-  for (const game of games) {
+  for (const game of catalog()) {
     const saved = state.games[game.id] || {};
     if (game.entry === "points") {
       for (const team of teams) {
@@ -126,17 +141,27 @@ function orderedTeams(cup, spice) {
   return [...teams].sort((a, b) => (cup[b.id] - cup[a.id]) || (spice[b.id] - spice[a.id]) || a.name.localeCompare(b.name));
 }
 
+function cupHolder() {
+  const cup = cupTotals();
+  const spice = spiceTotals();
+  const ordered = orderedTeams(cup, spice);
+  const [first, second] = ordered;
+  if (!(cup[first.id] > 0)) return null;
+  if (second && cup[second.id] === cup[first.id] && spice[second.id] === spice[first.id]) return null;
+  return first;
+}
+
 function votesFor(date, playerId) {
   const raw = state.votes?.[date]?.[playerId];
   const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
-  return list.filter((id) => gameById(id));
+  return list.filter((id) => findGame(id));
 }
 
 function votePoll(date) {
   const rows = new Map();
   for (const player of players()) {
     for (const id of votesFor(date, player.id)) {
-      const row = rows.get(id) || { id, name: gameById(id).name, count: 0, names: [] };
+      const row = rows.get(id) || { id, name: findGame(id).name, count: 0, names: [] };
       row.count += 1;
       row.names.push(player.name);
       rows.set(id, row);
@@ -148,7 +173,7 @@ function votePoll(date) {
 const VOTE_LIMIT = 3;
 
 function fillVoteDialog(gameId) {
-  const game = gameById(gameId);
+  const game = findGame(gameId);
   const dialog = document.querySelector("#vote-dialog");
   if (!game || !dialog) return;
   view.reading = gameId;
@@ -270,19 +295,24 @@ function houseHtml() {
   if (bestCup > 0 && holders.length > 1) leader = `${holders.map((team) => team.name).join(" and ")} share the cup.`;
 
   // Live tournament pulse telemetry across all four rooms
-  const gamesDone = games.filter((g) => gamePlayed(g.id)).length;
+  const gamesDone = catalog().filter((g) => gamePlayed(g.id)).length;
   const bountiesDone = bounties.filter((b) => Object.values(state.bounties?.[b.id] || {}).some((row) => row?.confirmed)).length;
   const findsDone = new Set((state.gallery || []).map((s) => s.find).filter(Boolean)).size;
   const sidesCount = Object.values(state.league?.bettors || {}).filter((b) => (b?.squad || []).length > 0).length;
 
   const hallRoll = teams.map((team) => `
-    <li style="--c:${team.colour}"><i></i><span>${esc(team.name)}</span></li>`).join("");
+    <li style="--c:${team.colour}">
+      <button type="button" class="hall-seal-btn" data-crest="${team.id}" aria-label="${esc(team.name)} wax seal emblem. Tap to open house.">
+        ${waxSealHtml(team.id, { mode: "baked", interactive: true, tapStamp: true, source: "trophy-hall", className: "hall-wax-emblem" })}
+        <span>${esc(team.name)}</span>
+      </button>
+    </li>`).join("");
 
   const engraved = ordered.map((team) => {
     const points = bestCup === 0 ? "" : formatPoints(cup[team.id]);
     const sp = spice[team.id] > 0 ? `${formatPoints(spice[team.id])} spice` : "";
     const meta = [points ? `${points} cup` : "", sp].filter(Boolean).join("   ");
-    return `<li style="--c:${team.colour}"><i></i><span>${esc(team.name)}</span>${meta ? `<strong>${esc(meta)}</strong>` : `<span>Waiting</span>`}</li>`;
+    return `<li style="--c:${team.colour}">${waxSealHtml(team.id, { mode: "svg", interactive: false, className: "engraved-wax" })}<span>${esc(team.name)}</span>${meta ? `<strong>${esc(meta)}</strong>` : `<span>Waiting</span>`}</li>`;
   }).join("");
 
   const cards = ordered.map((team, idx) => {
@@ -299,6 +329,7 @@ function houseHtml() {
         <article class="crest${holding ? " is-holding" : ""}" style="--c:${team.colour};--ink:${team.ink}">
           <button type="button" class="crest-open" data-crest="${team.id}">
             <img src="${team.crest}" alt="" width="1024" height="1024" loading="lazy">
+            ${waxSealHtml(team.id, { mode: "baked", interactive: true, tapStamp: true, source: "house-card", className: "crest-wax-badge" })}
             <span class="vh">${esc(team.name)} full screen</span>
           </button>
           <div class="crest-body">
@@ -328,7 +359,7 @@ function houseHtml() {
         <div class="hall-stage">
           <canvas id="token-canvas" aria-label="3D 2026 Championship Cup and four enamel house medals. Drag to turn."></canvas>
           <div class="token-fallback" hidden>
-            ${teams.map((team) => `<span style="--c:${team.colour}"></span>`).join("")}
+            ${teams.map((team) => waxSealHtml(team.id, { mode: "svg", interactive: false, className: "token-fallback-seal" })).join("")}
           </div>
         </div>
         <div class="hall-foot">
@@ -343,7 +374,7 @@ function houseHtml() {
       <div class="house-pulse">
         <button type="button" class="pulse-tile" data-jump="games">
           <span>Games</span>
-          <b>${gamesDone} / ${games.length}</b>
+          <b>${gamesDone} / ${catalog().length}</b>
           <em>Open play</em>
         </button>
         <button type="button" class="pulse-tile" data-jump="quests">
@@ -370,9 +401,11 @@ function houseHtml() {
     <section class="crest-grid" aria-labelledby="teams-title">${cards}</section>
     <div class="award-actions">
       ${award ? `<p>${esc(award.team.name)} takes the Cup Winners 2026 trophy.</p><button type="button" class="gold" id="award-open">See the awards</button>` : `<p class="hint">The captain uses the code to end it.</p>`}
-      ${isLocked() ? `<button type="button" class="ghost" id="finale-open">The awards</button>` : ""}
+      ${isLocked() || award ? `<button type="button" class="ghost" id="finale-open">${award ? "Boxing Day finale" : "The awards"}</button>` : ""}
       <button type="button" class="ghost" id="award-end">${award ? "Choose a different winner" : "End the tournament"}</button>
-    </div>`;
+      <button type="button" class="ghost" id="preview-wrapped-house">Preview Wrapped</button>
+    </div>
+    ${houseAwardsHtml(state, cup, spice)}`;
 }
 
 function weekendHtml() {
@@ -381,7 +414,7 @@ function weekendHtml() {
   const poll = votePoll(date);
   const top = poll[0]?.count || 1;
   const voteGrid = groups.filter((group) => group !== "All").map((group) => {
-    const cards = games.filter((game) => game.group === group).map((game) => {
+    const cards = catalog().filter((game) => game.group === group).map((game) => {
       const picked = mine.includes(game.id);
       const count = poll.find((row) => row.id === game.id)?.count || 0;
       return `<button type="button" class="vote-card${picked ? " is-mine" : ""}" data-read="${game.id}">
@@ -439,26 +472,121 @@ function gamePlayed(id) {
   return teams.some((team) => saved[team.id] !== "" && saved[team.id] != null);
 }
 
+function tagLabel(tag) {
+  return String(tag || "").replace(/-/g, " ");
+}
+
+function presetOn(preset) {
+  if (preset.id === "all") return view.preset === "all" && !view.tags.length && !view.night;
+  if (preset.id === "night") return view.night && view.preset === "night";
+  return view.preset === preset.id;
+}
+
+function rowTags(game) {
+  const preferred = ["silly", "no-props", "all-ages", "quick", "chill"];
+  const tags = game.tags || [];
+  const picked = preferred.filter((tag) => tags.includes(tag)).slice(0, 2);
+  return (picked.length ? picked : tags.slice(0, 2)).map(tagLabel);
+}
+
 function gamesHtml() {
+  const pool = catalog();
+  const extraTags = tagChoices.filter((tag) => !tagPresets.some((preset) => (preset.tags || []).includes(tag)));
   return `
-    <section aria-labelledby="games-title">
+    <section class="games-page" aria-labelledby="games-title">
       <h2 id="games-title">Play</h2>
-      <p class="lede">Pick any game. Write what each team did. The cup updates from those scores.</p>
+      <p class="lede">Pick a game, or spin for five.</p>
       ${leadersHtml()}
-      <search class="search">
+      <search class="search games-search">
         <form id="game-find" aria-labelledby="games-title">
-          <label for="game-search">Find a game</label>
-          <input id="game-search" type="search" name="q" value="${esc(view.query)}" enterkeyhint="search">
+          <label class="sr-only" for="game-search">Find a game</label>
+          <input id="game-search" type="search" name="q" value="${esc(view.query)}" enterkeyhint="search" placeholder="Search games" autocomplete="off">
         </form>
       </search>
       <div class="chips" role="toolbar" aria-label="Game groups">
         ${groups.map((group) => `<button class="chip ${view.group === group ? "on" : ""}" type="button" data-group="${esc(group)}" aria-pressed="${view.group === group}">${esc(group)}</button>`).join("")}
       </div>
+      <div class="chips tag-chips" role="toolbar" aria-label="Game tags">
+        ${tagPresets.map((preset) => `<button class="chip ${presetOn(preset) ? "on" : ""}" type="button" data-preset="${esc(preset.id)}" aria-pressed="${presetOn(preset)}">${esc(preset.label)}</button>`).join("")}
+        <button class="chip ${view.moreTags ? "on" : ""}" type="button" id="more-tags" aria-expanded="${view.moreTags}">More</button>
+      </div>
+      ${view.moreTags ? `<div class="chips tag-chips" role="toolbar" aria-label="More tags">${extraTags.map((tag) => `<button class="chip ${view.tags.includes(tag) ? "on" : ""}" type="button" data-tag="${esc(tag)}" aria-pressed="${view.tags.includes(tag)}">${esc(tagLabel(tag))}</button>`).join("")}</div>` : ""}
+      <div class="game-tools">
+        <p class="game-count" id="game-count" role="status">${pool.length} games</p>
+        <button class="spin-btn" type="button" id="surprise-game">Spin</button>
+        <button class="ghost" type="button" id="add-game-open">Add Game</button>
+      </div>
       <ul class="library">
-        ${games.map((game) => `<li data-game-row="${game.id}"><button type="button" data-open="${game.id}"><b>${esc(game.name)}</b><span>${esc(game.blurb)}</span><em>${gamePlayed(game.id) ? "Scores in" : "Play"}</em></button></li>`).join("")}
+        ${pool.map((game) => {
+          const open = view.expandedId === game.id;
+          return `<li data-game-row="${esc(game.id)}" class="${view.jackpotId === game.id ? "is-jackpot" : ""}${open ? " is-open" : ""}">
+            <button type="button" data-expand="${esc(game.id)}" aria-expanded="${open}">
+              <b>${esc(game.name)}</b>
+              <span class="row-tags">${esc(game.group)}${rowTags(game).length ? ` · ${rowTags(game).join(" · ")}` : ""}</span>
+              <i aria-hidden="true">${open ? "˅" : "›"}</i>
+            </button>
+            ${open ? `<div class="game-expand"><p>${esc(game.blurb)}</p><p class="rules">${esc(game.how)}</p><button class="gold" type="button" data-open="${esc(game.id)}">${gamePlayed(game.id) ? "Scores in" : "Open game"}</button></div>` : ""}
+          </li>`;
+        }).join("")}
       </ul>
       <p class="hint" id="game-empty" hidden>Nothing in the library matches that.</p>
-    </section>`;
+    </section>
+    ${weekendHtml()}`;
+}
+
+function addGameDialogHtml() {
+  const selected = new Set(view.addTags || []);
+  return `
+    <form id="add-game-form">
+      <div class="field">
+        <label for="add-game-name">Name</label>
+        <input id="add-game-name" name="name" maxlength="40" required>
+      </div>
+      <div class="field">
+        <label for="add-game-group">Category</label>
+        <select id="add-game-group" name="group">
+          ${groups.filter((group) => group !== "All").map((group) => `<option value="${group}">${group}</option>`).join("")}
+        </select>
+      </div>
+      <div class="field">
+        <label for="add-game-how">How to play and how to win</label>
+        <textarea id="add-game-how" name="how" maxlength="280" required></textarea>
+      </div>
+      <div class="field">
+        <label for="add-game-score">Scoring</label>
+        <select id="add-game-score" name="score">
+          <option value="higher">Higher number wins</option>
+          <option value="lower">Lower number wins</option>
+          <option value="points">Type cup points, 4 for first</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="add-game-unit">What the captain writes</label>
+        <input id="add-game-unit" name="unit" maxlength="20" placeholder="Points, seconds, correct…">
+      </div>
+      <div class="field">
+        <label for="add-game-who">Invented by</label>
+        <select id="add-game-who" name="who">
+          <option value="">Your name</option>
+          ${playerOptions()}
+        </select>
+      </div>
+      <p class="hint">Tags</p>
+      <div class="chips tag-chips" id="add-game-tags">
+        ${tagChoices.map((tag) => `<button class="chip ${selected.has(tag) ? "on" : ""}" type="button" data-add-tag="${esc(tag)}" aria-pressed="${selected.has(tag)}">${esc(tagLabel(tag))}</button>`).join("")}
+        ${(view.addTags || []).filter((tag) => !tagChoices.includes(tag)).map((tag) => `<button class="chip on" type="button" data-add-tag="${esc(tag)}" aria-pressed="true">${esc(tagLabel(tag))}</button>`).join("")}
+      </div>
+      <div class="field add-tag-row">
+        <label for="add-game-custom-tag">Custom tag</label>
+        <input id="add-game-custom-tag" name="customTag" maxlength="24" value="${esc(view.addCustomTag || "")}" placeholder="pool, kids, veranda">
+        <button class="ghost" type="button" id="add-custom-tag">Add tag</button>
+      </div>
+      <p class="hint" id="add-game-status" role="status">${esc(view.addStatus || "")}</p>
+      <div class="actions">
+        <button class="gold" type="submit">Save this game</button>
+        <button class="ghost" type="button" id="add-game-cancel">Cancel</button>
+      </div>
+    </form>`;
 }
 
 function previewText(game, draft) {
@@ -486,8 +614,14 @@ function previewText(game, draft) {
   return line;
 }
 
+function canDeleteGame(game) {
+  if (!game?.custom) return false;
+  if (isCaptain()) return true;
+  return !!(view.voter && game.createdBy && view.voter === game.createdBy);
+}
+
 function gameHtml(id) {
-  const game = gameById(id);
+  const game = findGame(id);
   if (!game) return `<p>That game is not in the library.</p>`;
   if (!drafts.games[id]) {
     const saved = state.games[id] || {};
@@ -524,9 +658,13 @@ function gameHtml(id) {
   return `
     <button class="ghost back" type="button" data-tab="games">All games</button>
     <h2 id="game-title">${esc(game.name)}</h2>
+    <p class="kicker">${esc(game.group)}${game.custom ? " · House original" : ""}</p>
     <p class="lede">${esc(game.about || game.blurb)}</p>
     <p class="rules">${esc(game.how)}</p>
+    ${(game.tags || []).length ? `<ul class="game-tags">${game.tags.map((tag) => `<li>${esc(tagLabel(tag))}</li>`).join("")}</ul>` : ""}
     <p class="hint">${esc(sense + bonusNote)}</p>
+    ${game.custom ? `<p class="hint">${game.createdByName ? `Invented by ${esc(game.createdByName)}.` : "Invented at the party."} ${canDeleteGame(game) ? "" : "The captain, or the person who added it, can remove it."}</p>` : ""}
+    ${canDeleteGame(game) ? `<p><button class="ghost" type="button" id="delete-game">Remove this game</button></p>` : ""}
     <form id="score-form" aria-labelledby="game-title">
       <div class="team-grid">
         ${teams.map((team) => `<div class="field">
@@ -675,13 +813,43 @@ function questPost(bounty) {
     </article>`;
 }
 
+function cupLeaderLine() {
+  const cup = cupTotals();
+  const spice = spiceTotals();
+  const ordered = orderedTeams(cup, spice);
+  const bestCup = cup[ordered[0].id];
+  const bestSpice = spice[ordered[0].id];
+  const holders = ordered.filter((team) => cup[team.id] === bestCup && spice[team.id] === bestSpice);
+  if (bestCup <= 0) return "";
+  if (holders.length === 1) return `${holders[0].name} holds the cup.`;
+  if (holders.length > 1) return `${holders.map((team) => team.name).join(" and ")} share the cup.`;
+  return "";
+}
+
+function syncCupLeadSound() {
+  if (view.page !== "home") return;
+  const leader = cupLeaderLine();
+  if (leader && leader !== lastCupLeader) {
+    notifyCupLead(leader);
+  }
+  lastCupLeader = leader;
+}
+
 function openFinale() {
   const dialog = document.querySelector("#finale-dialog");
   const body = document.querySelector("#finale-body");
   if (!dialog || !body) return;
-  body.innerHTML = finaleHtml(state, cupTotals(), spiceTotals(), esc);
+  const cup = cupTotals();
+  const spice = spiceTotals();
+  body.innerHTML = finaleHtml(state, cup, spice, esc);
   if (!dialog.open) dialog.showModal();
+  mountFinaleCinema(dialog, state, cup, spice);
+  document.dispatchEvent(new CustomEvent("ce:finale-step", { detail: { reason: "finale-open" } }));
 }
+
+document.querySelector("#finale-dialog")?.addEventListener("close", (event) => {
+  if (!event.currentTarget.open) stopFinaleCinema();
+});
 
 function maybeFinale() {
   if (!isLocked()) return;
@@ -698,33 +866,90 @@ function setSync(message) {
   if (status) status.textContent = message;
 }
 
+function captainDockHtml() {
+  if (!isCaptain()) return "";
+  const finished = cleanFinished(state.finished);
+  return `
+    <section class="captain-dock" aria-labelledby="captain-dock-title">
+      <h2 id="captain-dock-title">Captain</h2>
+      <p class="hint">Finish crowns the house and launches Wrapped on every phone. Preview stays on this screen.</p>
+      ${finished
+        ? `<button type="button" class="ghost" id="reopen-tournament">Reopen Tournament</button>`
+        : `<button type="button" class="finish-btn" id="finish-tournament">Finish the tournament</button>`}
+      <button type="button" class="gold" id="preview-wrapped">Preview Wrapped</button>
+    </section>`;
+}
+
+function paintFinishBanner() {
+  const banner = document.querySelector("#finish-banner");
+  if (!banner) return;
+  const finished = cleanFinished(state.finished);
+  banner.hidden = !finished;
+}
+
+function launchWrapped(preview = false) {
+  openWrapped({
+    state,
+    cup: cupTotals(),
+    spice: spiceTotals(),
+    preview
+  });
+}
+
+function maybeLaunchWrapped() {
+  const finished = cleanFinished(state.finished);
+  if (!finished) return;
+  if (wrappedIsOpen()) return;
+  if (document.querySelector("dialog[open]")) return;
+  const key = `ce-wrapped-${finished.at || finished.winnerHouse}`;
+  try {
+    if (localStorage.getItem(key) === "1") return;
+    localStorage.setItem(key, "1");
+  } catch { /* still launch once this session */ }
+  launchWrapped(false);
+}
+
 function render() {
   const paint = () => {
     for (const url of mediaUrls) URL.revokeObjectURL(url);
     mediaUrls = [];
     captainBtn.textContent = isCaptain() ? "Lock" : "Captain";
+    paintFinishBanner();
     stopStage();
     stopCurtain();
     stopTokens();
     stopPack();
+    stopWaxSeals(viewRoot);
     document.body.classList.toggle("at-home", view.page === "home");
     document.body.classList.toggle("at-wall", view.page === "wall");
-    if (view.page === "home") viewRoot.innerHTML = homeHtml();
-    else if (view.page === "house") viewRoot.innerHTML = houseHtml();
-    else if (view.page === "games") viewRoot.innerHTML = gamesHtml();
-    else if (view.page === "quests") viewRoot.innerHTML = questsHtml();
-    else if (view.page === "bets") viewRoot.innerHTML = betsHtml(state, cupTotals(), spiceTotals(), esc);
-    else if (view.page === "wall") viewRoot.innerHTML = wallHtml(state, esc);
-    else viewRoot.innerHTML = gameHtml(view.gameId);
+    const dock = captainDockHtml();
+    if (view.page === "home") viewRoot.innerHTML = dock + homeHtml();
+    else if (view.page === "house") viewRoot.innerHTML = dock + houseHtml();
+    else if (view.page === "games") viewRoot.innerHTML = dock + gamesHtml();
+    else if (view.page === "quests") viewRoot.innerHTML = dock + questsHtml();
+    else if (view.page === "bets") viewRoot.innerHTML = dock + betsHtml(state, cupTotals(), spiceTotals(), esc);
+    else if (view.page === "wall") viewRoot.innerHTML = dock + wallHtml(state, esc);
+    else viewRoot.innerHTML = dock + gameHtml(view.gameId);
     const current = view.page === "game" ? "games" : view.page;
-    document.querySelectorAll("nav [data-tab]").forEach((button) => {
+    document.querySelectorAll("nav [data-tab], #more-sheet [data-tab]").forEach((button) => {
       const on = button.dataset.tab === current;
       button.classList.toggle("on", on);
       button.setAttribute("aria-current", on ? "page" : "false");
     });
-    if (view.page === "games") applyFilters();
-    if (view.page === "home") bindCurtain();
+    syncDock(current);
+    setSkyLead(cupHolder()?.colour);
+    setSkyCovered(view.page === "home");
+    if (view.page === "games") {
+      applyFilters();
+      highlightJackpot();
+    }
+    if (view.page === "home") {
+      bindCurtain();
+      syncCupLeadSound();
+    }
     if (view.page === "house") bindHome();
+    if (view.page === "house") bindHouseAwards(viewRoot, state, cupTotals(), spiceTotals());
+    bindCaptainDock();
     if (view.page === "bets") bindBets(viewRoot, state, { save: () => saveState(state), publish, render, openFinale });
     if (view.page === "wall") bindWall(viewRoot, state, wallHooks);
     if (view.page === "quests" && !QUESTS_LOCKED) hydrateQuestMedia();
@@ -741,7 +966,10 @@ function render() {
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (painted && !reduce && document.startViewTransition) {
     try {
-      document.startViewTransition(paint);
+      const transition = document.startViewTransition(paint);
+      transition?.finished?.catch(() => {});
+      transition?.ready?.catch(() => {});
+      transition?.updateCallbackDone?.catch(() => {});
       return;
     } catch {
       paint();
@@ -967,7 +1195,9 @@ function bindHome() {
   enlivenCards();
   const tokenCanvas = document.querySelector("#token-canvas");
   if (tokenCanvas) mountTokens(tokenCanvas);
+  hydrateWaxSeals(viewRoot);
   document.querySelector("#finale-open")?.addEventListener("click", () => openFinale());
+  document.querySelector("#preview-wrapped-house")?.addEventListener("click", () => launchWrapped(true));
   const grid = document.querySelector(".crest-grid");
   if (!fine || !motion || !grid) return;
   grid.addEventListener("pointermove", (event) => {
@@ -1043,6 +1273,7 @@ async function refresh() {
   const typing = active && viewRoot.contains(active) && /^(INPUT|SELECT|TEXTAREA)$/.test(active.tagName);
   if (!typing) render();
   maybeFinale();
+  maybeLaunchWrapped();
 }
 
 async function boot() {
@@ -1052,7 +1283,7 @@ async function boot() {
     const remote = await pullBoard();
     const remoteRev = Number(remote.revision) || 0;
     const localRev = Number(state.revision) || 0;
-    const localHas = Object.keys(state.games || {}).length || (state.guesses || []).length || Object.keys(state.votes || {}).length || (state.letters || []).length || (state.gallery || []).length || Object.keys(state.league?.bettors || {}).length || state.award;
+    const localHas = Object.keys(state.games || {}).length || (state.guesses || []).length || Object.keys(state.votes || {}).length || (state.letters || []).length || (state.gallery || []).length || Object.keys(state.league?.bettors || {}).length || state.award || (state.customGames || []).length;
     if (remoteRev > localRev && localHas && !state.updatedAt) {
       applyShared(state, mergeBoards(remote, sharedBoard(state), remote));
       base = remote;
@@ -1076,6 +1307,7 @@ async function boot() {
     setSync("The shared link is quiet. Showing this phone.");
   }
   maybeFinale();
+  maybeLaunchWrapped();
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) refresh();
   });
@@ -1084,18 +1316,191 @@ async function boot() {
   }, 15000);
 }
 
-function applyFilters() {
+function filteredGames() {
   const query = view.query.trim().toLowerCase();
+  return catalog().filter((game) => {
+    const groupOk = view.group === "All" || game.group === view.group;
+    const textOk = !query || gameHaystack(game).includes(query);
+    const tagOk = gameMatchesTags(game, view.tags, view.night);
+    return groupOk && textOk && tagOk;
+  });
+}
+
+function applyFilters() {
+  const shownIds = new Set(filteredGames().map((game) => game.id));
   let shown = 0;
   document.querySelectorAll("[data-game-row]").forEach((row) => {
-    const game = gameById(row.dataset.gameRow);
-    const groupOk = view.group === "All" || game.group === view.group;
-    const textOk = !query || `${game.name} ${game.blurb} ${game.about || ""}`.toLowerCase().includes(query);
-    row.hidden = !(groupOk && textOk);
-    if (!row.hidden) shown += 1;
+    const on = shownIds.has(row.dataset.gameRow);
+    row.hidden = !on;
+    if (on) shown += 1;
   });
   const empty = document.querySelector("#game-empty");
   if (empty) empty.hidden = shown !== 0;
+  const count = document.querySelector("#game-count");
+  if (count) count.textContent = shown === 1 ? "1 game" : `${shown} games`;
+}
+
+function applyPreset(id) {
+  const preset = tagPresets.find((item) => item.id === id);
+  if (!preset || id === "all") {
+    view.tags = [];
+    view.night = false;
+    view.preset = "all";
+    return;
+  }
+  if (view.preset === id) {
+    view.tags = [];
+    view.night = false;
+    view.preset = "all";
+    return;
+  }
+  view.preset = id;
+  view.night = id === "night";
+  view.tags = [...(preset.tags || [])];
+}
+
+function toggleTag(tag) {
+  view.preset = "";
+  view.night = false;
+  if (view.tags.includes(tag)) view.tags = view.tags.filter((item) => item !== tag);
+  else view.tags = [...view.tags, tag];
+}
+
+function highlightJackpot() {
+  if (!view.jackpotId) return;
+  const row = document.querySelector(`[data-game-row="${CSS.escape(view.jackpotId)}"]`);
+  if (!row) return;
+  row.classList.add("is-jackpot");
+  row.scrollIntoView({ block: "center", behavior: "smooth" });
+}
+
+function jumpToSpunGame(id) {
+  const game = findGame(id);
+  if (!game) return;
+  document.querySelector("#spin-dialog")?.close();
+  const visible = filteredGames().some((item) => item.id === id);
+  if (!visible) {
+    view.group = "All";
+    view.query = "";
+    view.tags = [];
+    view.night = false;
+    view.preset = "all";
+  }
+  view.page = "games";
+  view.gameId = null;
+  view.jackpotId = id;
+  view.expandedId = id;
+  render();
+}
+
+const spinHouse = mountSpin({
+  filtered: () => filteredGames(),
+  all: () => catalog(),
+  find: (id) => findGame(id),
+  jump: jumpToSpunGame
+});
+
+function surpriseGame() {
+  view.jackpotId = null;
+  spinHouse.open();
+}
+
+function openAddGame() {
+  const dialog = document.querySelector("#add-game-dialog");
+  const body = document.querySelector("#add-game-body");
+  if (!dialog || !body) return;
+  view.addStatus = "";
+  body.innerHTML = addGameDialogHtml();
+  if (!dialog.open) dialog.showModal();
+  document.querySelector("#add-game-name")?.focus();
+}
+
+function refreshAddTags() {
+  const box = document.querySelector("#add-game-tags");
+  if (!box) return;
+  const selected = new Set(view.addTags || []);
+  box.innerHTML = `
+    ${tagChoices.map((tag) => `<button class="chip ${selected.has(tag) ? "on" : ""}" type="button" data-add-tag="${esc(tag)}" aria-pressed="${selected.has(tag)}">${esc(tagLabel(tag))}</button>`).join("")}
+    ${(view.addTags || []).filter((tag) => !tagChoices.includes(tag)).map((tag) => `<button class="chip on" type="button" data-add-tag="${esc(tag)}" aria-pressed="true">${esc(tagLabel(tag))}</button>`).join("")}`;
+}
+
+function addCustomTagFromField() {
+  const field = document.querySelector("#add-game-custom-tag");
+  const tag = String(field?.value || "").toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 24);
+  if (!tag) return;
+  if (!(view.addTags || []).includes(tag) && (view.addTags || []).length < 8) view.addTags = [...(view.addTags || []), tag];
+  view.addCustomTag = "";
+  if (field) field.value = "";
+  refreshAddTags();
+}
+
+async function saveNewGame(form) {
+  const data = new FormData(form);
+  const name = String(data.get("name") || "").replace(/\s+/g, " ").trim();
+  const how = String(data.get("how") || "").replace(/\s+/g, " ").trim();
+  const status = document.querySelector("#add-game-status");
+  if (!name || !how) {
+    if (status) status.textContent = "Give it a name and the short rules.";
+    return;
+  }
+  const score = String(data.get("score") || "higher");
+  const who = players().find((player) => player.id === data.get("who"));
+  const stamp = Date.now().toString(36);
+  const rand = Math.random().toString(36).slice(2, 8);
+  const draft = cleanCustomGame({
+    id: `custom-${stamp}-${rand}`,
+    name,
+    group: data.get("group"),
+    how,
+    about: how,
+    blurb: how.slice(0, 90),
+    unit: data.get("unit") || (score === "points" ? "Cup points" : "Score"),
+    entry: score === "points" ? "points" : "rank",
+    higher: score !== "lower",
+    pick: false,
+    tags: view.addTags || [],
+    createdBy: who?.id || "",
+    createdByName: who?.name || "",
+    at: Date.now()
+  });
+  if (!draft) {
+    if (status) status.textContent = "That game could not be saved.";
+    return;
+  }
+  const live = liveCustomGames(state.customGames);
+  if (live.length >= 40) {
+    if (status) status.textContent = "The house already has 40 invented games. Remove one first.";
+    return;
+  }
+  state.customGames = [...(state.customGames || []), draft];
+  view.addTags = [];
+  view.addCustomTag = "";
+  saveState(state);
+  document.querySelector("#add-game-dialog")?.close();
+  view.page = "game";
+  view.gameId = draft.id;
+  render();
+  await publish();
+}
+
+async function deleteCustomGame() {
+  const game = findGame(view.gameId);
+  if (!canDeleteGame(game)) {
+    if (!isCaptain() && !(await ensureCaptain())) return;
+    if (!canDeleteGame(findGame(view.gameId)) && !isCaptain()) return;
+  }
+  const current = findGame(view.gameId);
+  if (!current?.custom) return;
+  if (!isCaptain() && view.voter !== current.createdBy) return;
+  state.customGames = (state.customGames || []).map((item) => (
+    item.id === current.id ? { ...item, deleted: true, deletedAt: Date.now() } : item
+  ));
+  if (state.games?.[current.id]) delete state.games[current.id];
+  saveState(state);
+  view.page = "games";
+  view.gameId = null;
+  render();
+  publish();
 }
 
 function ensureCaptain() {
@@ -1223,15 +1628,17 @@ async function rememberFile(bountyId, teamId, file, caption) {
 captainBtn.addEventListener("click", () => {
   if (isCaptain()) {
     sessionStorage.removeItem("ce-captain");
+    lockCaptain();
     render();
     return;
   }
   ensureCaptain().then(() => render());
 });
 
-pinForm.addEventListener("submit", (event) => {
+pinForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (pinInput.value.trim() === PIN) {
+  const opened = await unlockCaptain(pinInput.value.trim());
+  if (opened) {
     sessionStorage.setItem("ce-captain", "1");
     pinDialog.close();
     return;
@@ -1250,6 +1657,23 @@ pinDialog.addEventListener("close", () => {
   pinDialog.returnValue = "";
 });
 
+function bindCaptainDock() {
+  document.querySelector("#finish-tournament")?.addEventListener("click", async () => {
+    if (!(await ensureCaptain())) return;
+    const cup = cupTotals();
+    const spice = spiceTotals();
+    const winner = teamById(winnerHouseOf(state, cup, spice));
+    const line = document.querySelector("#finish-winner-line");
+    if (line) line.textContent = winner ? `${winner.name} will be crowned.` : "The leading house will be crowned.";
+    document.querySelector("#finish-dialog")?.showModal();
+  });
+  document.querySelector("#reopen-tournament")?.addEventListener("click", async () => {
+    if (!(await ensureCaptain())) return;
+    document.querySelector("#reopen-dialog")?.showModal();
+  });
+  document.querySelector("#preview-wrapped")?.addEventListener("click", () => launchWrapped(true));
+}
+
 function currentAward() {
   const team = teamById(state.award?.winner);
   if (!team) return null;
@@ -1259,7 +1683,7 @@ function currentAward() {
 function awardFile(team, winnerId) {
   const win = team.id === winnerId;
   return {
-    href: `assets/awards/${team.id}-${win ? "winner" : "play"}.png`,
+    href: `assets/awards/${team.id}-${win ? "winner" : "play"}.png?v=3`,
     download: win ? `${team.name} Cup Winners 2026.png` : `${team.name} participation 2026.png`,
     label: win ? "Download the trophy" : "Download the badge",
     kind: win ? "Cup Winners 2026" : "Participation"
@@ -1276,6 +1700,12 @@ function fillAwardRecap() {
   document.querySelector("#award-dialog-lead").textContent = `${award.team.name} takes the Cup Winners 2026 trophy. Every other team takes a participation badge.`;
   const list = document.querySelector("#award-dialog-list");
   list.replaceChildren();
+  const cup = cupTotals();
+  const spice = spiceTotals();
+  const vault = document.createElement("div");
+  vault.innerHTML = houseAwardsHtml(state, cup, spice);
+  list.append(vault);
+  bindHouseAwards(list, state, cup, spice);
   const ordered = [award.team, ...teams.filter((team) => team.id !== award.winner)];
   for (const team of ordered) {
     const file = awardFile(team, award.winner);
@@ -1382,9 +1812,10 @@ function openCrest(teamId) {
   film.defaultMuted = true;
   film.playsInline = true;
   film.setAttribute("playsinline", "");
-  film.preload = "auto";
-  film.poster = `assets/gifts/${team.id}-poster.jpg?v=2`;
-  const src = `assets/gifts/${team.id}.mp4?v=4`;
+  film.preload = "metadata";
+  const crowned = currentAward()?.winner === team.id;
+  film.poster = crowned ? `assets/videos/${team.id}-champions-poster.jpg` : `assets/gifts/${team.id}-poster.jpg?v=2`;
+  const src = crowned ? `assets/videos/${team.id}-champions.mp4` : `assets/gifts/${team.id}.mp4?v=5`;
   const fail = () => {
     if (!dialog.open) return;
     film.pause();
@@ -1442,7 +1873,8 @@ importDialog.addEventListener("close", () => {
     state = {
       ...emptyState(),
       ...pendingImport,
-      word: { ...emptyState().word, ...(pendingImport.word || {}) }
+      word: { ...emptyState().word, ...(pendingImport.word || {}) },
+      finished: cleanFinished(pendingImport.finished)
     };
     drafts.games = {};
     drafts.spirit = null;
@@ -1470,10 +1902,49 @@ document.addEventListener("click", (event) => {
     render();
     return;
   }
+  const expand = event.target.closest("[data-expand]");
+  if (expand && view.page === "games") {
+    view.expandedId = view.expandedId === expand.dataset.expand ? null : expand.dataset.expand;
+    render();
+    return;
+  }
+  if (event.target.id === "more-tags") {
+    view.moreTags = !view.moreTags;
+    render();
+    return;
+  }
   const group = event.target.closest("[data-group]");
   if (group) {
     view.group = group.dataset.group;
     render();
+    return;
+  }
+  const preset = event.target.closest("[data-preset]");
+  if (preset && view.page === "games") {
+    applyPreset(preset.dataset.preset);
+    render();
+    return;
+  }
+  const tag = event.target.closest("[data-tag]");
+  if (tag && view.page === "games") {
+    toggleTag(tag.dataset.tag);
+    render();
+    return;
+  }
+  const addTag = event.target.closest("[data-add-tag]");
+  if (addTag) {
+    const next = addTag.dataset.addTag;
+    if ((view.addTags || []).includes(next)) view.addTags = view.addTags.filter((item) => item !== next);
+    else if ((view.addTags || []).length < 8) view.addTags = [...(view.addTags || []), next];
+    refreshAddTags();
+    return;
+  }
+  if (event.target.id === "add-custom-tag") {
+    addCustomTagFromField();
+    return;
+  }
+  if (event.target.id === "add-game-cancel") {
+    document.querySelector("#add-game-dialog")?.close();
     return;
   }
   const crest = event.target.closest("[data-crest]");
@@ -1515,7 +1986,7 @@ viewRoot.addEventListener("input", (event) => {
   if (raw && view.gameId) {
     drafts.games[view.gameId][raw] = event.target.value;
     const preview = document.querySelector("#rank-preview");
-    if (preview) preview.textContent = previewText(gameById(view.gameId), drafts.games[view.gameId]);
+    if (preview) preview.textContent = previewText(findGame(view.gameId), drafts.games[view.gameId]);
   }
   const spirit = event.target.dataset.spirit;
   if (spirit) drafts.spirit[spirit] = event.target.value;
@@ -1524,6 +1995,13 @@ viewRoot.addEventListener("input", (event) => {
     drafts.pose[todayKey()][pose] = event.target.value;
     const preview = document.querySelector("#pose-preview");
     if (preview) preview.textContent = posePreview(drafts.pose[todayKey()]);
+  }
+});
+
+document.addEventListener("submit", async (event) => {
+  if (event.target.id === "add-game-form") {
+    event.preventDefault();
+    await saveNewGame(event.target);
   }
 });
 
@@ -1754,7 +2232,7 @@ viewRoot.addEventListener("click", async (event) => {
     whoBtn.classList.toggle("is-on", on);
     whoBtn.setAttribute("aria-pressed", on ? "true" : "false");
     const preview = document.querySelector("#rank-preview");
-    if (preview) preview.textContent = previewText(gameById(view.gameId), draft);
+    if (preview) preview.textContent = previewText(findGame(view.gameId), draft);
     return;
   }
   const spice = event.target.closest("[data-spice]");
@@ -1792,6 +2270,54 @@ viewRoot.addEventListener("click", async (event) => {
     publish();
     render();
   }
+  if (event.target.id === "surprise-game") {
+    surpriseGame();
+    return;
+  }
+  if (event.target.id === "add-game-open") {
+    openAddGame();
+    return;
+  }
+  if (event.target.id === "delete-game") {
+    deleteCustomGame();
+  }
+});
+
+document.querySelector("#open-wrapped")?.addEventListener("click", () => launchWrapped(false));
+
+document.querySelector("#finish-cancel")?.addEventListener("click", () => {
+  document.querySelector("#finish-dialog")?.close();
+});
+
+document.querySelector("#finish-confirm")?.addEventListener("click", async () => {
+  if (!(await ensureCaptain())) return;
+  const cup = cupTotals();
+  const spice = spiceTotals();
+  const winnerHouse = winnerHouseOf(state, cup, spice);
+  const at = new Date().toISOString();
+  state.award = { winner: winnerHouse, at };
+  state.finished = { at, by: "captain", winnerHouse };
+  saveState(state);
+  document.querySelector("#finish-dialog")?.close();
+  publish();
+  render();
+  launchWrapped(false);
+});
+
+document.querySelector("#reopen-cancel")?.addEventListener("click", () => {
+  document.querySelector("#reopen-dialog")?.close();
+});
+
+document.querySelector("#reopen-confirm")?.addEventListener("click", async () => {
+  if (!(await ensureCaptain())) return;
+  const finishedAt = state.finished?.at;
+  state.finished = null;
+  if (finishedAt && state.award?.at === finishedAt) state.award = null;
+  saveState(state);
+  document.querySelector("#reopen-dialog")?.close();
+  closeWrapped();
+  publish();
+  render();
 });
 
 const wallHooks = {
@@ -1801,5 +2327,8 @@ const wallHooks = {
   render
 };
 installWall(() => state, wallHooks);
+installDock();
+try { mountSky(); } catch { /* the CSS gradient stays */ }
 
+installSound();
 boot();
