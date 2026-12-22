@@ -1,7 +1,7 @@
 import { teams, games, players, teamById, gameById } from "./house.js?v=15";
-import { rankEntries } from "./score.js";
-import { playerFantasy, standings, mvpOf, cardMeta, squadCost } from "./league.js?v=7";
-import { wallSpice } from "./gallery.js?v=8";
+import { rankEntries } from "./score.js?v=4";
+import { playerFantasy, standings, mvpOf, cardMeta, squadCost } from "./league.js?v=10";
+import { wallSpice } from "./gallery.js?v=12";
 
 export const AWARD_DATE = "26 Dec 2026";
 export const EDITION_TOTAL = 14;

@@ -47,6 +47,7 @@ function out() {
 function vibrate(pattern) {
   try {
     if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      if (navigator.userActivation && !navigator.userActivation.isActive) return;
       navigator.vibrate(pattern);
     }
   } catch { /* iOS / desktop */ }

@@ -1,6 +1,6 @@
 import { players, teamById } from "./house.js?v=16";
 import { finds } from "./finds.js?v=1";
-import { cleanGallery } from "./store.js?v=21";
+import { cleanGallery } from "./store.js?v=26";
 import { savePhoto, loadPhoto } from "./cloud.js?v=4";
 import {
   FILTERS,
@@ -11,7 +11,7 @@ import {
   applyTrackZoom,
   frameSizeForVideo,
   isPortraitViewport
-} from "./ar-filters.js?v=2";
+} from "./ar-filters.js?v=3";
 
 const SHOOTER = "ce-shooter";
 

@@ -13,7 +13,7 @@ The look is **a Caribbean twilight seen through black glass, lit by gold**. Warm
 3. **Houses carry the colour.** The four house colours are the only saturated hues. They tint, label and celebrate; they never become page backgrounds at full strength.
 4. **Material over decoration.** Surfaces are obsidian glass with a real rim of light. No drop-shadow soup, no gradient borders that aren't simulating a bevel.
 5. **Motion is weather.** The sky drifts, lanterns float, the wordmark shimmers once. Interface motion is short and settles; nothing loops in the foreground.
-6. **Zero added weight.** No new fonts, images or libraries. Three.js 0.170 from the CDN is already loaded by the 3D scenes; everything else is CSS, SVG paths and shaders.
+6. **Zero added weight.** No new fonts or images. Three.js 0.170 from the CDN is already loaded by the 3D scenes. Interface springs may load Motion and Ola from jsDelivr, with a silent CSS/native fallback if the CDN is blocked. Everything else is CSS, SVG paths and shaders.
 
 ### Anti-slop checklist
 
@@ -126,10 +126,11 @@ Two `drop-shadow` filters give a 1px engraved lower edge and lift it off photogr
 
 | Moment | Duration | Easing |
 | --- | --- | --- |
-| Tap feedback (scale 0.95–0.96) | 110–140ms | `ease` |
+| Tap feedback (scale 0.97 → 1) | spring | Motion `stiffness: 380, damping: 32, mass: 0.9` |
 | Colour and state changes | 160ms | `ease` |
-| Sheet rise (10px, scale 0.97 → 1) | 220ms | `cubic-bezier(0.16, 1, 0.3, 1)` |
-| Page change | View Transition default (~250ms) | UA |
+| Sheet / dialog open and close | spring | same damped spring, 10–12px settle, no overshoot |
+| Page change | 180ms fade + 6px settle | `cubic-bezier(0.16, 1, 0.3, 1)` |
+| House Cup score roll-up | ~520ms | Ola, or the same damped spring if Ola is unavailable |
 | Header arrival on Home | 900ms | `cubic-bezier(0.16, 1, 0.3, 1)` |
 | Wordmark shimmer (once) | 1.7s + 0.75s delay | `cubic-bezier(0.45, 0, 0.2, 1)` |
 | House tint shift in the sky | ~2s (τ 0.5s) | exponential |
@@ -152,7 +153,7 @@ One fixed, full-screen WebGL canvas (`.sky-gl`, `z-index: -1`) behind the app, d
 
 | Budget | Limit | How it's enforced |
 | --- | --- | --- |
-| Added asset weight | 0 KB of fonts, images and libraries | Shader and CSS only; Three.js is reused from the existing CDN import |
+| Added asset weight | 0 KB of fonts and images | Shader and CSS; Three.js, Motion and Ola load from the CDN, with silent fallbacks |
 | Sky resolution | 0.5× of the effective DPR | `setPixelRatio(min(dpr, 1.5) × 0.5)` |
 | Sky DPR cap | 1.5 | as above |
 | Sky frame rate | 30 fps max | frame skipping in the rAF loop |
@@ -176,4 +177,4 @@ Focus rings are 2px gold with 2px offset.
 
 ## 12. Cache busting
 
-Stylesheets and `js/app.js` carry `?v=` query strings in `index.html`, and modules import siblings with their own `?v=`. Bump the number on any file you change, and on every importer of a changed module.
+Stylesheets and `js/app.js` carry `?v=` query strings in `index.html`, and modules import siblings with their own `?v=`. Bump the number on any file you change, and on every importer of a changed module. `js/motion.js` is the Motion/Ola helper.

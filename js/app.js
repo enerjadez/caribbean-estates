@@ -1,21 +1,22 @@
 import { teams, poses, bounties, games, groups, players, teamById, tagChoices, tagPresets, gameHaystack, gameMatchesTags } from "./house.js?v=18";
 import { wordForDate } from "./words.js";
-import { formatPoints, scoringOf, packScore, draftFromSaved, cupPointsForSaved, gameHasScore, previewLine } from "./score.js?v=3";
-import { loadState, saveState, emptyState, sharedBoard, applyShared, mergeBoards, liveCustomGames, cleanCustomGame, cleanFinished, cleanStarredGames } from "./store.js?v=25";
+import { formatPoints, scoringOf, packScore, draftFromSaved, cupPointsForSaved, gameHasScore, previewLine } from "./score.js?v=4";
+import { loadState, saveState, emptyState, sharedBoard, applyShared, mergeBoards, liveCustomGames, cleanCustomGame, cleanFinished, cleanStarredGames } from "./store.js?v=26";
 import { pullBoard, pushBoard, unlockCaptain, lockCaptain } from "./cloud.js?v=6";
-import { wallHtml, bindWall, installWall, wallSpice } from "./gallery.js?v=11";
+import { wallHtml, bindWall, installWall, wallSpice } from "./gallery.js?v=12";
 import { mountStage, stopStage, toggleStage, stageIsPaused, playGift, stopGift, heroOf } from "./show.js?v=5";
-import { betsHtml, bindBets, finaleHtml, mountFinaleCinema, stopFinaleCinema } from "./bets.js?v=18";
+import { betsHtml, bindBets, finaleHtml, mountFinaleCinema, stopFinaleCinema } from "./bets.js?v=19";
 import { mountTokens, stopTokens, stopPack } from "./tokens.js?v=18";
 import { mountCurtainCloth, stopCurtain } from "./curtain.js?v=2";
-import { isLocked } from "./league.js?v=9";
-import { mountSky, setSkyLead, setSkyCovered } from "./sky.js?v=1";
-import { installDock, syncDock } from "./dock.js?v=1";
-import { installSound, notifyCupLead } from "./sound.js?v=1";
+import { isLocked } from "./league.js?v=10";
+import { mountSky, setSkyLead, setSkyCovered } from "./sky.js?v=2";
+import { installDock, syncDock } from "./dock.js?v=2";
+import { installSound, notifyCupLead } from "./sound.js?v=2";
 import { waxSealHtml, hydrateWaxSeals, stopWaxSeals } from "./wax.js?v=1";
-import { mountSpin } from "./spin.js?v=8";
-import { openWrapped, closeWrapped, wrappedIsOpen, houseAwardsHtml, bindHouseAwards } from "./wrapped.js?v=4";
-import { winnerHouseOf } from "./awards.js?v=3";
+import { mountSpin } from "./spin.js?v=9";
+import { openWrapped, closeWrapped, wrappedIsOpen, houseAwardsHtml, bindHouseAwards } from "./wrapped.js?v=5";
+import { winnerHouseOf } from "./awards.js?v=4";
+import { installMotion, enterPanel, rememberScores, rollScores, closeDialogInstant, reducedMotion } from "./motion.js?v=1";
 
 const QUESTS_LOCKED = true;
 const view = { page: "home", gameId: null, group: "All", query: "", tags: [], night: false, preset: "all", voter: null, reading: null, poster: "", letterDraft: "", letterStatus: "", dropping: false, addTags: [], addCustomTag: "", addStatus: "", jackpotId: null, expandedId: null, moreTags: false, starred: false, saveStatus: "" };
@@ -302,9 +303,10 @@ function houseHtml() {
 
   const engraved = ordered.map((team) => {
     const points = bestCup === 0 ? "" : formatPoints(cup[team.id]);
-    const sp = spice[team.id] > 0 ? `${formatPoints(spice[team.id])} spice` : "";
-    const meta = [points ? `${points} cup` : "", sp].filter(Boolean).join("   ");
-    return `<li style="--c:${team.colour}">${waxSealHtml(team.id, { mode: "svg", interactive: false, className: "engraved-wax" })}<span>${esc(team.name)}</span>${meta ? `<strong>${esc(meta)}</strong>` : `<span>Waiting</span>`}</li>`;
+    const cupBit = points ? `<span data-roll="cup-${team.id}" data-roll-value="${cup[team.id]}">${esc(points)}</span> cup` : "";
+    const spiceBit = spice[team.id] > 0 ? `<span data-roll="spice-${team.id}" data-roll-value="${spice[team.id]}">${esc(formatPoints(spice[team.id]))}</span> spice` : "";
+    const meta = [cupBit, spiceBit].filter(Boolean).join(" · ");
+    return `<li style="--c:${team.colour}">${waxSealHtml(team.id, { mode: "svg", interactive: false, className: "engraved-wax" })}<span>${esc(team.name)}</span>${meta ? `<strong>${meta}</strong>` : `<span>Waiting</span>`}</li>`;
   }).join("");
 
   const cards = ordered.map((team, idx) => {
@@ -333,7 +335,7 @@ function houseHtml() {
               <h3>${esc(team.name)}</h3>
               ${ribbon ? `<p class="ribbon">${ribbon}</p>` : ""}
             </hgroup>
-            ${cup[team.id] > 0 || spice[team.id] > 0 ? `<p class="scoreline"><b>${formatPoints(cup[team.id])}</b> cup · ${formatPoints(spice[team.id])} spice</p>` : ""}
+            ${cup[team.id] > 0 || spice[team.id] > 0 ? `<p class="scoreline"><b data-roll="cup-${team.id}" data-roll-value="${cup[team.id]}">${formatPoints(cup[team.id])}</b> cup · <span data-roll="spice-${team.id}" data-roll-value="${spice[team.id]}">${formatPoints(spice[team.id])}</span> spice</p>` : ""}
             <ol class="roster">${team.players.map((player) => `<li>${esc(player.name)}</li>`).join("")}</ol>
             ${download}
           </div>
@@ -454,7 +456,8 @@ function leadersHtml() {
   const best = cup[ordered[0].id];
   return `<ol class="leaders">${ordered.map((team) => {
     const holding = best > 0 && cup[team.id] === best && spice[team.id] === spice[ordered[0].id];
-    return `<li class="${holding ? "is-lead" : ""}" style="--c:${team.colour}"><b>${esc(team.name)}</b><span>${best > 0 ? formatPoints(cup[team.id]) : "—"}</span></li>`;
+    const blank = best > 0 ? "" : ` data-roll-blank="1"`;
+    return `<li class="${holding ? "is-lead" : ""}" style="--c:${team.colour}"><b>${esc(team.name)}</b><span data-roll="cup-${team.id}" data-roll-value="${cup[team.id]}"${blank}>${best > 0 ? formatPoints(cup[team.id]) : "—"}</span></li>`;
   }).join("")}</ol>`;
 }
 
@@ -813,7 +816,11 @@ function gameHtml(id) {
         <button class="ghost" type="button" id="clear-game">Undo result</button>
       </div>
       <p class="hint" id="save-status" role="status">${esc(view.saveStatus || "")}</p>
-    </form>`;
+    </form>
+    <section class="game-cup" aria-label="House Cup standings">
+      <h3>House Cup</h3>
+      ${leadersHtml()}
+    </section>`;
 }
 
 function questsHtml() {
@@ -1042,7 +1049,13 @@ function maybeLaunchWrapped() {
   launchWrapped(false);
 }
 
+let lastPaintedPage = "";
+let lastPaintedGame = null;
+
 function render() {
+  const pageKey = `${view.page}:${view.gameId || ""}`;
+  const pageChanged = painted && pageKey !== `${lastPaintedPage}:${lastPaintedGame || ""}`;
+  rememberScores(cupTotals(), spiceTotals());
   const paint = () => {
     for (const url of mediaUrls) URL.revokeObjectURL(url);
     mediaUrls = [];
@@ -1063,6 +1076,7 @@ function render() {
     else if (view.page === "bets") viewRoot.innerHTML = dock + betsHtml(state, cupTotals(), spiceTotals(), esc);
     else if (view.page === "wall") viewRoot.innerHTML = dock + wallHtml(state, esc);
     else viewRoot.innerHTML = dock + gameHtml(view.gameId);
+    if (pageChanged && !reducedMotion()) viewRoot.style.opacity = "0";
     const current = view.page === "game" ? "games" : view.page;
     document.querySelectorAll("nav [data-tab], #more-sheet [data-tab]").forEach((button) => {
       const on = button.dataset.tab === current;
@@ -1102,20 +1116,11 @@ function render() {
       });
     });
     if (document.querySelector("#award-dialog")?.open) fillAwardRecap();
+    rollScores(viewRoot);
+    lastPaintedPage = view.page;
+    lastPaintedGame = view.gameId;
+    if (pageChanged && !reducedMotion()) enterPanel(viewRoot);
   };
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (painted && !reduce && document.startViewTransition) {
-    try {
-      const transition = document.startViewTransition(paint);
-      transition?.finished?.catch(() => {});
-      transition?.ready?.catch(() => {});
-      transition?.updateCallbackDone?.catch(() => {});
-      return;
-    } catch {
-      paint();
-      return;
-    }
-  }
   paint();
   painted = true;
 }
@@ -1519,7 +1524,7 @@ function highlightJackpot() {
 function jumpToSpunGame(id) {
   const game = findGame(id);
   if (!game) return;
-  document.querySelector("#spin-dialog")?.close();
+  closeDialogInstant(document.querySelector("#spin-dialog"));
   const visible = filteredGames().some((item) => item.id === id);
   if (!visible) {
     view.group = "All";
@@ -1876,7 +1881,7 @@ function fillAwardRecap() {
 
 function openAwardRecap() {
   const pick = document.querySelector("#award-pick");
-  if (pick?.open) pick.close();
+  if (pick?.open) closeDialogInstant(pick);
   fillAwardRecap();
   const dialog = document.querySelector("#award-dialog");
   if (currentAward() && dialog && !dialog.open) dialog.showModal();
@@ -1893,7 +1898,7 @@ function openAwardPick() {
     button.style.setProperty("--ink", team.ink);
     button.textContent = team.name;
     button.addEventListener("click", () => {
-      document.querySelector("#award-pick")?.close();
+      closeDialogInstant(document.querySelector("#award-pick"));
       state.award = { winner: team.id, at: new Date().toISOString() };
       saveState(state);
       publish();
@@ -2236,7 +2241,9 @@ viewRoot.addEventListener("submit", async (event) => {
     render();
     const saved = await publish();
     view.saveStatus = saved ? "Saved. Every phone on this link can see it." : "Saved on this phone. The shared link did not update.";
-    render();
+    const status = document.querySelector("#save-status");
+    if (status) status.textContent = view.saveStatus;
+    else render();
     return;
   }
   if (form.id === "spirit-form") {
@@ -2561,7 +2568,7 @@ document.querySelector("#finish-confirm")?.addEventListener("click", async () =>
   state.award = { winner: winnerHouse, at };
   state.finished = { at, by: "captain", winnerHouse };
   saveState(state);
-  document.querySelector("#finish-dialog")?.close();
+  closeDialogInstant(document.querySelector("#finish-dialog"));
   publish();
   render();
   launchWrapped(false);
@@ -2590,6 +2597,7 @@ const wallHooks = {
   render
 };
 installWall(() => state, wallHooks);
+installMotion();
 installDock();
 try { mountSky(); } catch { /* the CSS gradient stays */ }
 

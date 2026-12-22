@@ -1,3 +1,5 @@
+import { closeMoreSheet, openMoreSheet } from "./motion.js?v=1";
+
 const EXTRA = new Set(["games", "quests", "wall"]);
 
 const more = document.querySelector("#nav-more");
@@ -5,12 +7,14 @@ const sheet = document.querySelector("#more-sheet");
 
 function setOpen(open) {
   if (!more || !sheet) return;
-  sheet.hidden = !open;
   more.setAttribute("aria-expanded", open ? "true" : "false");
   more.classList.toggle("is-open", open);
+  if (open) openMoreSheet(sheet);
+  else closeMoreSheet(sheet);
 }
 
 export function closeMore() {
+  if (!sheet || (sheet.hidden && more?.getAttribute("aria-expanded") !== "true")) return;
   setOpen(false);
 }
 

@@ -66,6 +66,8 @@
   margin-top: 8px;
 }
 
+.game-cup { margin-top: 22px; }
+
 .score-mode {
   margin: 0;
   color: var(--muted);
