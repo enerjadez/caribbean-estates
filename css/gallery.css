@@ -27,7 +27,7 @@ body.at-wall .wrap {
 
 .wall-note {
   margin: 0 0 10px;
-  color: var(--gold);
+  color: var(--muted);
 }
 
 .finds {
@@ -65,8 +65,12 @@ body.at-wall .wrap {
 
 .wall-empty {
   margin: 28px 0 0;
+  padding: 28px 20px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--obsidian, rgba(6, 10, 11, 0.88));
   font-family: Fraunces, Georgia, serif;
-  font-size: 28px;
+  font-size: 26px;
   letter-spacing: -0.03em;
   line-height: 1.15;
 }
@@ -123,7 +127,8 @@ body.at-wall .wrap {
   text-transform: uppercase;
   color: #1a1404;
   background: var(--gold);
-  padding: 2px 6px;
+  padding: 3px 7px;
+  border-radius: 999px;
 }
 
 @media (min-width: 800px) {
@@ -335,7 +340,7 @@ body.at-wall .wrap {
 
 .wall-filter[aria-pressed="true"] i {
   border-color: var(--gold);
-  box-shadow: 0 0 0 3px rgba(226, 180, 58, 0.95), 0 0 18px rgba(226, 180, 58, 0.55);
+  box-shadow: 0 0 0 1px rgba(226, 180, 58, 0.7);
 }
 
 .wall-fx button[aria-pressed="true"] {

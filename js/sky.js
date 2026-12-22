@@ -44,8 +44,8 @@ const fragmentShader = /* glsl */ `
     if (r > density) return 0.0;
     vec2 off = vec2(hash(id + 3.1), hash(id + 7.7)) - 0.5;
     float d = length(f - off * 0.6);
-    float twinkle = 0.55 + 0.45 * sin(t * (0.6 + hash(id + 1.3) * 2.2) + r * 40.0);
-    return smoothstep(size, 0.0, d) * twinkle * (0.35 + 0.65 * hash(id + 9.2));
+    float twinkle = 0.72 + 0.22 * sin(t * (0.35 + hash(id + 1.3) * 1.1) + r * 40.0);
+    return smoothstep(size, 0.0, d) * twinkle * (0.28 + 0.42 * hash(id + 9.2));
   }
 
   void main() {
@@ -59,15 +59,15 @@ const fragmentShader = /* glsl */ `
     vec3 midSky = vec3(0.028, 0.062, 0.098);
     vec3 dusk = vec3(0.19, 0.10, 0.12);
     vec3 col = mix(midSky, zenith, smoothstep(0.0, 0.85, y));
-    col = mix(col, dusk, pow(1.0 - y, 7.0) * 0.6);
-    col += uLantern * pow(1.0 - y, 12.0) * 0.05;
+    col = mix(col, dusk, pow(1.0 - y, 7.0) * 0.42);
+    col += uLantern * pow(1.0 - y, 12.0) * 0.03;
 
     vec2 moon = vec2(aspect * mix(0.72, 0.78, step(1.0, aspect)), horizon + 0.13);
     float md = length(c - moon);
     float mr = 0.032;
 
-    float stars = starLayer(gl_FragCoord.xy, 6.0, 0.06, 0.22, uTime) * 0.55
-                + starLayer(gl_FragCoord.xy + 37.0, 17.0, 0.07, 0.12, uTime * 0.8) * 1.0;
+    float stars = starLayer(gl_FragCoord.xy, 7.0, 0.034, 0.18, uTime) * 0.38
+                + starLayer(gl_FragCoord.xy + 37.0, 19.0, 0.038, 0.10, uTime * 0.55) * 0.62;
     stars *= smoothstep(0.02, 0.4, y) * smoothstep(mr * 1.6, mr * 5.0, md);
     col += vec3(0.86, 0.90, 1.0) * stars;
 
@@ -75,47 +75,47 @@ const fragmentShader = /* glsl */ `
     float disc = smoothstep(mr, mr - 0.0035, md);
     float mare = vnoise((c - moon) * 70.0) * 0.18 + vnoise((c - moon) * 22.0) * 0.12;
     col = mix(col, moonCol * (0.92 - mare), disc);
-    col += moonCol * (exp(-md * 16.0) * 0.16 + exp(-md * 55.0) * 0.22) * (1.0 - disc);
+    col += moonCol * (exp(-md * 18.0) * 0.11 + exp(-md * 58.0) * 0.16) * (1.0 - disc);
 
     if (p.y < horizon) {
       float t = (horizon - p.y) / horizon;
       vec3 sea = mix(vec3(0.020, 0.055, 0.065), vec3(0.004, 0.016, 0.020), pow(t, 0.7));
       sea = mix(sea, uWater * 0.3, 0.22 * (1.0 - t * 0.7));
       float z = 1.0 / (horizon - p.y + 0.012);
-      vec2 wp = vec2((c.x - moon.x) * z * 0.55, z * 0.8 + uTime * 0.32);
-      float w = vnoise(wp * vec2(3.0, 1.0)) * 0.6 + vnoise(wp * vec2(7.0, 2.3) - uTime * 0.21) * 0.4;
-      float glint = smoothstep(0.6, 0.92, w);
+      vec2 wp = vec2((c.x - moon.x) * z * 0.55, z * 0.8 + uTime * 0.18);
+      float w = vnoise(wp * vec2(3.0, 1.0)) * 0.6 + vnoise(wp * vec2(7.0, 2.3) - uTime * 0.12) * 0.4;
+      float glint = smoothstep(0.64, 0.94, w);
       float column = exp(-pow((c.x - moon.x) / (0.035 + t * 0.22), 2.0));
-      sea += moonCol * glint * column * 0.5;
-      sea += mix(uWater, moonCol, 0.25) * glint * 0.1 * (1.0 - t * 0.6);
+      sea += moonCol * glint * column * 0.32;
+      sea += mix(uWater, moonCol, 0.25) * glint * 0.06 * (1.0 - t * 0.6);
       sea += dusk * 0.25 * pow(1.0 - t, 10.0);
       col = mix(col, sea, smoothstep(0.0, 0.004, horizon - p.y));
     }
 
     vec3 lanternCol = mix(uLantern, vec3(1.0, 0.72, 0.38), 0.3);
-    for (int i = 0; i < 9; i++) {
+    for (int i = 0; i < 5; i++) {
       float fi = float(i);
-      float speed = 0.006 + hash1(fi + 3.0) * 0.01;
+      float speed = 0.0035 + hash1(fi + 3.0) * 0.005;
       float ly = mix(horizon - 0.06, 1.08, fract(hash1(fi + 7.0) + uTime * speed));
-      float lx = hash1(fi) * aspect + sin(uTime * 0.25 + fi * 1.7) * 0.025;
-      float r = 0.018 + hash1(fi + 11.0) * 0.032;
+      float lx = hash1(fi) * aspect + sin(uTime * 0.12 + fi * 1.7) * 0.016;
+      float r = 0.014 + hash1(fi + 11.0) * 0.018;
       float d = length(c - vec2(lx, ly));
       float body = smoothstep(r, r * 0.55, d);
       float rim = smoothstep(r, r * 0.85, d) - smoothstep(r * 0.85, r * 0.7, d);
-      float fade = smoothstep(1.08, 0.75, ly) * smoothstep(horizon - 0.06, horizon + 0.06, ly);
-      col += lanternCol * (body * 0.12 + rim * 0.06 + exp(-d * 30.0) * 0.035) * fade;
+      float fade = smoothstep(1.08, 0.78, ly) * smoothstep(horizon - 0.06, horizon + 0.08, ly);
+      col += lanternCol * (body * 0.055 + rim * 0.028 + exp(-d * 34.0) * 0.016) * fade;
     }
 
-    for (int i = 0; i < 14; i++) {
+    for (int i = 0; i < 6; i++) {
       float fi = float(i) + 20.0;
-      vec2 home = vec2(hash1(fi) * aspect, horizon + 0.02 + hash1(fi + 5.0) * 0.42);
-      vec2 drift = vec2(sin(uTime * (0.21 + hash1(fi + 2.0) * 0.2) + fi), cos(uTime * (0.17 + hash1(fi + 4.0) * 0.2) + fi * 1.3)) * 0.04;
+      vec2 home = vec2(hash1(fi) * aspect, horizon + 0.04 + hash1(fi + 5.0) * 0.34);
+      vec2 drift = vec2(sin(uTime * (0.11 + hash1(fi + 2.0) * 0.1) + fi), cos(uTime * (0.09 + hash1(fi + 4.0) * 0.1) + fi * 1.3)) * 0.022;
       float d = length(c - home - drift);
-      float flicker = pow(0.5 + 0.5 * sin(uTime * (1.1 + hash1(fi + 8.0) * 1.6) + fi * 3.1), 3.0);
-      col += lanternCol * (smoothstep(0.004, 0.0, d) * 0.6 + exp(-d * 140.0) * 0.28) * flicker;
+      float flicker = 0.42 + 0.28 * pow(0.5 + 0.5 * sin(uTime * (0.45 + hash1(fi + 8.0) * 0.55) + fi * 3.1), 2.0);
+      col += lanternCol * (smoothstep(0.0032, 0.0, d) * 0.28 + exp(-d * 160.0) * 0.10) * flicker;
     }
 
-    col *= 1.0 - 0.28 * pow(length(p - vec2(0.5, 0.55)), 2.0);
+    col *= 1.0 - 0.34 * pow(length(p - vec2(0.5, 0.55)), 2.0);
     col += (hash(gl_FragCoord.xy + fract(uTime)) - 0.5) / 255.0;
     gl_FragColor = vec4(col, 1.0);
   }

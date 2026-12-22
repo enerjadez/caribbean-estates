@@ -65,15 +65,12 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
 .coin-tray,
 .squad-power {
   padding: 12px 13px 13px;
-  border-radius: 20px;
-  border: 1px solid rgba(226, 180, 58, 0.32);
+  border-radius: 16px;
+  border: 1px solid var(--line, rgba(233, 246, 238, 0.10));
   position: relative;
-  background:
-    linear-gradient(160deg, rgba(92, 58, 28, 0.42), rgba(18, 28, 20, 0.94) 46%, rgba(8, 18, 14, 0.96));
-  box-shadow:
-    inset 0 1px 0 rgba(255, 236, 186, 0.16),
-    inset 0 -10px 18px rgba(0, 0, 0, 0.28),
-    0 12px 28px rgba(0, 0, 0, 0.32);}
+  background: var(--obsidian, rgba(6, 10, 11, 0.88));
+  box-shadow: inset 0 1px 0 rgba(255, 236, 186, 0.08);
+}
 
 .draft-label {
   display: block;
@@ -163,8 +160,7 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
 }
 
 .fan-chip-wrap[data-rarity="ultra"] {
-  border-color: rgba(244, 208, 114, 0.68);
-  box-shadow: 0 0 14px rgba(244, 208, 114, 0.18);
+  border-color: rgba(244, 208, 114, 0.48);
 }
 
 .fan-chip-wrap[data-rarity="s"] {
@@ -176,8 +172,7 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
 }
 
 .fan-chip-wrap[data-rarity="elder"] {
-  border-color: rgba(240, 200, 92, 0.82);
-  box-shadow: 0 0 16px rgba(226, 180, 58, 0.38);
+  border-color: rgba(240, 200, 92, 0.55);
 }
 
 .fan-chip-wrap[data-rarity="rare"] {
@@ -234,8 +229,7 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
 
 .power-hi[data-rarity="elder"] {
   color: #2a1c04;
-  background: linear-gradient(180deg, #fff1b8, #d4a02a 70%, #8a5e12);
-  box-shadow: 0 0 10px rgba(226, 180, 58, 0.35);
+  background: #e2b43a;
 }
 
 .power-hi[data-rarity="wild"] {
@@ -282,18 +276,14 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
   position: relative;
   overflow: hidden;
   padding: 18px 14px 16px;
-  border-radius: 28px;
-  border: 10px solid #3a2414;
+  border-radius: 20px;
+  border: 1px solid rgba(226, 180, 58, 0.22);
   background:
-    radial-gradient(ellipse at 50% 8%, rgba(255, 214, 140, 0.22), transparent 42%),
-    radial-gradient(ellipse at 50% 120%, rgba(0, 0, 0, 0.38), transparent 46%),
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.015) 0 2px, transparent 2px 7px),
-    linear-gradient(180deg, #1a4a34 0%, #0e2c20 48%, #0a2218 100%);
+    radial-gradient(ellipse at 50% 0%, rgba(226, 180, 58, 0.06), transparent 46%),
+    linear-gradient(180deg, #10241c 0%, #0b1a14 100%);
   box-shadow:
-    inset 0 0 0 2px #c9a24a,
-    inset 0 0 0 5px #6a431c,
-    inset 0 18px 40px rgba(255, 214, 140, 0.08),
-    0 22px 48px rgba(0, 0, 0, 0.48);
+    inset 0 1px 0 rgba(255, 236, 186, 0.08),
+    0 16px 32px rgba(0, 0, 0, 0.28);
 }
 
 .playmat-spot {
@@ -301,23 +291,18 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(ellipse at 50% -8%, rgba(255, 232, 176, 0.28), transparent 46%),
-    radial-gradient(ellipse at 50% 70%, transparent 40%, rgba(0, 0, 0, 0.28) 100%);
+    radial-gradient(ellipse at 50% -8%, rgba(255, 232, 176, 0.10), transparent 48%),
+    radial-gradient(ellipse at 50% 70%, transparent 42%, rgba(0, 0, 0, 0.22) 100%);
 }
 
 .brass-corner {
   position: absolute;
-  width: 28px;
-  height: 28px;
+  width: 18px;
+  height: 18px;
   z-index: 2;
   pointer-events: none;
-  border: 2px solid #e2b43a;
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 236, 186, 0.45),
-    0 0 8px rgba(226, 180, 58, 0.28);
-  background:
-    linear-gradient(135deg, rgba(255, 236, 186, 0.35), transparent 55%),
-    #8a6230;
+  border: 1px solid rgba(226, 180, 58, 0.45);
+  background: transparent;
 }
 
 .brass-corner.is-tl { top: 8px; left: 8px; border-right: 0; border-bottom: 0; border-radius: 8px 0 0 0; }
@@ -373,13 +358,11 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
   gap: 4px;
   padding: 8px;
   text-align: center;
-  color: rgba(244, 234, 210, 0.55);
-  background:
-    radial-gradient(ellipse at 50% 40%, rgba(0, 0, 0, 0.18), rgba(4, 12, 9, 0.55));
+  color: rgba(244, 234, 210, 0.62);
+  background: rgba(4, 12, 9, 0.55);
   box-shadow:
-    inset 0 0 0 2px rgba(201, 162, 74, 0.55),
-    inset 0 0 0 5px rgba(90, 52, 20, 0.7),
-    inset 0 10px 18px rgba(0, 0, 0, 0.35);
+    inset 0 0 0 1px rgba(226, 180, 58, 0.28),
+    inset 0 8px 16px rgba(0, 0, 0, 0.28);
 }
 
 .socket-empty,
@@ -396,9 +379,8 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
 
 .table-socket.is-wild .socket-well {
   box-shadow:
-    inset 0 0 0 2px rgba(126, 227, 195, 0.35),
-    inset 0 0 0 5px rgba(90, 52, 20, 0.7),
-    inset 0 10px 18px rgba(0, 0, 0, 0.35);
+    inset 0 0 0 1px rgba(126, 227, 195, 0.32),
+    inset 0 8px 16px rgba(0, 0, 0, 0.28);
 }
 
 .table-socket.is-locked {
@@ -413,44 +395,28 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
 
 .table-socket.is-filled .socket-card {
   box-shadow:
-    0 0 0 2px rgba(201, 162, 74, 0.85),
-    0 0 0 5px rgba(74, 44, 18, 0.9),
-    0 10px 18px rgba(0, 0, 0, 0.38);
+    0 0 0 1px rgba(226, 180, 58, 0.55),
+    0 8px 16px rgba(0, 0, 0, 0.28);
 }
 
 .table-socket[data-rarity="ultra"] .socket-card {
-  box-shadow:
-    0 0 0 2px #f7d978,
-    0 0 16px rgba(240, 163, 194, 0.45),
-    0 0 0 5px rgba(74, 44, 18, 0.9);
+  box-shadow: 0 0 0 1px #f7d978, 0 8px 16px rgba(0, 0, 0, 0.28);
 }
 
 .table-socket[data-rarity="elder"] .socket-card {
-  box-shadow:
-    0 0 0 2px #f0d27a,
-    0 0 14px rgba(226, 180, 58, 0.5),
-    0 0 0 5px rgba(74, 44, 18, 0.9);
+  box-shadow: 0 0 0 1px #f0d27a, 0 8px 16px rgba(0, 0, 0, 0.28);
 }
 
 .table-socket[data-rarity="s"] .socket-card {
-  box-shadow:
-    0 0 0 2px #e6b843,
-    0 0 12px rgba(226, 180, 58, 0.34),
-    0 0 0 5px rgba(74, 44, 18, 0.9);
+  box-shadow: 0 0 0 1px #e6b843, 0 8px 16px rgba(0, 0, 0, 0.28);
 }
 
 .table-socket[data-rarity="rare"] .socket-card {
-  box-shadow:
-    0 0 0 2px #9fd4ec,
-    0 0 10px rgba(159, 212, 236, 0.28),
-    0 0 0 5px rgba(74, 44, 18, 0.9);
+  box-shadow: 0 0 0 1px #9fd4ec, 0 8px 16px rgba(0, 0, 0, 0.28);
 }
 
 .table-socket[data-rarity="wild"] .socket-card {
-  box-shadow:
-    0 0 0 2px #7ee3c3,
-    0 0 12px rgba(31, 154, 144, 0.4),
-    0 0 0 5px rgba(74, 44, 18, 0.9);
+  box-shadow: 0 0 0 1px #7ee3c3, 0 8px 16px rgba(0, 0, 0, 0.28);
 }
 
 .table-socket.is-swoop .socket-card {
@@ -618,7 +584,7 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
 
 @keyframes wild-shimmer {
   0% { filter: brightness(0.8); box-shadow: inset 0 0 0 2px rgba(126, 227, 195, 0.2); }
-  45% { filter: brightness(1.25); box-shadow: 0 0 22px rgba(126, 227, 195, 0.55), inset 0 0 0 2px #7ee3c3; }
+  45% { filter: brightness(1.08); box-shadow: inset 0 0 0 1px #7ee3c3; }
   100% { filter: none; }
 }
 .felt-actions {
@@ -653,10 +619,9 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
   align-items: center;
   margin: 10px 0 22px;
   padding: 13px 16px;
-  border-radius: 18px;
-  border: 1px solid rgba(226, 180, 58, 0.28);
-  background:
-    linear-gradient(135deg, rgba(226, 180, 58, 0.12), rgba(10, 26, 20, 0.92));
+  border-radius: 16px;
+  border: 1px solid var(--line, rgba(233, 246, 238, 0.10));
+  background: var(--obsidian, rgba(6, 10, 11, 0.88));
   color: #f4ead2;
 }
 
@@ -696,11 +661,9 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
   gap: 14px;
   margin-bottom: 10px;
   padding: 12px 14px;
-  border-radius: 20px;
-  border: 1px solid color-mix(in srgb, var(--seal-c, var(--gold)) 36%, rgba(244, 234, 210, 0.14));
-  background:
-    radial-gradient(ellipse 80% 90% at 96% 50%, color-mix(in srgb, var(--seal-c, var(--gold)) 18%, transparent), transparent 72%),
-    rgba(9, 24, 18, 0.84);
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--seal-c, var(--gold)) 28%, rgba(244, 234, 210, 0.12));
+  background: var(--obsidian, rgba(6, 10, 11, 0.88));
 }
 
 .locked-banner-copy {
@@ -747,8 +710,8 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
   margin: 8px 0 20px;
   padding: 16px;
   border-radius: 18px;
-  border: 1px dashed rgba(244, 234, 210, 0.18);
-  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--line, rgba(233, 246, 238, 0.10));
+  background: var(--obsidian, rgba(6, 10, 11, 0.88));
   color: var(--muted);
   line-height: 1.45;
 }.hand-stage {
@@ -850,9 +813,8 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
 
 .rarity-badge[data-rarity="elder"] {
   color: #2a1c04;
-  background: linear-gradient(180deg, #fff1b8, #d4a02a 72%, #8a5e12);
+  background: #e2b43a;
   border-color: #f0d27a;
-  box-shadow: 0 0 10px rgba(226, 180, 58, 0.4);
 }
 
 .rarity-badge[data-rarity="s"] {
@@ -917,11 +879,9 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
 
 .binder {
   padding: 14px 12px 8px;
-  border-radius: 24px;
-  border: 1px solid rgba(226, 180, 58, 0.22);
-  background:
-    linear-gradient(180deg, rgba(74, 46, 22, 0.28), rgba(8, 20, 15, 0.55));
-  box-shadow: inset 0 1px 0 rgba(255, 236, 186, 0.08);
+  border-radius: 18px;
+  border: 1px solid var(--line, rgba(233, 246, 238, 0.10));
+  background: var(--obsidian, rgba(6, 10, 11, 0.88));
 }
 
 .showcase-bar {
@@ -932,8 +892,8 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
   margin: 10px 0 12px;
   padding: 8px;
   border-radius: 16px;
-  border: 1px solid rgba(226, 180, 58, 0.28);
-  background: rgba(8, 20, 15, 0.78);
+  border: 1px solid var(--line, rgba(233, 246, 238, 0.10));
+  background: var(--obsidian, rgba(6, 10, 11, 0.88));
 }
 
 .showcase-bar.is-idle {
@@ -982,20 +942,20 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
   min-height: 44px;
   padding: 0 12px;
   border-radius: 999px;
-  border: 1px solid rgba(226, 180, 58, 0.55);
-  background:
-    linear-gradient(180deg, rgba(255, 236, 186, 0.16), rgba(226, 180, 58, 0.12));
-  color: #fff6dc;
+  border: 1px solid var(--hairline, rgba(244, 234, 210, 0.16));
+  background: rgba(6, 10, 11, 0.55);
+  color: var(--ink, #eef6f0);
   font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  font-weight: 600;
+  letter-spacing: 0.01em;
   cursor: pointer;
   white-space: nowrap;
 }
 
 .inspect-3d:hover,
 .inspect-3d:active {
-  background: rgba(226, 180, 58, 0.28);
+  background: rgba(226, 180, 58, 0.12);
+  border-color: rgba(226, 180, 58, 0.32);
 }
 
 .binder-filters {
@@ -1127,15 +1087,15 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
 
 .market-item.is-picked .table-card-slot {
   border-radius: 16px;
-  box-shadow: 0 0 0 2px var(--gold), 0 10px 24px rgba(226, 180, 58, 0.24);
+  box-shadow: 0 0 0 1px var(--gold);
 }
 
 .market-item[data-rarity="ultra"] .table-card-slot {
-  box-shadow: 0 0 0 1px rgba(247, 217, 120, 0.7), 0 0 16px rgba(240, 163, 194, 0.28);
+  box-shadow: 0 0 0 1px rgba(247, 217, 120, 0.45);
 }
 
 .market-item[data-rarity="elder"] .table-card-slot {
-  box-shadow: 0 0 0 1px rgba(240, 210, 122, 0.8), 0 0 14px rgba(226, 180, 58, 0.32);
+  box-shadow: 0 0 0 1px rgba(240, 210, 122, 0.5);
 }
 
 .table-card-slot {
@@ -1233,10 +1193,9 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
 
 .deck-row {
   padding: 12px 13px 13px;
-  border-radius: 20px;
-  border: 1px solid rgba(226, 180, 58, 0.22);
-  background:
-    linear-gradient(180deg, rgba(244, 234, 210, 0.055), rgba(8, 22, 16, 0.9));
+  border-radius: 16px;
+  border: 1px solid var(--line, rgba(233, 246, 238, 0.10));
+  background: var(--obsidian, rgba(6, 10, 11, 0.88));
   display: grid;
   gap: 10px;
 }
@@ -1378,24 +1337,18 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
 
 .deck-card[data-rarity="ultra"] {
   border-color: #f7d978;
-  box-shadow: 0 0 0 1px rgba(247, 217, 120, 0.6), 0 0 14px rgba(240, 160, 210, 0.35);
 }
 
 .deck-card[data-rarity="s"] {
   border-color: #e6b843;
-  box-shadow: 0 0 12px rgba(226, 180, 58, 0.34);
 }
 
 .deck-card[data-rarity="rare"] {
   border-color: #7ddeb0;
-  box-shadow: 0 0 12px rgba(61, 190, 134, 0.32);
 }
 
 .deck-card[data-rarity="elder"] {
   border-color: #f0c85c;
-  box-shadow:
-    0 0 0 1px rgba(240, 200, 92, 0.7),
-    0 0 18px rgba(226, 180, 58, 0.48);
 }
 
 .deck-card[data-rarity="common"] {
@@ -1403,7 +1356,6 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
 
 .deck-card[data-rarity="wild"] {
   border-color: var(--c, var(--gold));
-  box-shadow: 0 0 9px color-mix(in srgb, var(--c, var(--gold)) 42%, transparent);
 }
 
 .deck-waiting {
@@ -1542,10 +1494,9 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
   list-style: none;
   margin: 8px 0 18px;
   padding: 6px 16px;
-  border-radius: 20px;
-  border: 1px solid rgba(226, 180, 58, 0.22);
-  background:
-    linear-gradient(180deg, rgba(244, 234, 210, 0.06), rgba(9, 24, 18, 0.88));
+  border-radius: 16px;
+  border: 1px solid var(--line, rgba(233, 246, 238, 0.10));
+  background: var(--obsidian, rgba(6, 10, 11, 0.88));
   color: #f4ead2;
 }
 
@@ -1588,9 +1539,9 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
 
 .sit-drawer {
   margin-top: 22px;
-  border-radius: 20px;
-  border: 1px solid rgba(226, 180, 58, 0.34);
-  background: rgba(12, 30, 23, 0.9);
+  border-radius: 16px;
+  border: 1px solid var(--line, rgba(233, 246, 238, 0.10));
+  background: var(--obsidian, rgba(6, 10, 11, 0.88));
   padding: 2px 16px;
 }
 
@@ -1885,20 +1836,18 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
   margin-inline: auto;
   text-align: center;
   padding: 12px 14px 12px;
-  border-radius: 20px;
-  border: 1px solid rgba(226, 180, 58, 0.22);
-  background:
-    linear-gradient(180deg, rgba(226, 180, 58, 0.08), rgba(7, 21, 16, 0.9));
+  border-radius: 16px;
+  border: 1px solid rgba(244, 234, 210, 0.14);
+  background: rgba(7, 12, 11, 0.92);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   pointer-events: auto;
-  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.34);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
   transition: opacity 180ms ease, background-color 180ms ease;
 }
 
 .card-loupe[data-rarity="elder"] .loupe-info {
-  border-color: rgba(240, 200, 92, 0.5);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4), 0 0 24px rgba(226, 180, 58, 0.18);
+  border-color: rgba(240, 200, 92, 0.36);
 }
 
 .card-loupe[data-rarity="elder"] .loupe-sub {
@@ -2069,7 +2018,6 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
 .finale-steps li.is-active {
   width: 34px;
   background: var(--win-c);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--win-c) 65%, transparent);
 }
 
 .finale-bar-actions {
@@ -2490,7 +2438,7 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
   width: 56px;
   height: 56px;
   border-radius: 50%;
-  border: 1.5px dashed rgba(226, 180, 58, 0.45);
+  border: 1px solid rgba(226, 180, 58, 0.28);
   background: rgba(226, 180, 58, 0.08);
   display: grid;
   place-items: center;
@@ -2730,7 +2678,7 @@ body:has(.card-loupe:not([hidden])) .more-sheet {
   .pack-stage.is-ceremony .pack-stage-slot { height: 248px; }
   .deck-fan-snap,
   .deck-fan-live { height: 168px; }  .market-item { flex: 0 0 162px; }
-  .playmat { padding: 16px 10px 12px; border-width: 8px; }
+  .playmat { padding: 16px 10px 12px; }
   .purse-coin b { font-size: 10px; }
 }
 
