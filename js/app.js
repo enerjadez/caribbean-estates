@@ -1,24 +1,25 @@
-import { teams, poses, bounties, games, groups, players, teamById, tagChoices, tagPresets, gameHaystack, gameMatchesTags } from "./house.js?v=16";
+import { teams, poses, bounties, games, groups, players, teamById, tagChoices, tagPresets, gameHaystack, gameMatchesTags } from "./house.js?v=18";
 import { wordForDate } from "./words.js";
-import { rankEntries, formatPoints } from "./score.js";
-import { loadState, saveState, emptyState, sharedBoard, applyShared, mergeBoards, liveCustomGames, cleanCustomGame, cleanFinished } from "./store.js?v=22";
-import { pullBoard, pushBoard, unlockCaptain, lockCaptain } from "./cloud.js?v=4";
+import { formatPoints, scoringOf, packScore, draftFromSaved, cupPointsForSaved, gameHasScore, previewLine } from "./score.js?v=3";
+import { loadState, saveState, emptyState, sharedBoard, applyShared, mergeBoards, liveCustomGames, cleanCustomGame, cleanFinished, cleanStarredGames } from "./store.js?v=25";
+import { pullBoard, pushBoard, unlockCaptain, lockCaptain } from "./cloud.js?v=6";
 import { wallHtml, bindWall, installWall, wallSpice } from "./gallery.js?v=11";
 import { mountStage, stopStage, toggleStage, stageIsPaused, playGift, stopGift, heroOf } from "./show.js?v=5";
 import { betsHtml, bindBets, finaleHtml, mountFinaleCinema, stopFinaleCinema } from "./bets.js?v=18";
 import { mountTokens, stopTokens, stopPack } from "./tokens.js?v=18";
 import { mountCurtainCloth, stopCurtain } from "./curtain.js?v=2";
-import { isLocked } from "./league.js?v=7";
+import { isLocked } from "./league.js?v=9";
 import { mountSky, setSkyLead, setSkyCovered } from "./sky.js?v=1";
 import { installDock, syncDock } from "./dock.js?v=1";
 import { installSound, notifyCupLead } from "./sound.js?v=1";
 import { waxSealHtml, hydrateWaxSeals, stopWaxSeals } from "./wax.js?v=1";
-import { mountSpin } from "./spin.js?v=5";
+import { mountSpin } from "./spin.js?v=8";
 import { openWrapped, closeWrapped, wrappedIsOpen, houseAwardsHtml, bindHouseAwards } from "./wrapped.js?v=4";
 import { winnerHouseOf } from "./awards.js?v=3";
 
 const QUESTS_LOCKED = true;
-const view = { page: "home", gameId: null, group: "All", query: "", tags: [], night: false, preset: "all", voter: null, reading: null, poster: "", letterDraft: "", letterStatus: "", dropping: false, addTags: [], addCustomTag: "", addStatus: "", jackpotId: null, expandedId: null, moreTags: false };
+const view = { page: "home", gameId: null, group: "All", query: "", tags: [], night: false, preset: "all", voter: null, reading: null, poster: "", letterDraft: "", letterStatus: "", dropping: false, addTags: [], addCustomTag: "", addStatus: "", jackpotId: null, expandedId: null, moreTags: false, starred: false, saveStatus: "" };
+const watch = { running: false, startedAt: 0, elapsed: 0, timer: 0 };
 const drafts = { games: {}, spirit: null, pose: {} };
 let state = loadState();
 let base = sharedBoard(state);
@@ -86,17 +87,8 @@ function findGame(id) {
 function cupTotals() {
   const totals = Object.fromEntries(teams.map((team) => [team.id, 0]));
   for (const game of catalog()) {
-    const saved = state.games[game.id] || {};
-    if (game.entry === "points") {
-      for (const team of teams) {
-        if (saved[team.id] === "" || saved[team.id] == null) continue;
-        const points = Number(saved[team.id]);
-        if (!Number.isNaN(points)) totals[team.id] += points;
-      }
-    } else {
-      const ranked = rankEntries(teams.map((team) => ({ teamId: team.id, raw: saved[team.id] })), game.higher !== false);
-      for (const [teamId, info] of Object.entries(ranked)) totals[teamId] += info.points;
-    }
+    const awarded = cupPointsForSaved(game, state.games[game.id] || {});
+    for (const team of teams) totals[team.id] += Number(awarded[team.id] || 0);
   }
   for (const team of teams) totals[team.id] += Number(state.spirit?.[team.id] || 0);
   for (const winner of Object.values(state.word.winners || {})) {
@@ -467,9 +459,32 @@ function leadersHtml() {
 }
 
 function gamePlayed(id) {
-  const saved = state.games?.[id];
-  if (!saved) return false;
-  return teams.some((team) => saved[team.id] !== "" && saved[team.id] != null);
+  return gameHasScore(state.games?.[id]);
+}
+
+function starredIds() {
+  return cleanStarredGames(state.starredGames);
+}
+
+function isStarred(id) {
+  return starredIds().includes(id);
+}
+
+function starButton(id, name) {
+  const on = isStarred(id);
+  return `<button type="button" class="star-btn" data-star="${esc(id)}" aria-pressed="${on ? "true" : "false"}" aria-label="${on ? "Unstar" : "Star"} ${esc(name)}">${on ? "★" : "☆"}</button>`;
+}
+
+async function toggleStar(id) {
+  if (!findGame(id)) return;
+  const next = new Set(starredIds());
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  state.starredGames = [...next];
+  state.starredAt = Date.now();
+  saveState(state);
+  render();
+  await publish();
 }
 
 function tagLabel(tag) {
@@ -504,6 +519,7 @@ function gamesHtml() {
         </form>
       </search>
       <div class="chips" role="toolbar" aria-label="Game groups">
+        <button class="chip star-filter ${view.starred ? "on" : ""}" type="button" id="star-filter" aria-pressed="${view.starred}">★ Starred (${starredIds().filter((id) => findGame(id)).length})</button>
         ${groups.map((group) => `<button class="chip ${view.group === group ? "on" : ""}" type="button" data-group="${esc(group)}" aria-pressed="${view.group === group}">${esc(group)}</button>`).join("")}
       </div>
       <div class="chips tag-chips" role="toolbar" aria-label="Game tags">
@@ -520,11 +536,14 @@ function gamesHtml() {
         ${pool.map((game) => {
           const open = view.expandedId === game.id;
           return `<li data-game-row="${esc(game.id)}" class="${view.jackpotId === game.id ? "is-jackpot" : ""}${open ? " is-open" : ""}">
-            <button type="button" data-expand="${esc(game.id)}" aria-expanded="${open}">
-              <b>${esc(game.name)}</b>
-              <span class="row-tags">${esc(game.group)}${rowTags(game).length ? ` · ${rowTags(game).join(" · ")}` : ""}</span>
-              <i aria-hidden="true">${open ? "˅" : "›"}</i>
-            </button>
+            <div class="game-row">
+              ${starButton(game.id, game.name)}
+              <button type="button" data-expand="${esc(game.id)}" aria-expanded="${open}">
+                <b>${esc(game.name)}</b>
+                <span class="row-tags">${esc(game.group)}${rowTags(game).length ? ` · ${rowTags(game).join(" · ")}` : ""}</span>
+                <i aria-hidden="true">${open ? "˅" : "›"}</i>
+              </button>
+            </div>
             ${open ? `<div class="game-expand"><p>${esc(game.blurb)}</p><p class="rules">${esc(game.how)}</p><button class="gold" type="button" data-open="${esc(game.id)}">${gamePlayed(game.id) ? "Scores in" : "Open game"}</button></div>` : ""}
           </li>`;
         }).join("")}
@@ -555,9 +574,13 @@ function addGameDialogHtml() {
       <div class="field">
         <label for="add-game-score">Scoring</label>
         <select id="add-game-score" name="score">
-          <option value="higher">Higher number wins</option>
-          <option value="lower">Lower number wins</option>
-          <option value="points">Type cup points, 4 for first</option>
+          <option value="points">Tally per house, higher wins</option>
+          <option value="points-low">Tally per house, lower wins</option>
+          <option value="timed">Best time, fastest wins</option>
+          <option value="timed-high">Best time, longest wins</option>
+          <option value="placement">Podium, 1st to 4th</option>
+          <option value="elimination">Last standing</option>
+          <option value="elder_judge">Elder judge, 1 to 10</option>
         </select>
       </div>
       <div class="field">
@@ -589,22 +612,35 @@ function addGameDialogHtml() {
     </form>`;
 }
 
-function previewText(game, draft) {
-  let line = "";
-  if (game.entry === "points") {
-    line = teams.map((team) => {
-      const raw = draft[team.id];
-      return `${team.name} ${raw === "" || raw == null ? "—" : formatPoints(Number(raw))}`;
-    }).join(" · ");
-  } else {
-    const ranked = rankEntries(teams.map((team) => ({ teamId: team.id, raw: draft[team.id] })), game.higher !== false);
-    line = teams.map((team) => {
-      const info = ranked[team.id];
-      if (!info) return `${team.name} —`;
-      const tie = info.tied ? ", tied" : "";
-      return `${team.name} ${info.place}${tie} (${formatPoints(info.points)})`;
-    }).join(" · ");
+function customScoring(choice, unit) {
+  const label = unit || "Score";
+  if (choice === "placement") {
+    return { mode: "placement", label: "Podium", hint: "Pick 1st through 4th. Each house once.", unit: unit || "place", higher: true, award: "rank" };
   }
+  if (choice === "elimination") {
+    return { mode: "elimination", label: "Last standing", hint: "Tap the winning house. Runner-up is optional.", unit: unit || "houses", higher: true, award: "rank", styleBonus: 1 };
+  }
+  if (choice === "elder_judge") {
+    return { mode: "elder_judge", label: "Elder judge", hint: "Elders score each house from 1 to 10.", unit: unit || "score", higher: true, award: "rank", max: 10 };
+  }
+  if (choice === "timed" || choice === "timed-high") {
+    const higher = choice === "timed-high";
+    return { mode: "timed", label: higher ? "Longest time" : "Fastest time", hint: higher ? "Longest time wins." : "Fastest time wins.", unit: unit || "seconds", higher, award: "rank" };
+  }
+  const higher = choice !== "points-low" && choice !== "lower";
+  const direct = choice === "cup" || choice === "points-direct";
+  return {
+    mode: "points",
+    label,
+    hint: direct ? "Type the cup points for each house." : (higher ? "Higher tally wins." : "Lower tally wins."),
+    unit: unit || (direct ? "Cup points" : "Score"),
+    higher,
+    award: direct ? "direct" : "rank"
+  };
+}
+
+function previewText(game, draft) {
+  let line = previewLine(game, draft, teams);
   const who = Array.isArray(draft.who) ? draft.who : [];
   if (who.length) {
     const all = players();
@@ -612,6 +648,105 @@ function previewText(game, draft) {
     if (names.length) line += ` · Bonus: ${names.join(", ")}`;
   }
   return line;
+}
+
+function houseChip(team, pressed, attr) {
+  return `<button type="button" ${attr}="${team.id}" aria-pressed="${pressed ? "true" : "false"}" style="--c:${team.colour}">${esc(team.name)}</button>`;
+}
+
+function scoreFieldsHtml(game, draft) {
+  const scoring = scoringOf(game);
+  if (scoring.mode === "placement") {
+    return [1, 2, 3, 4].map((place) => `
+      <div class="place-row">
+        <p>${place === 1 ? "1st" : place === 2 ? "2nd" : place === 3 ? "3rd" : "4th"} · ${formatPoints(scoring.pointsMap[place - 1])} cup</p>
+        <div class="place-picks" role="group" aria-label="Place ${place}">
+          ${teams.map((team) => houseChip(team, draft.places?.[place] === team.id || draft.places?.[String(place)] === team.id, `data-place="${place}" data-house`)).join("")}
+        </div>
+      </div>`).join("");
+  }
+  if (scoring.mode === "elimination") {
+    return `
+      <div class="elim-block">
+        <p>Winner</p>
+        <div class="elim-picks" role="group" aria-label="Winning house">
+          ${teams.map((team) => houseChip(team, draft.winner === team.id, "data-winner")).join("")}
+        </div>
+      </div>
+      <div class="elim-block">
+        <p>Runner-up, optional</p>
+        <div class="elim-picks" role="group" aria-label="Runner-up house">
+          ${teams.map((team) => houseChip(team, draft.runnerUp === team.id, "data-runner")).join("")}
+        </div>
+      </div>
+      <label class="style-toggle"><input type="checkbox" id="style-bonus" ${draft.styleBonus ? "checked" : ""}> Elder style bonus +${scoring.styleBonus}</label>`;
+  }
+  if (scoring.mode === "elder_judge") {
+    return teams.map((team) => `
+      <div class="score-house">
+        <p class="score-house-name"><i class="swatch" style="background:${team.colour}"></i>${esc(team.name)}</p>
+        <div class="judge-row" role="group" aria-label="${esc(team.name)} score">
+          ${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<button type="button" data-rate="${team.id}" data-score="${n}" aria-pressed="${Number(draft.ratings?.[team.id]) === n ? "true" : "false"}">${n}</button>`).join("")}
+        </div>
+      </div>`).join("");
+  }
+  if (scoring.mode === "timed") {
+    return `
+      <div class="watch">
+        <p class="watch-face" id="watch-face">0.0</p>
+        <div class="watch-bar">
+          <button type="button" id="watch-start">Start</button>
+          <button type="button" id="watch-stop">Stop</button>
+          <button type="button" id="watch-reset">Reset</button>
+        </div>
+      </div>
+      ${teams.map((team) => `
+        <div class="score-house">
+          <p class="score-house-name"><i class="swatch" style="background:${team.colour}"></i>${esc(team.name)}, ${esc(scoring.unit)}</p>
+          <div class="time-row">
+            <input id="time-${team.id}" inputmode="decimal" data-time="${team.id}" value="${esc(draft.times?.[team.id] ?? "")}" aria-label="${esc(team.name)} ${esc(scoring.unit)}">
+            <button type="button" data-stamp="${team.id}">Use watch</button>
+          </div>
+        </div>`).join("")}`;
+  }
+  return teams.map((team) => `
+    <div class="score-house">
+      <p class="score-house-name"><i class="swatch" style="background:${team.colour}"></i>${esc(team.name)}, ${esc(scoring.unit)}</p>
+      <div class="score-step">
+        <button type="button" data-step="${team.id}" data-dir="-1" aria-label="Fewer for ${esc(team.name)}">−</button>
+        <input id="tally-${team.id}" inputmode="decimal" data-tally="${team.id}" value="${esc(draft.tallies?.[team.id] ?? "")}" aria-label="${esc(team.name)} ${esc(scoring.unit)}">
+        <button type="button" data-step="${team.id}" data-dir="1" aria-label="More for ${esc(team.name)}">+</button>
+      </div>
+    </div>`).join("");
+}
+
+function watchSeconds() {
+  const extra = watch.running ? (performance.now() - watch.startedAt) : 0;
+  return (watch.elapsed + extra) / 1000;
+}
+
+function paintWatch() {
+  const face = document.querySelector("#watch-face");
+  if (face) face.textContent = watchSeconds().toFixed(1);
+}
+
+function stopWatchLoop() {
+  if (watch.timer) cancelAnimationFrame(watch.timer);
+  watch.timer = 0;
+}
+
+function startWatchLoop() {
+  stopWatchLoop();
+  const tick = () => {
+    paintWatch();
+    if (watch.running) watch.timer = requestAnimationFrame(tick);
+  };
+  watch.timer = requestAnimationFrame(tick);
+}
+
+function refreshScorePreview() {
+  const preview = document.querySelector("#rank-preview");
+  if (preview && view.gameId) preview.textContent = previewText(findGame(view.gameId), drafts.games[view.gameId] || {});
 }
 
 function canDeleteGame(game) {
@@ -624,18 +759,18 @@ function gameHtml(id) {
   const game = findGame(id);
   if (!game) return `<p>That game is not in the library.</p>`;
   if (!drafts.games[id]) {
-    const saved = state.games[id] || {};
-    drafts.games[id] = { ...saved, ...(Array.isArray(saved.who) ? { who: [...saved.who] } : {}) };
+    drafts.games[id] = draftFromSaved(game, state.games[id] || {});
   }
   const draft = drafts.games[id];
   const whoSet = new Set(Array.isArray(draft.who) ? draft.who : []);
-  const sense = game.entry === "points"
-    ? "Type the cup points."
-    : game.higher === false
-      ? "Lower wins. Places pay 4, 3, 2, 1. A tie splits."
-      : "Higher wins. Places pay 4, 3, 2, 1. A tie splits.";
+  const scoring = scoringOf(game);
+  const sense = scoring.hint || scoring.label;
   const bonusNote = game.pick
     ? " Tap who played from each house for bonus points — winning-house teammates still auto-get 1."
+    : "";
+  const saved = state.games[id] || {};
+  const logged = gameHasScore(saved)
+    ? `<p class="score-log"><span>Logged · ${esc(saved.log?.mode || scoring.mode)}</span>${esc(saved.breakdown || saved.log?.breakdown || previewText(game, draftFromSaved(game, saved)))}</p>`
     : "";
 
   const pillsFor = (team) => `
@@ -657,29 +792,27 @@ function gameHtml(id) {
 
   return `
     <button class="ghost back" type="button" data-tab="games">All games</button>
-    <h2 id="game-title">${esc(game.name)}</h2>
+    <div class="game-title-row">
+      ${starButton(game.id, game.name)}
+      <h2 id="game-title">${esc(game.name)}</h2>
+    </div>
     <p class="kicker">${esc(game.group)}${game.custom ? " · House original" : ""}</p>
     <p class="lede">${esc(game.about || game.blurb)}</p>
     <p class="rules">${esc(game.how)}</p>
     ${(game.tags || []).length ? `<ul class="game-tags">${game.tags.map((tag) => `<li>${esc(tagLabel(tag))}</li>`).join("")}</ul>` : ""}
-    <p class="hint">${esc(sense + bonusNote)}</p>
+    <p class="hint score-mode">${esc(scoring.label)}. ${esc(sense + bonusNote)}</p>
+    ${logged}
     ${game.custom ? `<p class="hint">${game.createdByName ? `Invented by ${esc(game.createdByName)}.` : "Invented at the party."} ${canDeleteGame(game) ? "" : "The captain, or the person who added it, can remove it."}</p>` : ""}
     ${canDeleteGame(game) ? `<p><button class="ghost" type="button" id="delete-game">Remove this game</button></p>` : ""}
-    <form id="score-form" aria-labelledby="game-title">
-      <div class="team-grid">
-        ${teams.map((team) => `<div class="field">
-          <label for="raw-${team.id}"><i class="swatch" style="background:${team.colour}"></i>${esc(team.name)}, ${esc(game.unit.toLowerCase())}</label>
-          <input id="raw-${team.id}" name="${team.id}" inputmode="decimal" data-raw="${team.id}" value="${esc(draft[team.id] ?? "")}">
-          ${game.pick ? `<div class="who-pick"><span class="who-label">Played for bonus</span>${pillsFor(team)}</div>` : ""}
-        </div>`).join("")}
-      </div>
-      ${foldPicker}
+    <form id="score-form" class="score-sheet" aria-labelledby="game-title">
+      ${scoreFieldsHtml(game, draft)}
+      ${game.pick ? teams.map((team) => `<div class="who-pick"><span class="who-label">${esc(team.name)} played for bonus</span>${pillsFor(team)}</div>`).join("") : foldPicker}
       <p id="rank-preview" aria-live="polite">${esc(previewText(game, draft))}</p>
       <div class="actions">
-        <button class="gold" type="submit">Save scores</button>
-        <button class="ghost" type="button" id="clear-game">Clear</button>
+        <button class="gold" type="submit">Award Points</button>
+        <button class="ghost" type="button" id="clear-game">Undo result</button>
       </div>
-      <p class="hint" id="save-status" role="status"></p>
+      <p class="hint" id="save-status" role="status">${esc(view.saveStatus || "")}</p>
     </form>`;
 }
 
@@ -942,6 +1075,13 @@ function render() {
     if (view.page === "games") {
       applyFilters();
       highlightJackpot();
+    }
+    if (view.page === "game") {
+      paintWatch();
+      if (watch.running) startWatchLoop();
+    } else {
+      watch.running = false;
+      stopWatchLoop();
     }
     if (view.page === "home") {
       bindCurtain();
@@ -1318,11 +1458,13 @@ async function boot() {
 
 function filteredGames() {
   const query = view.query.trim().toLowerCase();
+  const stars = new Set(starredIds());
   return catalog().filter((game) => {
     const groupOk = view.group === "All" || game.group === view.group;
     const textOk = !query || gameHaystack(game).includes(query);
     const tagOk = gameMatchesTags(game, view.tags, view.night);
-    return groupOk && textOk && tagOk;
+    const starOk = !view.starred || stars.has(game.id);
+    return groupOk && textOk && tagOk && starOk;
   });
 }
 
@@ -1385,6 +1527,7 @@ function jumpToSpunGame(id) {
     view.tags = [];
     view.night = false;
     view.preset = "all";
+    view.starred = false;
   }
   view.page = "games";
   view.gameId = null;
@@ -1396,6 +1539,9 @@ function jumpToSpunGame(id) {
 const spinHouse = mountSpin({
   filtered: () => filteredGames(),
   all: () => catalog(),
+  starred: () => catalog().filter((game) => isStarred(game.id)),
+  isStarred,
+  toggleStar,
   find: (id) => findGame(id),
   jump: jumpToSpunGame
 });
@@ -1443,10 +1589,12 @@ async function saveNewGame(form) {
     if (status) status.textContent = "Give it a name and the short rules.";
     return;
   }
-  const score = String(data.get("score") || "higher");
+  const score = String(data.get("score") || "points");
   const who = players().find((player) => player.id === data.get("who"));
   const stamp = Date.now().toString(36);
   const rand = Math.random().toString(36).slice(2, 8);
+  const unit = String(data.get("unit") || "").trim();
+  const scoring = customScoring(score, unit);
   const draft = cleanCustomGame({
     id: `custom-${stamp}-${rand}`,
     name,
@@ -1454,11 +1602,12 @@ async function saveNewGame(form) {
     how,
     about: how,
     blurb: how.slice(0, 90),
-    unit: data.get("unit") || (score === "points" ? "Cup points" : "Score"),
-    entry: score === "points" ? "points" : "rank",
-    higher: score !== "lower",
+    unit: unit || scoring.unit,
+    entry: scoring.award === "direct" ? "points" : "rank",
+    higher: scoring.higher,
     pick: false,
     tags: view.addTags || [],
+    scoring,
     createdBy: who?.id || "",
     createdByName: who?.name || "",
     at: Date.now()
@@ -1895,10 +2044,22 @@ document.addEventListener("click", (event) => {
     render();
     return;
   }
+  const star = event.target.closest("[data-star]");
+  if (star && !star.closest("#spin-dialog")) {
+    event.preventDefault();
+    toggleStar(star.dataset.star);
+    return;
+  }
+  if (event.target.closest("#star-filter")) {
+    view.starred = !view.starred;
+    render();
+    return;
+  }
   const open = event.target.closest("[data-open]");
   if (open) {
     view.page = "game";
     view.gameId = open.dataset.open;
+    view.saveStatus = "";
     render();
     return;
   }
@@ -1982,14 +2143,26 @@ viewRoot.addEventListener("input", (event) => {
     event.target.setCustomValidity("");
     return;
   }
-  const raw = event.target.dataset.raw;
-  if (raw && view.gameId) {
-    drafts.games[view.gameId][raw] = event.target.value;
-    const preview = document.querySelector("#rank-preview");
-    if (preview) preview.textContent = previewText(findGame(view.gameId), drafts.games[view.gameId]);
+  const tally = event.target.dataset.tally;
+  if (tally && view.gameId) {
+    const draft = drafts.games[view.gameId] || (drafts.games[view.gameId] = draftFromSaved(findGame(view.gameId), {}));
+    draft.tallies = { ...(draft.tallies || {}), [tally]: event.target.value };
+    refreshScorePreview();
+  }
+  const time = event.target.dataset.time;
+  if (time && view.gameId) {
+    const draft = drafts.games[view.gameId] || (drafts.games[view.gameId] = draftFromSaved(findGame(view.gameId), {}));
+    draft.times = { ...(draft.times || {}), [time]: event.target.value };
+    refreshScorePreview();
   }
   const spirit = event.target.dataset.spirit;
   if (spirit) drafts.spirit[spirit] = event.target.value;
+  if (event.target.id === "style-bonus" && view.gameId) {
+    const draft = drafts.games[view.gameId] || (drafts.games[view.gameId] = draftFromSaved(findGame(view.gameId), {}));
+    draft.styleBonus = event.target.checked;
+    refreshScorePreview();
+    return;
+  }
   const pose = event.target.dataset.pose;
   if (pose) {
     drafts.pose[todayKey()][pose] = event.target.value;
@@ -2049,15 +2222,21 @@ viewRoot.addEventListener("submit", async (event) => {
   if (form.id === "score-form") {
     event.preventDefault();
     if (!(await ensureCaptain())) return;
-    const next = { ...drafts.games[view.gameId] };
-    if (Array.isArray(next.who) && next.who.length) next.who = [...new Set(next.who)];
-    else delete next.who;
-    state.games[view.gameId] = next;
+    const game = findGame(view.gameId);
+    const packed = packScore(game, drafts.games[view.gameId] || {}, teams);
+    if (!packed) {
+      const status = document.querySelector("#save-status");
+      if (status) status.textContent = "Fill the houses that played, then award points.";
+      return;
+    }
+    drafts.games[view.gameId] = draftFromSaved(game, packed);
+    state.games[view.gameId] = packed;
+    view.saveStatus = "Saving to the shared link…";
     saveState(state);
-    const status = document.querySelector("#save-status");
-    if (status) status.textContent = "Saving to the shared link…";
+    render();
     const saved = await publish();
-    if (status) status.textContent = saved ? "Saved. Every phone on this link can see it." : "Saved on this phone. The shared link did not update.";
+    view.saveStatus = saved ? "Saved. Every phone on this link can see it." : "Saved on this phone. The shared link did not update.";
+    render();
     return;
   }
   if (form.id === "spirit-form") {
@@ -2220,6 +2399,89 @@ viewRoot.addEventListener("change", async (event) => {
 });
 
 viewRoot.addEventListener("click", async (event) => {
+  const step = event.target.closest("[data-step]");
+  if (step && view.gameId) {
+    const draft = drafts.games[view.gameId] || (drafts.games[view.gameId] = draftFromSaved(findGame(view.gameId), {}));
+    const id = step.dataset.step;
+    const current = Number(draft.tallies?.[id] || 0);
+    const next = Math.max(0, current + Number(step.dataset.dir || 0));
+    draft.tallies = { ...(draft.tallies || {}), [id]: next };
+    const field = document.querySelector(`[data-tally="${CSS.escape(id)}"]`);
+    if (field) field.value = String(next);
+    refreshScorePreview();
+    return;
+  }
+  const placeBtn = event.target.closest("[data-place][data-house]");
+  if (placeBtn && view.gameId) {
+    const draft = drafts.games[view.gameId] || (drafts.games[view.gameId] = draftFromSaved(findGame(view.gameId), {}));
+    const place = placeBtn.dataset.place;
+    const house = placeBtn.dataset.house;
+    draft.places = { ...(draft.places || {}) };
+    for (const key of Object.keys(draft.places)) {
+      if (draft.places[key] === house) draft.places[key] = "";
+    }
+    draft.places[place] = draft.places[place] === house ? "" : house;
+    render();
+    return;
+  }
+  const winnerBtn = event.target.closest("[data-winner]");
+  if (winnerBtn && view.gameId) {
+    const draft = drafts.games[view.gameId] || (drafts.games[view.gameId] = draftFromSaved(findGame(view.gameId), {}));
+    draft.winner = draft.winner === winnerBtn.dataset.winner ? "" : winnerBtn.dataset.winner;
+    if (draft.runnerUp === draft.winner) draft.runnerUp = "";
+    render();
+    return;
+  }
+  const runnerBtn = event.target.closest("[data-runner]");
+  if (runnerBtn && view.gameId) {
+    const draft = drafts.games[view.gameId] || (drafts.games[view.gameId] = draftFromSaved(findGame(view.gameId), {}));
+    const next = runnerBtn.dataset.runner;
+    draft.runnerUp = draft.runnerUp === next || next === draft.winner ? "" : next;
+    render();
+    return;
+  }
+  const rateBtn = event.target.closest("[data-rate]");
+  if (rateBtn && view.gameId) {
+    const draft = drafts.games[view.gameId] || (drafts.games[view.gameId] = draftFromSaved(findGame(view.gameId), {}));
+    draft.ratings = { ...(draft.ratings || {}), [rateBtn.dataset.rate]: Number(rateBtn.dataset.score) };
+    render();
+    return;
+  }
+  if (event.target.id === "watch-start") {
+    if (!watch.running) {
+      watch.running = true;
+      watch.startedAt = performance.now();
+      startWatchLoop();
+    }
+    return;
+  }
+  if (event.target.id === "watch-stop") {
+    if (watch.running) {
+      watch.elapsed += performance.now() - watch.startedAt;
+      watch.running = false;
+      stopWatchLoop();
+      paintWatch();
+    }
+    return;
+  }
+  if (event.target.id === "watch-reset") {
+    watch.running = false;
+    watch.elapsed = 0;
+    watch.startedAt = 0;
+    stopWatchLoop();
+    paintWatch();
+    return;
+  }
+  const stamp = event.target.closest("[data-stamp]");
+  if (stamp && view.gameId) {
+    const draft = drafts.games[view.gameId] || (drafts.games[view.gameId] = draftFromSaved(findGame(view.gameId), {}));
+    const value = Number(watchSeconds().toFixed(1));
+    draft.times = { ...(draft.times || {}), [stamp.dataset.stamp]: value };
+    const field = document.querySelector(`[data-time="${CSS.escape(stamp.dataset.stamp)}"]`);
+    if (field) field.value = String(value);
+    refreshScorePreview();
+    return;
+  }
   const whoBtn = event.target.closest("[data-who]");
   if (whoBtn && view.gameId) {
     const pid = whoBtn.dataset.who;
@@ -2264,8 +2526,9 @@ viewRoot.addEventListener("click", async (event) => {
   }
   if (event.target.id === "clear-game" && view.gameId) {
     if (!(await ensureCaptain())) return;
-    drafts.games[view.gameId] = {};
-    state.games[view.gameId] = {};
+    drafts.games[view.gameId] = draftFromSaved(findGame(view.gameId), {});
+    delete state.games[view.gameId];
+    view.saveStatus = "Result undone.";
     saveState(state);
     publish();
     render();

@@ -1,0 +1,259 @@
+/* Games library: stars, starred filter, and per-game scoring. Quiet on purpose. */
+
+.library li {
+  position: relative;
+}
+
+.game-row {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  align-items: stretch;
+}
+
+.library .game-row button[data-expand] {
+  grid-template-columns: 1fr auto;
+}
+
+.library .star-btn,
+.star-btn {
+  width: 44px;
+  min-height: 52px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: rgba(233, 246, 238, 0.38);
+  font-size: 18px;
+  line-height: 1;
+  text-align: center;
+  cursor: pointer;
+}
+
+.star-btn[aria-pressed="true"] {
+  color: #e2c074;
+}
+
+.star-btn:focus-visible {
+  outline: 2px solid #e2b43a;
+  outline-offset: -4px;
+}
+
+.game-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+
+.game-title-row h2 {
+  margin: 0;
+  flex: 1;
+}
+
+.game-title-row .star-btn {
+  width: 44px;
+  min-height: 44px;
+  border-radius: 12px;
+}
+
+.games-page .chip.star-filter {
+  letter-spacing: 0.01em;
+}
+
+.score-sheet {
+  display: grid;
+  gap: 14px;
+  margin-top: 8px;
+}
+
+.score-mode {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.score-house {
+  display: grid;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.score-house:first-of-type {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.score-house-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-weight: 650;
+}
+
+.score-step {
+  display: grid;
+  grid-template-columns: 48px 1fr 48px;
+  gap: 8px;
+  align-items: center;
+}
+
+.score-step button,
+.place-picks button,
+.judge-row button,
+.elim-picks button,
+.watch-bar button {
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.score-step input,
+.time-row input {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.place-row,
+.elim-block {
+  display: grid;
+  gap: 8px;
+}
+
+.place-row p,
+.elim-block p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.place-picks,
+.elim-picks,
+.judge-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.place-picks button[aria-pressed="true"],
+.elim-picks button[aria-pressed="true"],
+.judge-row button[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--c, #e2c074) 70%, white 10%);
+  background: color-mix(in srgb, var(--c, #e2c074) 22%, transparent);
+  color: var(--ink);
+}
+
+.judge-row {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.watch {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.watch-face {
+  margin: 0;
+  font-family: Fraunces, Georgia, serif;
+  font-size: 36px;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.watch-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.time-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.time-row button {
+  min-height: 44px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+.style-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  color: var(--ink);
+}
+
+.style-toggle input {
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+}
+
+.score-log {
+  margin: 0;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(226, 192, 116, 0.08);
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.score-log span {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+
+.spin-star {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 36px;
+  min-height: 36px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: rgba(233, 246, 238, 0.4);
+  font-size: 16px;
+}
+
+.spin-tile {
+  position: relative;
+}
+
+.spin-star[aria-pressed="true"] {
+  color: #e2c074;
+}
+
+.spin-detail .star-btn {
+  justify-self: start;
+  width: auto;
+  min-height: 44px;
+  padding: 0 4px;
+  font-size: 20px;
+}
+
+@media (min-width: 720px) {
+  .place-picks,
+  .elim-picks {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .judge-row {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+  }
+}

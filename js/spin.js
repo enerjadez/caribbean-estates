@@ -2,7 +2,7 @@ const LETTERS = ["A", "B", "C", "D", "E"];
 
 function buzz(pattern) {
   try {
-    navigator.vibrate?.(pattern);
+    if (navigator.userActivation?.isActive) navigator.vibrate?.(pattern);
   } catch {
     /* silent fallback */
   }
@@ -84,6 +84,17 @@ export function mountSpin(hooks) {
   const status = document.querySelector("#spin-status");
   const scopeFilter = document.querySelector("#spin-scope-filter");
   const scopeAll = document.querySelector("#spin-scope-all");
+  const scopeRoot = document.querySelector(".spin-scope");
+  let scopeStarred = document.querySelector("#spin-scope-starred");
+  if (scopeRoot && !scopeStarred) {
+    scopeStarred = document.createElement("button");
+    scopeStarred.type = "button";
+    scopeStarred.className = "chip";
+    scopeStarred.id = "spin-scope-starred";
+    scopeStarred.hidden = true;
+    scopeStarred.textContent = "Spin Starred Only";
+    scopeRoot.append(scopeStarred);
+  }
   const again = document.querySelector("#spin-again");
   if (!dialog || !slots || !detail) return { open() {} };
 
@@ -98,6 +109,8 @@ export function mountSpin(hooks) {
   const currentPool = () => {
     const filtered = hooks.filtered() || [];
     const all = hooks.all() || [];
+    const starred = hooks.starred?.() || [];
+    if (scope === "starred" && starred.length) return starred;
     if (scope === "all" || !filtered.length) return all;
     return filtered;
   };
@@ -110,6 +123,7 @@ export function mountSpin(hooks) {
   const paintScope = () => {
     const filtered = hooks.filtered() || [];
     const all = hooks.all() || [];
+    const starred = hooks.starred?.() || [];
     const filterActive = filtered.length > 0 && filtered.length !== all.length;
     if (scopeFilter) {
       scopeFilter.disabled = !filterActive;
@@ -117,8 +131,13 @@ export function mountSpin(hooks) {
       scopeFilter.classList.toggle("on", scope === "filter" && filterActive);
       scopeFilter.textContent = "Current Filter";
     }
+    if (scopeStarred) {
+      scopeStarred.hidden = starred.length === 0;
+      scopeStarred.classList.toggle("on", scope === "starred" && starred.length > 0);
+      scopeStarred.textContent = `Spin Starred Only (${starred.length})`;
+    }
     if (scopeAll) {
-      scopeAll.classList.toggle("on", scope === "all" || !filterActive);
+      scopeAll.classList.toggle("on", scope === "all" || (!filterActive && scope !== "starred"));
       scopeAll.textContent = `All ${all.length} Games`;
     }
   };
@@ -172,6 +191,17 @@ export function mountSpin(hooks) {
       chev.setAttribute("aria-hidden", "true");
       chev.textContent = "›";
       tile.append(letter, copy, chev);
+      if (hooks.toggleStar) {
+        const star = document.createElement("button");
+        star.type = "button";
+        star.className = "spin-star";
+        star.dataset.star = game.id;
+        const on = !!hooks.isStarred?.(game.id);
+        star.setAttribute("aria-pressed", on ? "true" : "false");
+        star.setAttribute("aria-label", `${on ? "Unstar" : "Star"} ${game.name}`);
+        star.textContent = on ? "★" : "☆";
+        tile.append(star);
+      }
       slots.append(tile);
     });
     again?.removeAttribute("hidden");
@@ -214,7 +244,15 @@ export function mountSpin(hooks) {
     play.className = "spin-play";
     play.id = "spin-jump";
     play.textContent = "Play / Jump to Game";
-    detail.append(back, kicker, title, rules, meta, play);
+    const star = document.createElement("button");
+    star.type = "button";
+    star.className = "star-btn";
+    star.dataset.star = game.id;
+    const on = !!hooks.isStarred?.(game.id);
+    star.setAttribute("aria-pressed", on ? "true" : "false");
+    star.setAttribute("aria-label", `${on ? "Unstar" : "Star"} ${game.name}`);
+    star.textContent = on ? "★" : "☆";
+    detail.append(back, kicker, title, rules, meta, star, play);
     setStatus("");
   };
 
@@ -283,7 +321,10 @@ export function mountSpin(hooks) {
   const open = () => {
     const filtered = hooks.filtered() || [];
     const all = hooks.all() || [];
-    scope = filtered.length && filtered.length !== all.length ? "filter" : "all";
+    const starred = hooks.starred?.() || [];
+    scope = starred.length && filtered.length === starred.length ? "starred"
+      : filtered.length && filtered.length !== all.length ? "filter"
+      : "all";
     paintScope();
     showList();
     renderIdleSlots();
@@ -302,14 +343,38 @@ export function mountSpin(hooks) {
     scope = "all";
     paintScope();
   });
+  scopeStarred?.addEventListener("click", () => {
+    if (spinning) return;
+    if (!(hooks.starred?.() || []).length) return;
+    scope = "starred";
+    paintScope();
+  });
   again?.addEventListener("click", () => spin());
   slots.addEventListener("click", (event) => {
+    const star = event.target.closest("[data-star]");
+    if (star) {
+      event.preventDefault();
+      event.stopPropagation();
+      hooks.toggleStar?.(star.dataset.star);
+      const on = !!hooks.isStarred?.(star.dataset.star);
+      star.setAttribute("aria-pressed", on ? "true" : "false");
+      star.textContent = on ? "★" : "☆";
+      paintScope();
+      return;
+    }
     const tile = event.target.closest("[data-spin-pick]");
     if (!tile || spinning) return;
     const game = picks.find((item) => item.id === tile.dataset.spinPick) || hooks.find?.(tile.dataset.spinPick);
     openDetail(game);
   });
   detail.addEventListener("click", (event) => {
+    const star = event.target.closest("[data-star]");
+    if (star) {
+      hooks.toggleStar?.(star.dataset.star);
+      if (detailGame) openDetail(hooks.find?.(detailGame.id) || detailGame);
+      paintScope();
+      return;
+    }
     if (event.target.closest("#spin-back")) {
       showList();
       renderLocked(picks);
