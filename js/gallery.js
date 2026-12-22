@@ -2,7 +2,16 @@ import { players, teamById } from "./house.js?v=16";
 import { finds } from "./finds.js?v=1";
 import { cleanGallery } from "./store.js?v=21";
 import { savePhoto, loadPhoto } from "./cloud.js?v=4";
-import { FILTERS, createArEngine } from "./ar-filters.js?v=1";
+import {
+  FILTERS,
+  createArEngine,
+  cameraVideoConstraints,
+  widestZoom,
+  zoomChoices,
+  applyTrackZoom,
+  frameSizeForVideo,
+  isPortraitViewport
+} from "./ar-filters.js?v=2";
 
 const SHOOTER = "ce-shooter";
 
@@ -84,7 +93,9 @@ export function wallHtml(state, esc) {
       <header class="wall-top">
         <h2 id="wall-title">The wall</h2>
         <div class="wall-actions">
-          <button type="button" class="gold" id="wall-open">Camera</button>
+          <button type="button" class="gold" id="wall-native">Native Camera</button>
+          <button type="button" class="ghost" id="wall-upload">Upload</button>
+          <button type="button" class="ghost" id="wall-open">AR Camera</button>
           <button type="button" class="ghost" id="wall-zip" ${shots.length ? "" : "disabled"}>Download all</button>
         </div>
       </header>
@@ -100,6 +111,8 @@ export function wallHtml(state, esc) {
 
 export function bindWall(root, state, hooks) {
   const open = () => hooks.openCamera();
+  root.querySelector("#wall-native")?.addEventListener("click", () => hooks.openNativeCamera?.());
+  root.querySelector("#wall-upload")?.addEventListener("click", () => hooks.openUpload?.());
   root.querySelector("#wall-open")?.addEventListener("click", open);
   root.querySelector("#wall-zip")?.addEventListener("click", () => downloadAll(state, root.querySelector("#wall-zip")));
   root.querySelectorAll("[data-shot]").forEach((button) => {
@@ -221,6 +234,146 @@ async function downloadImagePng(img, name) {
   downloadCanvasPng(canvas, name);
 }
 
+function injectCameraTweaks() {
+  if (document.querySelector("#ar-camera-tweaks")) return;
+  const style = document.createElement("style");
+  style.id = "ar-camera-tweaks";
+  style.textContent = `
+    .wall-actions { flex-wrap: wrap; justify-content: flex-end; max-width: min(100%, 34rem); }
+    @media (max-width: 720px) {
+      .wall-top { flex-direction: column; align-items: stretch; }
+      .wall-actions { max-width: none; justify-content: flex-start; }
+    }
+    #wall-video {
+      position: absolute !important;
+      left: 50% !important;
+      top: 50% !important;
+      width: var(--wall-frame-w, 100%) !important;
+      height: var(--wall-frame-h, 100%) !important;
+      transform: translate(-50%, -50%);
+      opacity: 0 !important;
+      object-fit: fill !important;
+      pointer-events: none;
+    }
+    #wall-stage, #wall-ar {
+      inset: auto !important;
+      left: 50% !important;
+      top: 50% !important;
+      right: auto !important;
+      bottom: auto !important;
+      width: var(--wall-frame-w, 100%) !important;
+      height: var(--wall-frame-h, 100%) !important;
+      transform: translate(-50%, -50%);
+    }
+    .wall-bar { grid-template-columns: 1fr auto 1fr auto !important; }
+    #wall-native-cam, #wall-album { justify-self: end; }
+    .wall-zoom {
+      position: absolute;
+      z-index: 3;
+      left: 50%;
+      bottom: 188px;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 6px;
+      padding: 4px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.5);
+    }
+    .wall-zoom[hidden] { display: none !important; }
+    .wall-zoom button {
+      min-height: 32px;
+      min-width: 44px;
+      padding: 0 10px;
+      border: 0;
+      border-radius: 999px;
+      background: transparent;
+      color: #f4ead2;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .wall-zoom button[aria-pressed="true"] {
+      background: #e2b43a;
+      color: #1a1404;
+    }
+  `;
+  document.head.appendChild(style);
+}
+
+function makeFileInput(id, capture) {
+  let input = document.querySelector(`#${id}`);
+  if (input) return input;
+  input = document.createElement("input");
+  input.id = id;
+  input.type = "file";
+  input.accept = "image/*";
+  input.hidden = true;
+  if (capture) input.setAttribute("capture", capture);
+  document.querySelector("#wall-cam")?.appendChild(input);
+  return input;
+}
+
+async function canvasFromFile(file) {
+  let bitmap = null;
+  try {
+    bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  } catch {
+    try { bitmap = await createImageBitmap(file); } catch { bitmap = null; }
+  }
+  if (bitmap) {
+    const max = 1600;
+    const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close?.();
+    return canvas;
+  }
+  const img = await new Promise((resolve, reject) => {
+    const image = new Image();
+    const url = URL.createObjectURL(file);
+    image.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve(image);
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("photo"));
+    };
+    image.src = url;
+  });
+  const max = 1600;
+  const scale = Math.min(1, max / Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round((img.naturalWidth || img.width) * scale));
+  canvas.height = Math.max(1, Math.round((img.naturalHeight || img.height) * scale));
+  canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+async function openCameraStream(facing) {
+  const attempts = [
+    { audio: false, video: { ...cameraVideoConstraints(facing), resizeMode: "none" } },
+    { audio: false, video: cameraVideoConstraints(facing) },
+    { audio: false, video: { facingMode: facing } },
+    { audio: false, video: true }
+  ];
+  let lastError = null;
+  for (const constraints of attempts) {
+    try {
+      return await navigator.mediaDevices.getUserMedia(constraints);
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError || new Error("camera");
+}
+
+function formatZoom(value) {
+  const rounded = Number(value.toFixed(1));
+  return `${rounded}×`;
+}
+
 export function installWall(getState, hooks) {
   const dialog = document.querySelector("#wall-cam");
   const video = document.querySelector("#wall-video");
@@ -242,6 +395,34 @@ export function installWall(getState, hooks) {
   const markBtn = document.querySelector("#wall-mark");
   const flash = document.querySelector("#wall-flash");
   if (!dialog || !video || !stage || !who || !overlay) return;
+  injectCameraTweaks();
+  const nativeInput = makeFileInput("wall-native-input", "environment");
+  const uploadInput = fileInput || makeFileInput("wall-file-input");
+  if (uploadInput) {
+    uploadInput.accept = "image/*";
+    uploadInput.removeAttribute("capture");
+  }
+  const albumBtn = document.querySelector("#wall-album");
+  if (albumBtn) albumBtn.textContent = "Upload";
+  const bar = dialog.querySelector(".wall-bar");
+  if (bar && !dialog.querySelector("#wall-native-cam")) {
+    const nativeCam = document.createElement("button");
+    nativeCam.type = "button";
+    nativeCam.className = "ghost";
+    nativeCam.id = "wall-native-cam";
+    nativeCam.textContent = "Native";
+    bar.appendChild(nativeCam);
+  }
+  let zoomPill = dialog.querySelector("#wall-zoom");
+  if (!zoomPill) {
+    zoomPill = document.createElement("div");
+    zoomPill.id = "wall-zoom";
+    zoomPill.className = "wall-zoom";
+    zoomPill.hidden = true;
+    zoomPill.setAttribute("role", "group");
+    zoomPill.setAttribute("aria-label", "Camera zoom");
+    dialog.appendChild(zoomPill);
+  }
   const engine = createArEngine({ stage, overlay });
   let stream = null;
   let facing = "user";
@@ -253,6 +434,10 @@ export function installWall(getState, hooks) {
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let watermark = true;
   let nameTimer = 0;
+  let lastCamNow = 0;
+  let captureMode = "ar";
+  let portraitCam = isPortraitViewport();
+  let currentZoom = 1;
 
   who.innerHTML = `<option value="">Who</option>${players().map((player) => {
     const team = teamById(player.teamId);
@@ -311,6 +496,58 @@ export function installWall(getState, hooks) {
     stream = null;
     video.srcObject = null;
     engine.reset();
+    if (zoomPill) zoomPill.hidden = true;
+  }
+
+  function videoTrack() {
+    return stream?.getVideoTracks?.()[0] || null;
+  }
+
+  function paintZoom(value) {
+    currentZoom = value;
+    zoomPill?.querySelectorAll("[data-zoom]").forEach((button) => {
+      const on = Math.abs(Number(button.dataset.zoom) - value) < 0.051;
+      button.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+
+  function showZoomPill(zoomCap, value) {
+    if (!zoomPill) return;
+    const choices = zoomChoices(zoomCap);
+    if (!choices.length) {
+      zoomPill.hidden = true;
+      zoomPill.innerHTML = "";
+      return;
+    }
+    zoomPill.innerHTML = choices.map((choice) => `
+      <button type="button" data-zoom="${choice}" aria-pressed="${Math.abs(choice - value) < 0.051 ? "true" : "false"}">${formatZoom(choice)}</button>
+    `).join("");
+    zoomPill.hidden = false;
+    zoomPill.querySelectorAll("[data-zoom]").forEach((button) => {
+      button.addEventListener("click", () => setZoom(Number(button.dataset.zoom)));
+    });
+  }
+
+  async function setZoom(value) {
+    const track = videoTrack();
+    const zoomCap = track?.getCapabilities?.()?.zoom;
+    if (!track || !zoomCap) return;
+    const next = Math.min(zoomCap.max, Math.max(zoomCap.min, value));
+    const ok = await applyTrackZoom(track, next);
+    if (ok) paintZoom(next);
+  }
+
+  async function resetZoom() {
+    const track = videoTrack();
+    const zoomCap = track?.getCapabilities?.()?.zoom;
+    const startZoom = widestZoom(zoomCap);
+    if (startZoom == null) {
+      if (zoomPill) zoomPill.hidden = true;
+      return;
+    }
+    await applyTrackZoom(track, startZoom);
+    showZoomPill(zoomCap, startZoom);
+    paintZoom(startZoom);
   }
 
   function onCamVis() {
@@ -327,10 +564,14 @@ export function installWall(getState, hooks) {
   document.addEventListener("visibilitychange", onCamVis);
 
   function fit() {
-    const rect = stage.getBoundingClientRect();
+    const boxW = dialog.clientWidth || window.innerWidth || 2;
+    const boxH = dialog.clientHeight || window.innerHeight || 2;
+    const frame = frameSizeForVideo(video.videoWidth, video.videoHeight, boxW, boxH);
+    dialog.style.setProperty("--wall-frame-w", `${frame.width}px`);
+    dialog.style.setProperty("--wall-frame-h", `${frame.height}px`);
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const width = Math.max(2, Math.round(rect.width * dpr));
-    const height = Math.max(2, Math.round(rect.height * dpr));
+    const width = Math.max(2, Math.round(frame.width * dpr));
+    const height = Math.max(2, Math.round(frame.height * dpr));
     if (stage.width !== width || stage.height !== height) {
       stage.width = width;
       stage.height = height;
@@ -349,30 +590,55 @@ export function installWall(getState, hooks) {
 
   async function start() {
     stopStream();
+    captureMode = "ar";
+    portraitCam = isPortraitViewport();
     say("");
     pickFilter(filterId);
     engine.ensureLoaded().then(() => paintHud());
     paintHud();
     fit();
     if (!navigator.mediaDevices?.getUserMedia) {
-      say("This phone has no camera here. Use Album.");
+      say("This phone has no camera here. Use Native Camera or Upload.");
       return;
     }
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 1600 } }
-      });
+      stream = await openCameraStream(facing);
     } catch {
-      say("The camera stayed shut. Use Album.");
+      say("The camera stayed shut. Use Native Camera or Upload.");
       fit();
       return;
     }
     video.srcObject = stream;
     video.muted = true;
     video.playsInline = true;
+    if (video.readyState < 1) {
+      await new Promise((resolve) => {
+        const done = () => resolve();
+        video.addEventListener("loadedmetadata", done, { once: true });
+        setTimeout(done, 1200);
+      });
+    }
+    await resetZoom();
     try { await video.play(); } catch { /* the canvas waits for a frame */ }
+    lastCamNow = 0;
+    fit();
     loop = requestAnimationFrame(tick);
+  }
+
+  async function showCleanPhoto(file, mode) {
+    if (!file) return;
+    captureMode = mode;
+    stopStream();
+    say("");
+    if (review) review.hidden = true;
+    if (!dialog.open) dialog.showModal();
+    try {
+      still = await canvasFromFile(file);
+      if (stillImg) stillImg.src = still.toDataURL("image/jpeg", 0.9);
+      showReview();
+    } catch {
+      say("That photo did not open. Try another.");
+    }
   }
 
   function showReview() {
@@ -414,29 +680,53 @@ export function installWall(getState, hooks) {
     facing = facing === "user" ? "environment" : "user";
     if (dialog.open) start();
   });
-  document.querySelector("#wall-album")?.addEventListener("click", () => fileInput?.click());
+  albumBtn?.addEventListener("click", () => uploadInput?.click());
+  document.querySelector("#wall-native-cam")?.addEventListener("click", () => nativeInput?.click());
   document.querySelector("#wall-retake")?.addEventListener("click", () => {
+    if (captureMode === "native") {
+      nativeInput?.click();
+      return;
+    }
+    if (captureMode === "upload") {
+      uploadInput?.click();
+      return;
+    }
     still = null;
     if (review) review.hidden = true;
     if (stillImg) stillImg.removeAttribute("src");
+    if (!stream && dialog.open) start();
   });
   document.querySelector("#wall-still-dl")?.addEventListener("click", () => {
-    downloadCanvasPng(still, "caribbean-estates-ar.png");
+    downloadCanvasPng(still, captureMode === "ar" ? "caribbean-estates-ar.png" : "caribbean-estates-wall.png");
   });
-  fileInput?.addEventListener("change", () => {
-    const file = fileInput.files?.[0];
-    fileInput.value = "";
+  nativeInput?.addEventListener("change", () => {
+    const file = nativeInput.files?.[0];
+    nativeInput.value = "";
+    if (file) showCleanPhoto(file, "native");
+  });
+  uploadInput?.addEventListener("change", () => {
+    const file = uploadInput.files?.[0];
+    uploadInput.value = "";
     if (!file) return;
-    const img = new Image();
-    const url = URL.createObjectURL(file);
-    img.onload = async () => {
-      fit();
-      await engine.ensureLoaded();
-      await engine.renderStill(img);
-      freezeFromStage();
-      URL.revokeObjectURL(url);
-    };
-    img.src = url;
+    if (dialog.open && captureMode === "ar" && stream) {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = async () => {
+        fit();
+        await engine.ensureLoaded();
+        await engine.renderStill(img);
+        freezeFromStage();
+        URL.revokeObjectURL(url);
+      };
+      img.src = url;
+      return;
+    }
+    showCleanPhoto(file, "upload");
+  });
+  addEventListener("resize", () => {
+    if (!dialog.open) return;
+    fit();
+    if (captureMode === "ar" && stream && isPortraitViewport() !== portraitCam) start();
   });
 
   post?.addEventListener("click", async () => {
@@ -509,10 +799,13 @@ export function installWall(getState, hooks) {
   });
 
   hooks.openCamera = () => {
+    captureMode = "ar";
     if (review) review.hidden = true;
     if (!dialog.open) dialog.showModal();
     start();
   };
+  hooks.openNativeCamera = () => nativeInput?.click();
+  hooks.openUpload = () => uploadInput?.click();
 }
 
 function canvasBlob(source, width, quality) {

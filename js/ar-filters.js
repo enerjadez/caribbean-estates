@@ -84,13 +84,71 @@ function blendMap(result, index) {
   return out;
 }
 
-function coverMap(source, canvas, mirror, fit = "cover") {
+export function isPortraitViewport() {
+  return (window.innerHeight || 0) > (window.innerWidth || 0);
+}
+
+export function cameraVideoConstraints(facing, portrait = isPortraitViewport()) {
+  return {
+    facingMode: facing,
+    width: { ideal: portrait ? 720 : 1280 },
+    height: { ideal: portrait ? 1280 : 720 }
+  };
+}
+
+export function widestZoom(zoomCap) {
+  if (!zoomCap || typeof zoomCap !== "object") return null;
+  if (Number.isFinite(zoomCap.min)) return zoomCap.min;
+  return 1;
+}
+
+export function zoomChoices(zoomCap) {
+  if (!zoomCap || !Number.isFinite(zoomCap.min) || !Number.isFinite(zoomCap.max) || zoomCap.max <= zoomCap.min) {
+    return [];
+  }
+  const wanted = [0.6, 1, 2];
+  const out = [];
+  for (const value of wanted) {
+    const clamped = Math.min(zoomCap.max, Math.max(zoomCap.min, value));
+    const rounded = Number(clamped.toFixed(2));
+    if (!out.some((item) => Math.abs(item - rounded) < 0.051)) out.push(rounded);
+  }
+  return out;
+}
+
+export async function applyTrackZoom(track, zoom) {
+  if (!track || !Number.isFinite(zoom)) return false;
+  try {
+    await track.applyConstraints({ advanced: [{ zoom }] });
+    return true;
+  } catch {
+    try {
+      await track.applyConstraints({ zoom });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+export function frameSizeForVideo(videoWidth, videoHeight, boxWidth, boxHeight) {
+  const boxW = Math.max(2, boxWidth || 0);
+  const boxH = Math.max(2, boxHeight || 0);
+  if (!videoWidth || !videoHeight) return { width: boxW, height: boxH };
+  const scale = Math.min(boxW / videoWidth, boxH / videoHeight);
+  return {
+    width: Math.max(2, videoWidth * scale),
+    height: Math.max(2, videoHeight * scale)
+  };
+}
+
+function coverMap(source, canvas, mirror, fit = "contain") {
   const sw = source.videoWidth || source.naturalWidth || source.width || 0;
   const sh = source.videoHeight || source.naturalHeight || source.height || 0;
-  if (!sw || !sh) return null;
-  const scale = fit === "contain"
-    ? Math.min(canvas.width / sw, canvas.height / sh)
-    : Math.max(canvas.width / sw, canvas.height / sh);
+  if (!sw || !sh || !canvas.width || !canvas.height) return null;
+  const scale = fit === "cover"
+    ? Math.max(canvas.width / sw, canvas.height / sh)
+    : Math.min(canvas.width / sw, canvas.height / sh);
   const dw = sw * scale;
   const dh = sh * scale;
   return {
@@ -895,7 +953,7 @@ export function createArEngine({ stage, overlay }) {
   }
 
   function renderLive({ video, mirror, now }) {
-    const map = coverMap(video, stage, mirror);
+    const map = coverMap(video, stage, mirror, "contain");
     if (!map) return false;
     fitOverlay();
     const dt = lastNow ? Math.min(0.05, Math.max(0.001, (now - lastNow) * 0.001)) : 0.016;
