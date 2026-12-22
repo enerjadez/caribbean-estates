@@ -1,5 +1,5 @@
-import { teams, games, players, teamById } from "./house.js?v=16";
-import { rankEntries } from "./score.js";
+import { teams, games, players, teamById } from "./house.js?v=18";
+import { rankEntries, resultForSaved } from "./score.js?v=3";
 
 export const BANK = 10;
 export const SQUAD = 5;
@@ -66,6 +66,8 @@ export function countdown(now = new Date()) {
 }
 
 function teamResult(game, saved) {
+  const modern = resultForSaved(game, saved);
+  if (Object.keys(modern).length) return modern;
   if (game.entry === "points") {
     const out = {};
     for (const team of teams) {

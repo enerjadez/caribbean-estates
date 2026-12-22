@@ -1,6 +1,6 @@
-import { cleanLeague } from "./league.js?v=7";
+import { cleanLeague } from "./league.js?v=9";
 import { finds } from "./finds.js?v=1";
-import { games as builtInGames, groups } from "./house.js?v=16";
+import { games as builtInGames, groups } from "./house.js?v=18";
 
 const KEY = "caribbean-estates-v1";
 
@@ -20,9 +20,46 @@ export function emptyState() {
     award: null,
     customGames: [],
     finished: null,
+    starredGames: [],
+    starredAt: 0,
     revision: 0,
     updatedAt: null
   };
+}
+
+export function cleanStarredGames(list) {
+  const out = [];
+  const seen = new Set();
+  for (const raw of list || []) {
+    const id = String(raw || "").trim().slice(0, 80);
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+    if (out.length >= 120) break;
+  }
+  return out;
+}
+
+function starredStamp(board) {
+  return Number(board?.starredAt) || 0;
+}
+
+function mergeStarredGames(remoteBoard = {}, localBoard = {}, baseBoard = {}) {
+  const remote = cleanStarredGames(remoteBoard.starredGames);
+  const local = cleanStarredGames(localBoard.starredGames);
+  const base = cleanStarredGames(baseBoard.starredGames);
+  const remoteSet = new Set(remote);
+  const localSet = new Set(local);
+  const baseSet = new Set(base);
+  const added = local.filter((id) => !baseSet.has(id));
+  const removed = base.filter((id) => !localSet.has(id));
+  const next = new Set(remote);
+  for (const id of added) next.add(id);
+  for (const id of removed) next.delete(id);
+  if (!local.length && !remote.length && starredStamp(localBoard) >= starredStamp(remoteBoard)) {
+    return [];
+  }
+  return cleanStarredGames([...next]);
 }
 
 const BUILTIN_IDS = new Set(builtInGames.map((game) => game.id));
@@ -57,6 +94,28 @@ export function cleanCustomGame(game) {
   const blurb = clip(game.blurb, 90) || how;
   const about = clip(game.about, 400) || how;
   const unit = clip(game.unit, 20) || (entry === "points" ? "Cup points" : "Score");
+  const modes = new Set(["placement", "points", "timed", "elimination", "elder_judge"]);
+  const scoring = modes.has(game.scoring?.mode)
+    ? {
+      mode: game.scoring.mode,
+      label: clip(game.scoring.label, 40) || unit,
+      hint: clip(game.scoring.hint, 140),
+      unit: clip(game.scoring.unit, 20) || unit,
+      higher: game.scoring.higher !== false,
+      award: game.scoring.award === "direct" ? "direct" : "rank",
+      styleBonus: Number(game.scoring.styleBonus) || 1,
+      max: game.scoring.max == null ? null : Number(game.scoring.max)
+    }
+    : {
+      mode: entry === "points" ? "points" : (/second/i.test(unit) ? "timed" : "points"),
+      label: unit,
+      hint: "",
+      unit,
+      higher: game.higher !== false,
+      award: entry === "points" ? "direct" : "rank",
+      styleBonus: 1,
+      max: /judge/i.test(unit) ? 10 : null
+    };
   return {
     id,
     name,
@@ -69,6 +128,7 @@ export function cleanCustomGame(game) {
     higher: game.higher !== false,
     pick: !!game.pick,
     tags,
+    scoring,
     custom: true,
     createdBy: clip(game.createdBy, 40),
     createdByName: clip(game.createdByName, 40),
@@ -106,8 +166,22 @@ function readCustomBackup(games) {
   }
 }
 
+function cleanGamesMap(games) {
+  const out = {};
+  for (const [id, saved] of Object.entries(games || {})) {
+    if (id === BACKUP_KEY) {
+      if (saved && typeof saved === "object") out[id] = saved;
+      continue;
+    }
+    if (!saved || typeof saved !== "object" || Array.isArray(saved)) continue;
+    if (!Object.keys(saved).length) continue;
+    out[id] = saved;
+  }
+  return out;
+}
+
 function withCustomBackup(games, customGames) {
-  const next = { ...(games || {}) };
+  const next = cleanGamesMap(games);
   const clean = cleanCustomGames(customGames);
   if (clean.length) next[BACKUP_KEY] = { json: JSON.stringify(clean) };
   else delete next[BACKUP_KEY];
@@ -234,8 +308,11 @@ export function loadState() {
       gallery: cleanGallery(parsed.gallery),
       league: cleanLeague(parsed.league),
       award: cleanAward(parsed.award),
+      games: cleanGamesMap(parsed.games),
       customGames: customGamesFromBoard(parsed, parsed.customGames),
       finished: cleanFinished(parsed.finished),
+      starredGames: cleanStarredGames(parsed.starredGames),
+      starredAt: Number(parsed.starredAt) || 0,
       revision: Number(parsed.revision) || 0,
       updatedAt: parsed.updatedAt || null
     };
@@ -280,6 +357,8 @@ export function sharedBoard(state) {
     award: cleanAward(state.award),
     customGames: cleanCustomGames(state.customGames),
     finished: cleanFinished(state.finished),
+    starredGames: cleanStarredGames(state.starredGames),
+    starredAt: Number(state.starredAt) || 0,
     revision: Number(state.revision) || 0,
     updatedAt: state.updatedAt || null
   });
@@ -296,8 +375,12 @@ export function applyShared(state, board) {
       if (cell.video) localMedia[id][teamId].video = true;
     }
   }
-  state.games = board.games || {};
+  state.games = cleanGamesMap(board.games);
   state.customGames = customGamesFromBoard(board, state.customGames);
+  if (Object.prototype.hasOwnProperty.call(board, "starredGames")) {
+    state.starredGames = cleanStarredGames(board.starredGames);
+    state.starredAt = Number(board.starredAt) || state.starredAt || 0;
+  }
   state.spirit = board.spirit || {};
   state.word = {
     overrides: { ...(board.word?.overrides || {}) },
@@ -464,7 +547,7 @@ function extraBoardFields(remote = {}, local = {}) {
   const known = new Set([
     "games", "spirit", "word", "guesses", "pose", "bounties", "votes",
     "questNotes", "letters", "gallery", "league", "award", "customGames",
-    "revision", "updatedAt"
+    "starredGames", "starredAt", "finished", "revision", "updatedAt"
   ]);
   const extra = {};
   for (const source of [remote, local]) {
@@ -482,7 +565,7 @@ export function mergeBoards(remote, local, base) {
   const safeBase = base || {};
   const merged = {
     ...extraBoardFields(safeRemote, safeLocal),
-    games: mergeDeep(safeRemote.games, safeLocal.games, safeBase.games),
+    games: cleanGamesMap(mergeDeep(cleanGamesMap(safeRemote.games), cleanGamesMap(safeLocal.games), cleanGamesMap(safeBase.games))),
     spirit: mergeMaps(safeRemote.spirit, safeLocal.spirit, safeBase.spirit),
     word: {
       overrides: mergeMaps(safeRemote.word?.overrides, safeLocal.word?.overrides, safeBase.word?.overrides),
@@ -500,6 +583,8 @@ export function mergeBoards(remote, local, base) {
     }),
     award: changed(safeLocal.award, safeBase.award) ? cleanAward(safeLocal.award) : cleanAward(safeRemote.award),
     customGames: mergeCustomGames(safeRemote.customGames, safeLocal.customGames, safeBase.customGames, safeRemote, safeLocal),
+    starredGames: mergeStarredGames(safeRemote, safeLocal, safeBase),
+    starredAt: Math.max(starredStamp(safeRemote), starredStamp(safeLocal), starredStamp(safeBase)),
     finished: mergeFinished(safeRemote, safeLocal, safeBase),
     revision: Number(safeRemote.revision) || 0,
     updatedAt: safeRemote.updatedAt || null

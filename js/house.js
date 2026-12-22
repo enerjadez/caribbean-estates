@@ -88,181 +88,499 @@ export const bounties = [
 ];
 
 const play = {
-  "sock-toss": {
-    blurb: "Ten throws at a bucket. Each sock that stays in is a point.",
-    about: "Set a bucket or a bowl on the floor and mark a throwing line. Each team gets ten throws in total, shared around. A sock that stays in the bucket counts as 1. One that bounces out does not. Elders step closer to the bucket. Mahi throws at a wider bucket. The captain writes how many went in. Highest number wins."
+  "elder-freeze": {
+    blurb: "An Elder shouts FREEZE. The whole house locks mid-pose.",
+    about: "Play, dance, argue about pudding — then an Elder yells FREEZE, claps, or rings a bell, and everyone locks dead still until UNFREEZE. No wobble, no giggle, no dropping the pose. Flinch or crack up and you are out; last statues standing, or the pose the Elders love most, take the points.",
+    how: "Elder calls FREEZE at any moment. Hold the pose. Last still, or best pose, wins."
   },
-  "parade": {
-    blurb: "Dress in your colour and give one short cheer.",
-    about: "Each team puts on its colour, gold, blue, red, or teal, and walks in together. Then you do one cheer, a chant, a clap, or a line of a song, for about fifteen seconds. The rest of the house, or the elders, decide the order they loved. First gets 4 cup points, then 3, 2, and 1. Type those points straight onto the sheet."
+  "sock-toss": {
+    blurb: "Socks fly. The bucket keeps score. Bounce-outs do not count.",
+    about: "Park a bucket, draw a throwing line, and give each house ten rolled-sock shots. A sock that stays in is a point; a dramatic bounce-out is just theatre. Elders step closer, Mahi gets a wider bucket, and the fullest bucket takes the round.",
+    how: "Ten throws. Count socks that stay in. Highest wins."
+  },
+  parade: {
+    blurb: "Colours on. Fifteen seconds of house pride. Elders pick the order.",
+    about: "Gold, blue, red, teal — dress the house and march in like you mean it. Then one cheer, chant, clap storm, or stolen chorus, fifteen seconds, no encore. Elders rank the four parades. First place swagger takes the cup points.",
+    how: "One short cheer in house colour. Elders rank 1st to 4th."
   },
   trivia: {
-    blurb: "Ten questions on the Caribbean, Christmas, and this family.",
-    about: "Someone reads ten questions. They can be about the islands, Christmas, or stories this family actually knows. The team huddles and gives one answer. Elders can captain the huddle so nobody talks over them. A right answer is 1. Write how many the team got, out of 10. Most right wins."
+    blurb: "Ten questions. Islands, Christmas, and family lore. Shout as one.",
+    about: "Someone reads ten questions about the Caribbean, Christmas, or stories this family actually lived. The house huddles and gives one answer — Elders can captain so nobody steamrolls Ma. Most right answers wins.",
+    how: "Ten questions. Write how many the house got right."
   },
   "egg-spoon": {
-    blurb: "Carry an egg on a spoon. The fastest team wins.",
-    about: "Balance an egg, or a ping-pong ball, on a spoon and walk the course. If it drops, only that person restarts their own leg. Everyone else keeps their place. Ma, Losh, and Thatha walk a shorter leg. Mahi goes with a partner. Time the whole team in seconds. The fastest team wins, so a smaller time is better."
+    blurb: "Egg on a spoon. Fast feet. One drop only restarts that runner.",
+    about: "Balance an egg or ping-pong ball and walk the course like the floor is lava. Drop it and only that runner restarts their leg. Ma, Losh, and Thatha take the short path; Mahi walks with a partner. Fastest house home wins.",
+    how: "Time the house in seconds. Lowest time wins."
   },
   balloons: {
-    blurb: "Toss a balloon and step back after every catch.",
-    about: "Two people face each other and toss a water balloon. A soft ball works if you want to stay dry. After each catch, both take one step back. Continue until the balloon breaks or someone misses. Sitting and tossing is allowed. Pair people of a similar size. Write how many steps apart they were on the last good catch. Further is better."
+    blurb: "Toss, catch, step back. Last dry pair standing takes it.",
+    about: "Two players toss a water balloon — or a soft ball if the veranda wants to stay dry. After every clean catch both take one step back. Miss or burst and that pair is done. Furthest last catch wins. Sitting tosses count.",
+    how: "Write steps apart on the last good catch. Further wins."
   },
   beanbag: {
-    blurb: "Three throws into zones worth 1, 3, and 5.",
-    about: "Mark three patches on the ground, or three bowls, worth 1, 3, and 5. Each person gets three throws with a beanbag, a rolled sock, or a small ball. Younger players stand further back. Add the team's points and write the total. The highest total wins."
+    blurb: "Three throws. The far zone is worth five. Don't bottle it.",
+    about: "Mark bowls or floor zones worth 1, 3, and 5. Each player gets three beanbags, socks, or small balls. Younger arms stand further back. Add the house total. Highest pile of points wins.",
+    how: "Three throws each. Write the house total."
   },
   "cup-stack": {
-    blurb: "Build a cup pyramid and unstack it before the minute ends.",
-    about: "Two people and a pile of plastic cups. They have sixty seconds to build a pyramid and then unstack it back into one pile. That finished up-and-down is one stack. Sitting is fine. When the minute ends, the next pair can go. Write how many full stacks the team finished. More stacks wins."
+    blurb: "Pyramid up, pyramid down, beat the minute.",
+    about: "Two players, a pile of plastic cups, sixty seconds. Build the pyramid, then unstack it into one nest — that full up-and-down is one stack. Sitting is legal. Most finished stacks wins.",
+    how: "Sixty seconds. Count full stacks. More wins."
   },
   charades: {
-    blurb: "Act a word in silence. The team guesses.",
-    about: "One person acts a word. No talking, and no pointing at the real object. The rest of the team shouts guesses. Use Christmas, the estate, films, and family jokes. Take turns acting, about a minute each. Write how many the team guessed. Most guessed wins."
+    blurb: "No talking. Big arms. The house has to guess the chaos.",
+    about: "One actor, zero words, no pointing at the real thing. Christmas, the estate, films, and family jokes only. About a minute each, rotate the stage. Most guessed wins.",
+    how: "Silent acting. Write how many the house guessed."
   },
   thirty: {
-    blurb: "Describe names for thirty seconds. Do not say the word.",
-    about: "One player talks for thirty seconds and tries to get the team to say as many names as possible. They can describe, but they cannot say the name itself. Use this house: the food, the drive down, the beach, Christmas with Ma. The team calls the answers out. Play five rounds and rotate who describes. Write the total the team got right. This page only keeps the score. It does not deal a deck."
+    blurb: "Thirty seconds. Describe it. Never say the name.",
+    about: "One talker, thirty seconds, as many family names as the house can shout back. Describe the food, the drive, the beach, Christmas with Ma — just never say the word itself. Five rounds, rotate the mouth. Highest total wins.",
+    how: "Five rounds. Write the house total correct."
   },
   impostor: {
-    blurb: "Give clues. Find the person whose word is different.",
-    about: "Most players share one secret word. One or two impostors get a different word, or no word at all. You go around the circle and each say a clue, without saying the word. Then you talk and vote someone out. Eight to ten people play. Everyone else watches. A vote only removes you from that round. When a side wins, the captain types cup points for the teams on the winning side. This page does not hand out the words."
+    blurb: "One word is a lie. Find the mouth that doesn't match.",
+    about: "Most players share a secret word. One or two impostors get a cousin word, or nothing at all. Clues around the circle, then the vote. Eight to ten play; everyone else is the chorus. The winning side's houses take the points.",
+    how: "Find the impostor. Award the winning houses."
   },
   pictionary: {
-    blurb: "Draw a word in sixty seconds. The team guesses.",
-    about: "One person draws. Their team guesses. They have sixty seconds. No letters, and the drawer does not talk. Elders can describe the word out loud instead of drawing if they would rather. Rotate who draws. Write how many the team guessed."
+    blurb: "Sixty seconds. No letters. Draw like the cup depends on it.",
+    about: "One drawer, sixty seconds, no talking and no alphabet soup. Elders may describe out loud if the pen feels rude. Rotate the artist. Most guessed wins.",
+    how: "Sixty seconds a drawing. Write how many guessed."
   },
   sponge: {
-    blurb: "Pass a soaked sponge down the line into a bucket.",
-    about: "Soak a sponge in a bowl. Pass it hand to hand along the team and squeeze what is left into a bucket at the end. Elders can sit and receive the sponge. Younger players do the carrying. Look at the bucket together and agree a fill score from 0 to 10. Write that number. The fullest bucket wins."
+    blurb: "Pass the soaked sponge. Squeeze glory into the bucket.",
+    about: "Dunk a sponge, pass it hand to hand, and wring whatever survived into the finish bucket. Elders can sit and receive; younger arms do the running. Agree a fill score from 0 to 10. Wettest bucket wins.",
+    how: "Score the fill 0 to 10. Highest wins."
   },
   limbo: {
-    blurb: "Optional. Lean under a bar that starts high.",
-    about: "Optional. Hold a broom or a pool noodle level. People lean back and pass under it. Start the bar high so elders, and anyone who wants an easy go, can pass. Lower it only while people are still laughing. Having a go matters as much as getting low. Agree a team score out of 10. Stop if anyone is uncomfortable."
+    blurb: "Bar starts high. Lean back. Stop while it is still funny.",
+    about: "A broom or pool noodle, held level. Start high so Elders and anyone who wants an easy go can pass. Lower it only while people are laughing. Having a go counts. Agree a house score out of 10. Stop if anyone is uncomfortable.",
+    how: "Optional limbo. Elders score the house out of 10."
   },
   tug: {
-    blurb: "Optional. Best of three pulls, three people a side.",
-    about: "Optional. Use a rope or a rolled towel. Best of three pulls. No more than three people hold the rope. Someone may sit and be the anchor. Match people by size. Stop the moment it feels like a strain. Write how many rounds the team won."
+    blurb: "Best of three. Three on the rope. Stop the second it strains.",
+    about: "Rope or rolled towel, best of three, max three holders. Someone may sit as the anchor. Match people by size, not pride. Write rounds won. Stop immediately if it feels like a strain.",
+    how: "Best of three. Write rounds won."
   },
   "green-light": {
-    blurb: "Thumb up only when the caller really says green.",
-    about: "Everyone stays seated. A caller says green light or red light, and sometimes slips in another colour. You raise a thumb only when the call is truly green. A thumb on red, or a thumb that comes too late, misses. Play thirty seconds a round, five rounds. Write the team's total correct."
+    blurb: "Thumb up only on a true green. Fake colours are traps.",
+    about: "Everyone stays seated. The caller says green light, red light, and sometimes a sneaky other colour. Thumb up only on a real green. Late thumbs miss. Five rounds of thirty seconds. Most correct wins.",
+    how: "Five seated rounds. Write total correct thumbs."
   },
   "spoon-snap": {
-    blurb: "First hand on the spoon when the real word is called.",
-    about: "Put one spoon in the middle. Two people face each other. A caller reads words, and most of them are decoys. When the agreed word lands, the first hand on the spoon takes the round. Pair people of a similar age. Thatha is never across from Mahi. Write how many rounds each team won."
+    blurb: "Decoy words. One real word. First hand on the spoon.",
+    about: "One spoon in the middle, two players facing off. Most called words are decoys. When the agreed word lands, first hand on the spoon takes the round. Pair similar ages — Thatha never faces Mahi. Most rounds wins.",
+    how: "Write rounds won. Pair similar ages."
   },
   "stop-on-ten": {
-    blurb: "Eyes closed. Say stop when you think ten seconds are up.",
-    about: "This is a quiet timing game. Everyone closes their eyes. Someone says go. You count in your head and say stop when you believe ten seconds have passed. A phone timer shows the truth. Stop at 8 seconds and you were 2 off. Stop at 13 and you were 3 off. Each team sends the person who landed closest. Write how many seconds they were off 10. A smaller number is better, because closer to ten wins."
+    blurb: "Eyes shut. Count to ten in your head. Closest wins.",
+    about: "Quiet game. Eyes closed, someone says go, you say stop when you believe ten seconds have passed. The phone tells the truth. Each house sends its closest guess. Smallest miss wins.",
+    how: "Write seconds off 10. Lowest miss wins."
   },
   "slow-race": {
-    blurb: "Last to finish wins, but your feet must keep moving.",
-    about: "The last person to arrive wins. Feet have to keep moving the whole way. No freezing, and no waiting it out. The course is about five metres, or three slow steps on the short line for Ma, Losh, and Thatha. Time the last walker. Write the seconds. A longer time wins."
+    blurb: "Last one home wins. Feet keep moving. No statue tricks.",
+    about: "The last arrival wins, but feet must keep travelling. No freezing, no parking. About five metres, or three slow steps on the short line for Ma, Losh, and Thatha. Longest honest time wins.",
+    how: "Time the last walker. Highest seconds wins."
   },
   "odd-one": {
-    blurb: "Four words. The team names the one that does not belong.",
-    about: "Read four words. Three belong together and one does not. Mango, banana, hammer, litchi: hammer is the odd one. The team has ten seconds to confer and name it. Play eight rounds. Write how many the team got right."
+    blurb: "Four words. One traitor. Ten seconds to name it.",
+    about: "Call four cousins — mango, banana, hammer, litchi — and the house has ten seconds to confer and point at the traitor. No shouting over Ma. Eight rounds, one point a catch. Most odd-ones named wins.",
+    how: "Eight rounds. Write how many the house got."
   },
   "count-jar": {
-    blurb: "Guess how many are in the jar. Closest wins.",
-    about: "Fill a jar with sweets, shells, or bottle tops. Each person writes one guess and keeps it hidden. Then tip the jar and count for real. The team's score is how far their best guess was from the true number. Off by 4 beats off by 20. Write that gap. A smaller gap wins."
+    blurb: "Guess the jar. Closest number takes the glory.",
+    about: "Fill a jar with sweets, shells, or bottle tops. Hidden guesses, then the real count. The house score is how far its best guess sat from the truth. Off by 4 beats off by 20.",
+    how: "Write the gap from the true count. Lowest wins."
   },
   "memory-tray": {
-    blurb: "Look at ten objects, then name the ones you remember.",
-    about: "Put about ten small things on a tray. A spoon, a key, a shell, a clip. The team looks for twenty seconds. Cover the tray. They name what they remember. Mahi can build the list with a partner. Write how many the team named. More is better."
+    blurb: "Ten objects. Twenty seconds. Then the tray vanishes.",
+    about: "Spoon, key, shell, clip — about ten small things. Look for twenty seconds, cover the tray, name what you remember. Mahi can build the list with a partner. Most named wins.",
+    how: "Write how many items the house named."
   },
   "the-route": {
-    blurb: "Hear five silly steps once, then do them in order.",
-    about: "One person reads five silly steps a single time, then stays in the chair. Touch the door, spin, clap twice, name a fruit, sit. Another player does the steps in that order. A point for each step done in the right place, up to 5. Write the team's score."
+    blurb: "Five silly steps, read once. Then do them in order.",
+    about: "Touch the door, spin, clap twice, name a fruit, sit. The reader stays in the chair. One walker follows the list. A point for each step in the right place, max 5.",
+    how: "Five steps. Write how many landed in order."
   },
   "silent-captain": {
-    blurb: "One person talks. Everyone else stays quiet and follows.",
-    about: "Pick one voice. That person directs a small job: build a cup tower, or pass a balloon down the line without hands. Nobody else may speak. Score out of 5. Full marks if the job gets done and the rest of the team stays silent. Write that score."
+    blurb: "One voice. Everyone else silent. Finish the job.",
+    about: "Pick one mouth. That person directs a cup tower or a hands-free balloon pass. Nobody else speaks. Full marks if the job gets done and the house stays mute. Score out of 5.",
+    how: "Score out of 5. Silence is half the game."
   },
   "who-goes": {
-    blurb: "Twenty seconds to choose who takes the next turn.",
-    about: "The team has twenty seconds to pick who does the next little challenge. Then that person does it. You score a point if they manage it, and another point if they had not already had a turn. The aim is to share the go, not to send the same person every time. Write the team's points."
+    blurb: "Twenty seconds to pick a champion. Sharing the go scores.",
+    about: "The house has twenty seconds to choose who takes the next tiny challenge. A point if they manage it, another if they had not already had a turn. Don't send the same hero every time.",
+    how: "Write the house points. Share the turns."
   },
   "know-your-people": {
-    blurb: "Write your team's finishing order before they start.",
-    about: "Before a tiny task, the captain writes the order they think their own teammates will finish in. Then you run the task. Stack three cups, or walk to the gate and back. Compare the written order with what happened. A point for each place the captain got right. Write that number."
+    blurb: "Predict your own finishing order. Then prove you know them.",
+    about: "Before a tiny task — stack three cups, walk to the gate — the captain writes the order they think teammates will finish. Run it. A point for every place they called right.",
+    how: "Write how many places the captain predicted."
   },
   "the-briefing": {
-    blurb: "Study a sketch, describe it, and a teammate redraws it.",
-    about: "One person studies a simple sketch for fifteen seconds. Six shapes are enough: a house, a sun, a zigzag. They hand the paper back and describe what they saw. A teammate draws what they heard. A point for each shape that lands in roughly the right place. Write how many landed."
+    blurb: "Fifteen seconds with a sketch. Describe it. Someone redraws.",
+    about: "Six shapes are enough: house, sun, zigzag. One player studies the paper, hands it back, and talks. A teammate redraws from the briefing. A point for every shape that lands roughly home.",
+    how: "Write how many shapes landed."
   },
   "wrong-hand": {
-    blurb: "Draw a star with the hand you do not write with.",
-    about: "Everyone draws a star using the other hand. If you write with the right, use the left. Everybody is bad at this, and that is the game. The other teams' elders judge the stars for charm, not for a perfect shape. Agree a score out of 10 for the team and write it."
+    blurb: "Draw a star with the wrong hand. Charm beats geometry.",
+    about: "Right-handers use the left, and the other way round. Everybody is bad at this, and that is the joke. Other houses' Elders judge charm, not a perfect star. Score out of 10.",
+    how: "Elders score the stars out of 10."
   },
   "name-five": {
-    blurb: "One person names five things in a category, in twenty seconds.",
-    about: "Call a category someone can answer from the chair. Five green things you can see. Five Christmas foods. Five sounds outside. One person, twenty seconds. Rotate who answers so the same voice does not take every turn. Write how many good answers the team landed."
+    blurb: "Five things. Twenty seconds. Answer from the chair.",
+    about: "Five green things you can see. Five Christmas foods. Five sounds outside. One mouth, twenty seconds, rotate so the same voice doesn't hog it. Count good answers.",
+    how: "Write how many good answers landed."
   },
   "sound-map": {
-    blurb: "Go quiet, then list every sound you actually heard.",
-    about: "The team goes quiet for twenty seconds and listens. Then you list every sound: a bird, the fridge, the road, someone in the kitchen. Only count sounds that were really there. Write how many true sounds the team caught."
+    blurb: "Twenty seconds of quiet. Then list every true sound.",
+    about: "The house goes still and listens. Bird, fridge, road, someone in the kitchen. Only count sounds that were really there. Most true sounds wins.",
+    how: "Write how many real sounds the house caught."
   },
   "house-minute": {
     blurb: "Volunteer only. Thirty seconds of something only you can do.",
-    about: "Volunteer only. Nobody is pushed into a turn. One person has about thirty seconds to do something only they can do. A step of a recipe, a chorus, a knot, four lines of a story. The elders judge the delight, not the polish. Score out of 10. Skip the turn if someone would rather watch."
+    about: "Nobody is pushed on stage. A recipe step, a chorus, a knot, four lines of a story. Elders judge delight, not polish. Score out of 10. Watching is allowed.",
+    how: "Volunteer turn. Elders score out of 10."
   },
   "keep-up": {
-    blurb: "Keep a balloon in the air. Count the taps.",
-    about: "One balloon. The team keeps it off the floor. A tap is a touch that sends it back up. Sitting and reaching counts. When it lands, that round ends. Play three rounds and add the taps. Write the total."
+    blurb: "One balloon. Don't let it kiss the floor. Count the taps.",
+    about: "The house keeps one balloon alive. A tap is a touch that sends it back up. Sitting and reaching counts. Three rounds, add the taps. Highest total wins.",
+    how: "Three rounds. Write total taps."
   },
   "bottle-flip": {
-    blurb: "Flip a water bottle. Ten tries.",
-    about: "A partly filled plastic bottle. Each person gets turns until the team has had ten flips. A landing that stays up counts as 1. Write how many landed."
+    blurb: "Ten flips. A bottle that stays standing is a point.",
+    about: "Share ten flips of a part-filled bottle and cheer the ugly ones anyway. Only a landing that stays upright scores — a heroic bounce is just noise. Sitting flips count. Most landings wins.",
+    how: "Ten flips. Write how many stayed up."
   },
   "paper-plane": {
-    blurb: "Fold a plane. The furthest flight wins.",
-    about: "Each team folds one plane. Three throws. Measure the best throw in steps, heel to toe, from the line to where it first touches down. Write that number of steps."
+    blurb: "Fold it. Throw it. Furthest first touch wins.",
+    about: "Each house folds one plane like the cup depends on the crease, then gets three throws from the line. Measure the best flight heel to toe to first touchdown. A nosedive off the veranda does not get a recount. Most steps wins.",
+    how: "Best of three throws, in steps."
   },
   "coin-slide": {
-    blurb: "Slide coins across the table into a bowl.",
-    about: "A bowl at the far side of the table. Each person slides three coins. One that stays in the bowl counts as 1. Write the team's total."
+    blurb: "Slide coins down the table. The bowl is the goal.",
+    about: "Park a bowl at the far edge and give every player three slides, no second thoughts after the coin leaves the fingers. A coin that stays in the bowl is a point; a coin that tours the floor is a story. Most coins in wins.",
+    how: "Three slides each. Write coins that stayed in."
   },
   "sandal-toss": {
-    blurb: "Throw a sandal. Furthest landing wins.",
-    about: "One sandal, three throws. The thrower stands still. Measure the best throw in steps. Write that number."
+    blurb: "One sandal. Three throws. Furthest landing wins.",
+    about: "Stand still, pick a sandal with character, and send it flying — three throws, best landing measured in steps. Elders can throw from a chair without losing honour. Furthest honest landing wins.",
+    how: "Best throw, in steps."
   },
   "orange-pass": {
-    blurb: "Pass an orange chin to chin. Fastest team wins.",
-    about: "Line up. Pass an orange from chin to chin with no hands. If it drops, that pass starts again. Time the team in seconds. A smaller time is better. Someone seated can receive with their hands and pass it on."
+    blurb: "Chin to chin. No hands. Fastest house wins.",
+    about: "Pass an orange down the line using only chins. Drop it and that pass starts again. A seated player may receive with hands and pass on. Fastest house wins.",
+    how: "Time the house. Lowest seconds wins."
   },
   "mini-putt": {
-    blurb: "One cup, one ball, as few taps as you can.",
-    about: "A cup on its side is the hole. Each person putts a ball, a lime, or a rolled sock into it. Add every tap. Write the team's total. Fewer taps is better."
+    blurb: "Cup on its side. Fewest taps into the hole.",
+    about: "Lay a cup on its side and putt a ball, lime, or rolled sock from a chalk mark. Every tap counts, including the panicked ones. Add the whole house. Lowest total wins, and bragging is optional.",
+    how: "Write total taps. Lowest wins."
   },
   "hot-potato": {
-    blurb: "Pass the potato until the song stops.",
-    about: "Pass a potato, a sock, or a spoon while someone hums. When they stop, the person holding it is out of that round. A round the team survives counts as 1. Play until you have had five stops. Write how many rounds the team still had people in."
+    blurb: "Pass it. The hum stops. Don't be holding the potato.",
+    about: "A potato, sock, or spoon travels while someone hums. When the hum dies, the holder sits that round. Five stops. Count rounds the house still had people in.",
+    how: "Five stops. Write rounds survived."
   },
   statues: {
-    blurb: "Dance, then freeze. The elders judge.",
-    about: "Play a song from a phone. When it stops, freeze. Ma, Losh, and Thatha can judge from their chairs. The best freeze wins the round. Play four rounds. Type the cup points, 4 for first."
+    blurb: "Dance. Music cuts. Freeze. Elders pick the statue.",
+    about: "Put a song on, dance like the neighbours are watching, then kill the music with no warning. Freeze mid-move — Ma, Losh, and Thatha can judge from their chairs. Four rounds, then Elders rank the four houses. Best statues take the cup.",
+    how: "Four freeze rounds. Elders rank the houses."
   },
   "blind-taste": {
-    blurb: "Taste with your eyes closed. Name it.",
-    about: "Three small bites or sips, eyes closed. Christmas food from the house. The team confers and names each one. Write how many they got right, out of 3."
+    blurb: "Eyes closed. Three bites. Name the Christmas plate.",
+    about: "Eyes shut, three small bites or sips from this kitchen, no peeking at the spoon. The house confers in whispers and names each one. Most correct, out of 3, wins — confident wrong answers still lose.",
+    how: "Three tastes. Write how many named."
   },
   categories: {
-    blurb: "A category. As many true answers as you can in a minute.",
-    about: "Call a category anyone can answer from a chair. Things in this room. Christmas foods. Places the family has driven. One minute. No repeats. Write how many good answers the team gave."
+    blurb: "One category. One minute. No repeats.",
+    about: "Call a category the room can actually play: things on this veranda, Christmas foods, places this family has driven. Anyone can answer from a chair, no repeats, one minute on the clock. Count good answers. Highest pile wins.",
+    how: "One minute. Write how many answers."
   },
   "who-am-i": {
-    blurb: "Questions until the team names the person.",
-    about: "One player thinks of someone this family knows. The team asks yes or no questions. They have one minute. A correct name counts as 1. Five people. Write how many the team named."
+    blurb: "Yes or no questions. Name the person before the minute dies.",
+    about: "One player thinks of someone this family actually knows. Yes or no only, one minute, no speeches disguised as questions. Five turns, rotate the secret. Most named wins.",
+    how: "Five turns. Write how many named."
+  },
+  "crab-walk": {
+    blurb: "Belly to the sky. Fastest crab home wins.",
+    about: "Hands and feet, belly up, short course. Ma, Losh, and Thatha can crab three steps or clap the house in. Mahi walks with a partner. Sit down mid-course and that runner restarts. Fastest house wins.",
+    how: "Time the last crab. Lowest seconds wins."
+  },
+  "flip-flop-relay": {
+    blurb: "One pair of slops. Down the line and back.",
+    about: "First runner wears the flip-flops to the marker and home, then hands them on. Bare feet between turns. Elders use a shorter marker. Fastest house wins.",
+    how: "Time the relay. Lowest seconds wins."
+  },
+  "noodle-joust": {
+    blurb: "Pool noodles. Shoulder taps only. Best of three.",
+    about: "Two players, one noodle each, soft shoulder taps only — no faces, no wild cinema swings. Sitting jousts count, and similar reach gets paired so Thatha is not fencing Mahi. Best of three. Most rounds won.",
+    how: "Best of three. Write rounds won."
+  },
+  "lime-roll": {
+    blurb: "Roll the lime with a cup. Hands off. Fastest clean run.",
+    about: "Guide a lime with a cup or spoon and keep your hands off the fruit. If it escapes, that runner starts the path again. Elders roll a shorter line along a table. Fastest clean house wins.",
+    how: "Time the house. Lowest seconds wins."
+  },
+  "towel-tail": {
+    blurb: "Towel in the waistband. Steal tails. Keep yours.",
+    about: "On go, pull other tails and guard your own. Lose the towel and you sit that round. Three rounds of forty seconds. Count tails still tucked at the whistle.",
+    how: "Three rounds. Write tails still tucked."
+  },
+  "bucket-line": {
+    blurb: "Pass the water. Count what actually arrives.",
+    about: "Full bucket at the start, empty one at the end, a cup each. No walking the cup down yourself. Elders can sit in the line. Two minutes. Most full cups at the finish wins.",
+    how: "Two minutes. Write cups that arrived."
+  },
+  hopscotch: {
+    blurb: "Chalk the squares. A clean hop is a point.",
+    about: "Chalk the squares and give every player two tries. A foot on the line kills that run. Elders may walk the squares, and Mahi can hop with a hand held. Most clean runs wins.",
+    how: "Write clean runs."
+  },
+  "shadow-freeze": {
+    blurb: "Sneak while their back is turned. Freeze when they look.",
+    about: "A caller turns without warning. Anyone still moving is caught and sits that round. Four rounds. Count how many of your house were caught. Fewest catches wins.",
+    how: "Four rounds. Write catches. Lowest wins."
+  },
+  "cup-carry": {
+    blurb: "Full cup. Walk it there and back. Dry and fast.",
+    about: "Fill a cup, walk it to the mark and home, walking only — no heroic jogging. Spill more than a sip and that runner refills and restarts. Elders use a nearer chair. Fastest dry house wins.",
+    how: "Time the carry. Lowest seconds wins."
+  },
+  "pillow-hop": {
+    blurb: "Pillow between the knees. Hop. Don't run it in your hands.",
+    about: "Pin a pillow between the knees and hop to the marker and back. Drop it, pick it up, carry on — carrying it in your hands does not count. Elders squeeze the pillow and walk. Fastest house wins.",
+    how: "Time the last hopper. Lowest seconds wins."
+  },
+  "three-legs": {
+    blurb: "Two ankles, one scarf, one ridiculous walk.",
+    about: "Tie two ankles with a scarf, pair similar heights, and walk to the marker and back like a very determined crab. Fall, stand, continue. Elders take a shorter line. Fastest pair home wins.",
+    how: "Time the pair. Lowest seconds wins."
+  },
+  "spatula-race": {
+    blurb: "Flip a paper pancake. Catch it on the spatula.",
+    about: "Flip a paper pancake with a spatula or fish slice, three tries each. A catch that stays on the blade counts; a pancake on the tiles is breakfast for the floor. Sitting is fine. Most catches wins.",
+    how: "Three flips each. Write how many landed."
+  },
+  "balloon-stomp": {
+    blurb: "Balloon on the ankle. Pop theirs. Guard yours.",
+    about: "Tie a balloon to every ankle with wool and give the yard sixty seconds of polite chaos. Pop theirs, guard yours, no tackling. At the whistle, count balloons still alive. Most left wins.",
+    how: "Sixty seconds. Write balloons left."
+  },
+  "ring-toss": {
+    blurb: "Three rings. Bottle target. Each ringer is a point.",
+    about: "Stand a bottle or cone a few steps off and give each player three rings — tape loops work if the rings vanished. Elders stand closer. Each ringer is a point. Most rings on wins.",
+    how: "Three throws each. Write rings on."
+  },
+  "straight-face": {
+    blurb: "Make them laugh. First smile loses.",
+    about: "Faces, noises, fond impressions, no touching and no cheap shots. First real smile loses the round. Best of three, and Elders can play seated. Most rounds won.",
+    how: "Write rounds won."
+  },
+  "accent-duel": {
+    blurb: "Shopping list, ridiculous voice, Elders score the commitment.",
+    about: "One volunteer reads bread, mango, ice, matches as a newsreader, pirate, sleepy uncle, or commentator. Accuracy is optional. Commitment is not. Score out of 10.",
+    how: "Elders score the voice out of 10."
+  },
+  "two-truths": {
+    blurb: "Two true stories, one lie. Spot it.",
+    about: "Each house tells three short stories — two that happened, one that absolutely did not. Other houses confer and point at the lie. A correct spot scores. Most lies spotted wins.",
+    how: "Write how many lies your house spotted."
+  },
+  "song-snap": {
+    blurb: "Hum four notes. First house to name the song.",
+    about: "Hum four notes, no words, and let the houses shout the title. First correct shout scores. Ten snippets; Elders can ask for a second hum. Most firsts wins.",
+    how: "Ten snippets. Write how many named first."
+  },
+  "whisper-chain": {
+    blurb: "Whisper it down the line. See what survives.",
+    about: "Whisper a short sentence down the line and let the last player say what arrived. A point for each important word that lived, max 5. Play twice and add. Most surviving words wins.",
+    how: "Two sentences. Write words that survived."
+  },
+  "one-word-story": {
+    blurb: "One word each. The story still has to make sense.",
+    about: "Start with Once and go round the circle, one word each, no speeches and no skipping your turn. Two laps, then Elders score whether the tale made sense and made them smile. Highest story score wins.",
+    how: "Elders score the story out of 10."
+  },
+  "impression-hour": {
+    blurb: "Fond impression of someone here. The room guesses who.",
+    about: "Volunteer only: a walk, a laugh, a catchphrase, kind only. Other houses guess who it is, then Elders score likeness and kindness out of 10. Best fond impression wins.",
+    how: "Elders score out of 10."
+  },
+  "kind-roast": {
+    blurb: "Thirty seconds of affectionate teasing. No cheap shots.",
+    about: "One volunteer roasts their own house for thirty seconds: fond, specific, funny. No looks, no old hurts, no punching down. Elders score laughs and kindness out of 10.",
+    how: "Elders score out of 10."
+  },
+  "finish-line": {
+    blurb: "Hear half a sentence. Finish it before ten seconds.",
+    about: "Holiday starters only. The caller gives half a line and the house has ten seconds to finish it in a way that lands as funny or true. Eight starts. Most accepted finishes wins.",
+    how: "Eight starts. Write accepted finishes."
+  },
+  "news-desk": {
+    blurb: "The ice finished. Report it like breaking news.",
+    about: "Take one tiny household event — the ice finished, the dog stole a roll — and give it one minute as breaking news, reporter plus witness. Elders score the drama out of 10. Biggest broadcast wins.",
+    how: "Elders score the broadcast out of 10."
+  },
+  "emoji-guess": {
+    blurb: "Three emoji. No letters. Name the film, food, or place.",
+    about: "Show three emoji, no letters, and let the house name the film, food, or place. Sixty seconds, as many as they can, rotate who sets the puzzle. Most guessed wins.",
+    how: "Write how many the house guessed."
+  },
+  "debate-club": {
+    blurb: "Defend a ridiculous motion for forty seconds.",
+    about: "Breakfast should be dessert. Sandals are formal wear. One speaker, forty seconds, one team cheer allowed, then sit down. Elders score the argument out of 10. Best case wins.",
+    how: "Elders score out of 10."
+  },
+  "rhyme-race": {
+    blurb: "A word is called. Rhyme until the twenty seconds die.",
+    about: "Call sea, cake, or star and let the house rhyme until twenty seconds die. No repeats, no invented words, anyone can shout from a chair. Four words, add the rhymes. Highest total wins.",
+    how: "Four words. Write total rhymes."
+  },
+  "alphabet-sprint": {
+    blurb: "One letter each, in order, as fast as the house can.",
+    about: "Go round the house, one letter each, A to Z, as fast as the circle can stay honest. A wrong letter restarts the lap. Elders may keep the alphabet in front of them. Fastest clean lap wins.",
+    how: "Time a clean lap. Lowest seconds wins."
+  },
+  "i-spy": {
+    blurb: "I spy. First correct guess scores.",
+    about: "Spy something everyone can see from their seat, colour or first letter only. Eight spies, rotate who spies, first correct guess scores. Most guessed wins.",
+    how: "Eight spies. Write how many guessed."
+  },
+  "clap-pattern": {
+    blurb: "Watch the claps. Copy them back clean.",
+    about: "Start with three claps and grow the pattern. The house watches, then copies it back clean — a messy almost does not score. Stop after two misses. Most patterns copied wins.",
+    how: "Write how many clean copies."
+  },
+  "riddle-round": {
+    blurb: "Six short riddles. Confer, then answer.",
+    about: "Read six short riddles, twenty seconds each, and let the house confer before one mouth answers. Elders can ask for a second read. Most solved, out of 6, wins.",
+    how: "Write how many solved."
+  },
+  "estimate-it": {
+    blurb: "Guess a length, a count, or a time. Closest wins.",
+    about: "Pick a real measure: steps across the veranda, sweets in a bowl, a kitchen timer. One guess from the house, then measure. Smallest gap wins, and confident nonsense still loses.",
+    how: "Write how far off. Lowest wins."
+  },
+  "spot-change": {
+    blurb: "Look. Look away. Find what moved.",
+    about: "Lay out eight things, give the house fifteen seconds, then make three sneaky changes while they look away. Thirty seconds to name them. Most found, out of 3, wins.",
+    how: "Write how many changes found."
+  },
+  "map-house": {
+    blurb: "Draw this house from memory. Score the rooms that land.",
+    about: "No walking tour. Draw this house from memory — kitchen, veranda, rooms you actually use. A room in roughly the right place scores, cap at 8. Best map wins.",
+    how: "Write rooms in the right place, max 8."
+  },
+  "hum-that": {
+    blurb: "One hum. No words. Name the tune.",
+    about: "One hum, no words: carols, ads, family songs. Twenty seconds, six tunes, rotate the hummer so the same voice does not hog it. Most named wins.",
+    how: "Six tunes. Write how many named."
+  },
+  "code-word": {
+    blurb: "Letters shuffled. Unscramble the family word.",
+    about: "Write a scrambled family word — mango as gomna, Christmas as ssamtirhc — and give the house twenty seconds. Eight words. Most cracked wins.",
+    how: "Eight scrambles. Write how many solved."
+  },
+  "captain-says": {
+    blurb: "Move only when you hear Captain says.",
+    about: "Move only when the caller starts with Captain says. A sneaky jump without those words sits you down. Elders can play seated, hands only. After two minutes, most still in wins.",
+    how: "Write how many of your house stayed in."
+  },
+  minefield: {
+    blurb: "Blindfold on. Words only. Cross the cup mines.",
+    about: "Blindfold the walker, scatter cup mines, and guide with words only: left, stop, small step. No touching. Elders may walk unblindfolded if they prefer, still guided. Most clean crossings wins.",
+    how: "Write clean crossings."
+  },
+  "blind-builder": {
+    blurb: "Blindfold builder. The house talks the tower up.",
+    about: "Blindfold the builder. Only they touch the cups; the house talks the tower up for sixty seconds. Count the tallest tower still standing. Highest stack wins.",
+    how: "Write tower height in cups."
+  },
+  "human-bridge": {
+    blurb: "Get the ball across. No throwing. Bodies and one cup.",
+    about: "Get the ball across using arms, laps, and a line of held cups — no throwing. Elders can be the finish, sitting with the cup. Fastest house wins.",
+    how: "Time the crossing. Lowest seconds wins."
+  },
+  "follow-hands": {
+    blurb: "Leader moves. House copies, one beat later.",
+    about: "The leader moves, the house copies one beat later: four moves, then six, then eight. Seated is the whole game. Most clean sequences wins.",
+    how: "Write clean sequences copied."
+  },
+  "quiet-line": {
+    blurb: "Line up by birthday. No talking.",
+    about: "Line up by birthday, month and day only, no talking. Pointing is allowed, phones are not. Captain checks the order. Fastest correct silent line wins.",
+    how: "Time the silent line. Lowest seconds wins."
+  },
+  conductor: {
+    blurb: "Conduct a twenty-second kitchen orchestra.",
+    about: "Hand a captain spoons, cups, and hands, then twenty seconds to start, stop, and point for solos. Elders score the music and the following out of 10. Tightest kitchen orchestra wins.",
+    how: "Elders score out of 10."
+  },
+  "rescue-plan": {
+    blurb: "Pudding on the roof. Plan the rescue. Present it.",
+    about: "The pudding is on the roof. One minute to plan the rescue, thirty seconds to present it like the family depends on dessert. Elders score the plan out of 10.",
+    how: "Elders score out of 10."
+  },
+  "ten-dance": {
+    blurb: "Ten seconds of dancing. Elders score the joy.",
+    about: "Volunteer or spin a name, then ten seconds of dancing. Sitting dances count: shoulders, hands, a safe chair spin. Elders score joy, not skill, out of 10.",
+    how: "Elders score out of 10."
+  },
+  "postcard-poem": {
+    blurb: "Four lines about this house. Read them out.",
+    about: "Three minutes, anyone can scribe, four lines about this house. Read them out. Elders score the picture it paints out of 10. Best postcard wins.",
+    how: "Elders score out of 10."
+  },
+  "whistle-tune": {
+    blurb: "Whistle or hum. Your house names the tune.",
+    about: "Whistle or hum, no words and no clapped hints. Twenty seconds, five tunes, your own house names them. Most named wins.",
+    how: "Five tunes. Write how many named."
+  },
+  "portrait-dash": {
+    blurb: "Thirty seconds. Draw a teammate. No letters.",
+    about: "Thirty seconds, draw a teammate, no letters and no labels. Other houses guess who it is, then Elders score the likeness generously out of 10.",
+    how: "Elders score out of 10."
+  },
+  "fold-off": {
+    blurb: "Two serviettes. Two minutes. Fold something with a name.",
+    about: "Two serviettes, two minutes, fold something with a name: boat, hat, bird, anything the house can defend. Elders score the fold out of 10. Best named fold wins.",
+    how: "Elders score out of 10."
+  },
+  "family-walk": {
+    blurb: "Walk like someone in this family. Kind only.",
+    about: "Walk like someone in this family — busy cook, sleepy uncle, child on a mission — kind only. Other houses guess. Most walks the room named wins.",
+    how: "Write how many walks were guessed."
+  },
+  "hum-hero": {
+    blurb: "Hum a hero entrance. Elders score the drama.",
+    about: "Ten seconds to hum a hero entrance, known theme or brand new, no lyrics required. Elders score the drama out of 10. Biggest entrance wins.",
+    how: "Elders score out of 10."
+  },
+  "kitchen-band": {
+    blurb: "Pots, cups, spoons. Play a chorus the house might know.",
+    about: "One minute to practise on pots, cups, and spoons, then twenty seconds to play a chorus the house might actually know. No phones, no lyrics unless they sneak in. Elders score tune and togetherness out of 10.",
+    how: "Elders score out of 10."
   }
 };
+
 
 function game(partial) {
   return { entry: "rank", higher: true, tags: [], ...partial, ...(play[partial.id] || {}) };
 }
 
-export const games = [
+const builtInGames = [
+  game({
+    id: "elder-freeze",
+    name: "Elder Freeze!",
+    group: "Yard",
+    pick: true,
+    unit: "Last standing",
+    tags: ["afternoon", "evening", "indoor", "outdoor", "physical", "silly", "chaos", "all-ages", "no-props", "family", "elders", "active"],
+    blurb: "An Elder shouts FREEZE. The whole house locks mid-pose.",
+    how: "Elder calls FREEZE at any moment. Hold the pose. Last still, or best pose, wins."
+  }),
   game({
     id: "sock-toss",
     name: "Sock toss",
@@ -1233,6 +1551,127 @@ export const games = [
   })
 ];
 
+const PODIUM = [4, 3, 2, 1];
+
+function score(mode, extra = {}) {
+  return { mode, pointsMap: PODIUM, award: extra.award || "rank", ...extra };
+}
+
+const SCORING = {
+  "elder-freeze": score("elimination", { label: "Last standing", hint: "Tap the winning house. Runner-up and Elder style bonus are optional.", unit: "houses", styleBonus: 1 }),
+  "sock-toss": score("points", { label: "Socks in", hint: "Count socks that stayed in the bucket.", unit: "socks" }),
+  parade: score("placement", { label: "Parade order", hint: "Elders pick 1st through 4th. Each house once.", unit: "place" }),
+  trivia: score("points", { label: "Correct", hint: "How many of the ten the house got right.", unit: "correct", max: 10 }),
+  "egg-spoon": score("timed", { label: "Relay time", hint: "Fastest house wins.", unit: "seconds", higher: false }),
+  balloons: score("points", { label: "Steps apart", hint: "Last clean catch, in steps.", unit: "steps" }),
+  beanbag: score("points", { label: "Zone points", hint: "Add the house total from 1, 3, and 5.", unit: "points" }),
+  "cup-stack": score("points", { label: "Stacks", hint: "Full up-and-down stacks in the minute.", unit: "stacks" }),
+  charades: score("points", { label: "Guessed", hint: "How many the house guessed.", unit: "guessed" }),
+  thirty: score("points", { label: "Correct", hint: "Total names landed across five rounds.", unit: "correct" }),
+  impostor: score("elimination", { label: "Winning side", hint: "Tap the house on the winning side. Runner-up optional.", unit: "houses" }),
+  pictionary: score("points", { label: "Guessed", hint: "How many drawings the house guessed.", unit: "guessed" }),
+  sponge: score("elder_judge", { label: "Fill score", hint: "Elders score the bucket 1 to 10.", unit: "score", max: 10 }),
+  limbo: score("elder_judge", { label: "Limbo score", hint: "Having a go counts. Score 1 to 10.", unit: "score", max: 10 }),
+  tug: score("points", { label: "Rounds won", hint: "Best of three. Stop if it strains.", unit: "rounds" }),
+  "green-light": score("points", { label: "Correct", hint: "True green thumbs only.", unit: "correct" }),
+  "spoon-snap": score("points", { label: "Rounds won", hint: "First hand on the real word.", unit: "rounds" }),
+  "stop-on-ten": score("timed", { label: "Seconds off", hint: "Closest to ten wins. Enter the miss, not the clock.", unit: "seconds off", higher: false }),
+  "slow-race": score("timed", { label: "Slow time", hint: "Last walker wins. Feet keep moving.", unit: "seconds", higher: true }),
+  "odd-one": score("points", { label: "Correct", hint: "Eight rounds. Count the odd ones named.", unit: "correct" }),
+  "count-jar": score("points", { label: "Sweets off", hint: "Gap from the true count. Closest wins.", unit: "off", higher: false }),
+  "memory-tray": score("points", { label: "Items named", hint: "How many the house remembered.", unit: "items" }),
+  "the-route": score("points", { label: "Steps remembered", hint: "Max 5, in order.", unit: "steps", max: 5 }),
+  "silent-captain": score("points", { label: "Score", hint: "Out of 5. Silence counts.", unit: "score", max: 5 }),
+  "who-goes": score("points", { label: "Points", hint: "Challenge plus sharing the turn.", unit: "points" }),
+  "know-your-people": score("points", { label: "Places right", hint: "Predicted places that landed.", unit: "places" }),
+  "the-briefing": score("points", { label: "Shapes landed", hint: "Shapes in roughly the right place.", unit: "shapes" }),
+  "wrong-hand": score("elder_judge", { label: "Star charm", hint: "Elders score charm 1 to 10.", unit: "score", max: 10 }),
+  "name-five": score("points", { label: "Good answers", hint: "Twenty seconds, rotate who answers.", unit: "answers" }),
+  "sound-map": score("points", { label: "Sounds", hint: "Only sounds that were really there.", unit: "sounds" }),
+  "house-minute": score("elder_judge", { label: "Delight", hint: "Volunteer only. Elders score 1 to 10.", unit: "score", max: 10 }),
+  "keep-up": score("points", { label: "Taps", hint: "Three rounds, add the taps.", unit: "taps" }),
+  "bottle-flip": score("points", { label: "Landed", hint: "Ten flips. Standing landings count.", unit: "landed" }),
+  "paper-plane": score("points", { label: "Steps", hint: "Best flight, heel to toe.", unit: "steps" }),
+  "coin-slide": score("points", { label: "Coins in", hint: "Coins that stayed in the bowl.", unit: "coins" }),
+  "sandal-toss": score("points", { label: "Steps", hint: "Best throw, in steps.", unit: "steps" }),
+  "orange-pass": score("timed", { label: "Pass time", hint: "Chin to chin. Fastest wins.", unit: "seconds", higher: false }),
+  "mini-putt": score("points", { label: "Taps", hint: "Add every tap. Fewest wins.", unit: "taps", higher: false }),
+  "hot-potato": score("points", { label: "Rounds survived", hint: "Five stops. Count rounds still in.", unit: "rounds" }),
+  statues: score("placement", { label: "Freeze rank", hint: "Elders rank the four houses after the freeze rounds.", unit: "place" }),
+  "blind-taste": score("points", { label: "Correct", hint: "Three tastes. Count names.", unit: "correct", max: 3 }),
+  categories: score("points", { label: "Answers", hint: "One minute, no repeats.", unit: "answers" }),
+  "who-am-i": score("points", { label: "Named", hint: "Five turns. Count names.", unit: "named" }),
+  "crab-walk": score("timed", { label: "Crab time", hint: "Last crab home. Fastest wins.", unit: "seconds", higher: false }),
+  "flip-flop-relay": score("timed", { label: "Relay time", hint: "One pair of slops. Fastest wins.", unit: "seconds", higher: false }),
+  "noodle-joust": score("points", { label: "Rounds won", hint: "Shoulder taps only.", unit: "rounds" }),
+  "lime-roll": score("timed", { label: "Roll time", hint: "Hands off the lime. Fastest wins.", unit: "seconds", higher: false }),
+  "towel-tail": score("points", { label: "Tails tucked", hint: "Three rounds. Count tails left.", unit: "tails" }),
+  "bucket-line": score("points", { label: "Cups poured", hint: "Cups that reached the end bucket.", unit: "cups" }),
+  hopscotch: score("points", { label: "Clean runs", hint: "Two tries each. Lines don't count.", unit: "runs" }),
+  "shadow-freeze": score("points", { label: "Caught moving", hint: "Fewest catches wins.", unit: "catches", higher: false }),
+  "cup-carry": score("timed", { label: "Carry time", hint: "Walk the full cup. Fastest wins.", unit: "seconds", higher: false }),
+  "pillow-hop": score("timed", { label: "Hop time", hint: "Pillow stays at the knees.", unit: "seconds", higher: false }),
+  "three-legs": score("timed", { label: "Pair time", hint: "Loose scarf. Fastest pair wins.", unit: "seconds", higher: false }),
+  "spatula-race": score("points", { label: "Landed", hint: "Three flips each.", unit: "landed" }),
+  "balloon-stomp": score("points", { label: "Balloons left", hint: "Count balloons still tied at the whistle.", unit: "balloons" }),
+  "ring-toss": score("points", { label: "Rings on", hint: "Three throws each.", unit: "rings" }),
+  "straight-face": score("points", { label: "Rounds won", hint: "First smile loses.", unit: "rounds" }),
+  "accent-duel": score("elder_judge", { label: "Voice", hint: "Commitment, not accuracy. 1 to 10.", unit: "score", max: 10 }),
+  "two-truths": score("points", { label: "Lies spotted", hint: "Correct spots score.", unit: "lies" }),
+  "song-snap": score("points", { label: "Songs named", hint: "First correct shout.", unit: "songs" }),
+  "whisper-chain": score("points", { label: "Words kept", hint: "Two sentences, max 5 words each.", unit: "words" }),
+  "one-word-story": score("elder_judge", { label: "Story", hint: "Sense and delight, 1 to 10.", unit: "score", max: 10 }),
+  "impression-hour": score("elder_judge", { label: "Likeness", hint: "Kind impressions. 1 to 10.", unit: "score", max: 10 }),
+  "kind-roast": score("elder_judge", { label: "Roast", hint: "Fond only. 1 to 10.", unit: "score", max: 10 }),
+  "finish-line": score("points", { label: "Lines finished", hint: "Eight starts.", unit: "lines" }),
+  "news-desk": score("elder_judge", { label: "Drama", hint: "Breaking news energy, 1 to 10.", unit: "score", max: 10 }),
+  "emoji-guess": score("points", { label: "Guessed", hint: "Three emoji, no letters.", unit: "guessed" }),
+  "debate-club": score("elder_judge", { label: "Argument", hint: "Forty seconds. 1 to 10.", unit: "score", max: 10 }),
+  "rhyme-race": score("points", { label: "Rhymes", hint: "Four words, add the rhymes.", unit: "rhymes" }),
+  "alphabet-sprint": score("timed", { label: "Lap time", hint: "One clean alphabet lap.", unit: "seconds", higher: false }),
+  "i-spy": score("points", { label: "Spotted", hint: "Eight spies.", unit: "spotted" }),
+  "clap-pattern": score("points", { label: "Patterns copied", hint: "Clean copies only.", unit: "patterns" }),
+  "riddle-round": score("points", { label: "Solved", hint: "Six riddles.", unit: "solved", max: 6 }),
+  "estimate-it": score("points", { label: "Off by", hint: "Gap from the real measure.", unit: "off", higher: false }),
+  "spot-change": score("points", { label: "Changes found", hint: "Out of 3.", unit: "changes", max: 3 }),
+  "map-house": score("points", { label: "Rooms placed", hint: "Max 8.", unit: "rooms", max: 8 }),
+  "hum-that": score("points", { label: "Tunes named", hint: "Six hummed tunes.", unit: "tunes" }),
+  "code-word": score("points", { label: "Cracked", hint: "Eight scrambles.", unit: "cracked" }),
+  "captain-says": score("points", { label: "Still in", hint: "Count players still in after two minutes.", unit: "players" }),
+  minefield: score("points", { label: "Crossed", hint: "Clean crossings only.", unit: "crossings" }),
+  "blind-builder": score("points", { label: "Cups stacked", hint: "Tallest standing tower.", unit: "cups" }),
+  "human-bridge": score("timed", { label: "Cross time", hint: "No throwing. Fastest wins.", unit: "seconds", higher: false }),
+  "follow-hands": score("points", { label: "Moves copied", hint: "Clean sequences.", unit: "moves" }),
+  "quiet-line": score("timed", { label: "Line time", hint: "No talking. Fastest correct line.", unit: "seconds", higher: false }),
+  conductor: score("elder_judge", { label: "Orchestra", hint: "Music and following, 1 to 10.", unit: "score", max: 10 }),
+  "rescue-plan": score("elder_judge", { label: "Plan", hint: "Silly rescue, 1 to 10.", unit: "score", max: 10 }),
+  "ten-dance": score("elder_judge", { label: "Joy", hint: "Ten seconds. Joy, not skill.", unit: "score", max: 10 }),
+  "postcard-poem": score("elder_judge", { label: "Poem", hint: "Four lines. 1 to 10.", unit: "score", max: 10 }),
+  "whistle-tune": score("points", { label: "Tunes named", hint: "Five tunes.", unit: "tunes" }),
+  "portrait-dash": score("elder_judge", { label: "Likeness", hint: "Generous 1 to 10.", unit: "score", max: 10 }),
+  "fold-off": score("elder_judge", { label: "Fold", hint: "Named fold, 1 to 10.", unit: "score", max: 10 }),
+  "family-walk": score("points", { label: "Guessed", hint: "Walks the room named.", unit: "guessed" }),
+  "hum-hero": score("elder_judge", { label: "Drama", hint: "Hero hum, 1 to 10.", unit: "score", max: 10 }),
+  "kitchen-band": score("elder_judge", { label: "Band", hint: "Tune and togetherness, 1 to 10.", unit: "score", max: 10 })
+};
+
+export const games = builtInGames.map((item) => {
+  const scoring = SCORING[item.id] || score("points", {
+    label: item.unit,
+    unit: item.unit,
+    hint: item.how || "",
+    higher: item.higher !== false,
+    award: item.entry === "points" ? "direct" : "rank"
+  });
+  return {
+    ...item,
+    scoring,
+    unit: scoring.unit || item.unit,
+    higher: scoring.higher !== false,
+    entry: scoring.award === "direct" ? "points" : item.entry
+  };
+});
+
 export const groups = ["All", "Yard", "Talk", "Mind", "Lead", "Person"];
 
 export const tagChoices = [
@@ -1251,7 +1690,10 @@ export const tagChoices = [
   "team",
   "1v1",
   "indoor",
-  "outdoor"
+  "outdoor",
+  "family",
+  "elders",
+  "active"
 ];
 
 export const tagPresets = [
