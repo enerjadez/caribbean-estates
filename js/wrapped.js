@@ -1,12 +1,14 @@
 import { players, teamById } from "./house.js?v=15";
 import {
   computeAwards, recapStats, renderCollectorCard, renderWinnerPoster,
-  downloadCanvas, downloadButtonHtml, loadArt, AWARD_DATE
-} from "./awards.js?v=3";
+  downloadCanvas, downloadButtonHtml, loadArt, awardArtSrc, awardFileName, AWARD_DATE
+} from "./awards.js?v=4";
 
 const SLIDE_MS = 9000;
 
 let live = null;
+let viewerAward = null;
+let viewerBound = false;
 
 function reduceMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -30,6 +32,16 @@ function posterFor(houseId) {
   return `assets/videos/${houseId}-champions-poster.jpg`;
 }
 
+function portraitSrc(player) {
+  if (!player) return "";
+  return player.id === "thatha" ? "assets/cards/thatha-elder-god.png" : `assets/champions/${player.id}.jpg?v=2`;
+}
+
+function awardImgHtml(award, className = "vault-photo") {
+  const src = awardArtSrc(award);
+  return `<img class="${className}" src="${esc(src)}" alt="${esc(award.title)} trophy" width="1024" height="1024" decoding="async">`;
+}
+
 function confettiBurst(root, colour) {
   if (reduceMotion()) return;
   const canvas = root.querySelector(".wrapped-confetti");
@@ -39,13 +51,13 @@ function confettiBurst(root, colour) {
   canvas.width = canvas.clientWidth * dpr;
   canvas.height = canvas.clientHeight * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const bits = Array.from({ length: 90 }, () => ({
+  const bits = Array.from({ length: 48 }, () => ({
     x: canvas.clientWidth / 2,
     y: canvas.clientHeight * 0.35,
-    vx: (Math.random() - 0.5) * 14,
-    vy: -6 - Math.random() * 10,
+    vx: (Math.random() - 0.5) * 12,
+    vy: -5 - Math.random() * 8,
     g: 0.18 + Math.random() * 0.12,
-    s: 4 + Math.random() * 6,
+    s: 3 + Math.random() * 5,
     r: Math.random() * Math.PI,
     c: Math.random() > 0.45 ? colour : "#e2b43a"
   }));
@@ -66,7 +78,7 @@ function confettiBurst(root, colour) {
       ctx.restore();
     }
     frame += 1;
-    if (frame < 90) live.confettiFrame = requestAnimationFrame(tick);
+    if (frame < 70) live.confettiFrame = requestAnimationFrame(tick);
   };
   live.confetti = tick;
   live.confettiFrame = requestAnimationFrame(tick);
@@ -99,19 +111,9 @@ function setHouseTheme(house) {
   live.root.dataset.house = house.id;
 }
 
-async function paintCardPreview(slot, award) {
-  const canvas = await renderCollectorCard(award, { width: 720, height: 1008 });
-  if (!slot?.isConnected) return canvas;
-  slot.replaceChildren();
-  canvas.className = "keepsake-art";
-  canvas.setAttribute("aria-hidden", "true");
-  slot.append(canvas);
-  return canvas;
-}
-
 async function saveAward(award) {
   const canvas = await renderCollectorCard(award);
-  await downloadCanvas(canvas, `${award.title} ${award.name} ${award.serial}.png`);
+  await downloadCanvas(canvas, awardFileName(award));
 }
 
 async function savePoster() {
@@ -120,23 +122,18 @@ async function savePoster() {
   await downloadCanvas(canvas, `${live.recap.winner.name} Champions 2026.png`);
 }
 
-function bindTilt(card) {
-  if (!card || reduceMotion()) return;
-  const move = (event) => {
-    const rect = card.getBoundingClientRect();
-    const px = (event.clientX - rect.left) / rect.width - 0.5;
-    const py = (event.clientY - rect.top) / rect.height - 0.5;
-    card.style.setProperty("--rx", `${(-py * 16).toFixed(2)}deg`);
-    card.style.setProperty("--ry", `${(px * 18).toFixed(2)}deg`);
-    card.style.setProperty("--shine", `${50 + px * 40}%`);
-  };
-  const reset = () => {
-    card.style.setProperty("--rx", "0deg");
-    card.style.setProperty("--ry", "0deg");
-    card.style.setProperty("--shine", "50%");
-  };
-  card.addEventListener("pointermove", move);
-  card.addEventListener("pointerleave", reset);
+function vaultCardHtml(award, attr) {
+  return `
+    <article class="vault-card" ${attr}="${esc(award.id)}" style="--c:${award.house.colour}" tabindex="0" role="button" aria-label="${esc(award.title)}, ${esc(award.name)}">
+      <div class="vault-stage">
+        <div class="vault-tools">${downloadButtonHtml(`Save ${award.title} PNG`)}</div>
+        ${awardImgHtml(award)}
+      </div>
+      <div class="vault-plaque">
+        <b>${esc(award.title)}</b>
+        <span>${esc(award.name)}</span>
+      </div>
+    </article>`;
 }
 
 function slideHtml(kind) {
@@ -166,11 +163,9 @@ function slideHtml(kind) {
         </div>
         <div class="wrapped-takeover" id="wrapped-takeover" hidden>
           <video id="wrapped-film" playsinline muted autoplay poster="${posterFor(house.id)}"></video>
-          <div class="wrapped-streaks" aria-hidden="true"></div>
-          <div class="wrapped-crown" aria-hidden="true">♛</div>
           <div class="wrapped-champ-copy">
             <p class="wrapped-kicker">${esc(house.name)}</p>
-            <h2>WE ARE THE CHAMPIONS</h2>
+            <h2>Champions</h2>
             <p>${house.players.map((player) => esc(player.name)).join(" · ")}</p>
           </div>
         </div>
@@ -182,7 +177,7 @@ function slideHtml(kind) {
         <p class="wrapped-kicker">Championship edition</p>
         <h2>Winner's poster</h2>
         <div class="keepsake-frame poster-frame" id="poster-frame">
-          ${downloadButtonHtml("Save Poster PNG")}
+          <div class="vault-tools">${downloadButtonHtml("Save Poster PNG")}</div>
           <canvas id="winner-poster" class="keepsake-art" width="700" height="1000" aria-label="${esc(house.name)} championship poster"></canvas>
         </div>
         <button type="button" class="gold" id="save-poster">Save Poster PNG</button>
@@ -196,12 +191,11 @@ function slideHtml(kind) {
         <ol class="wrapped-podium">
           ${recap.top3.map((player, index) => `
             <li class="${index === 0 ? "is-mvp" : ""}" style="--c:${teamById(player.teamId)?.colour || "#e2b43a"}">
-              <img src="${player.id === "thatha" ? "assets/cards/thatha-elder-god.png" : `assets/champions/${player.id}.jpg?v=2`}" alt="" width="160" height="160">
+              <img src="${portraitSrc(player)}" alt="" width="160" height="160">
               <div>
                 <b>${esc(player.name)}</b>
                 <span>${esc(player.teamName)} · ${player.points}</span>
               </div>
-              ${index === 0 ? `<i class="mvp-crown" aria-hidden="true">♛</i>` : ""}
             </li>`).join("")}
         </ol>
       </article>`;
@@ -219,7 +213,7 @@ function slideHtml(kind) {
           <ul class="wrapped-squad">
             ${(gambler.squad || []).map((id) => {
               const player = roster.find((item) => item.id === id);
-              return `<li><img src="${id === "thatha" ? "assets/cards/thatha-elder-god.png" : `assets/champions/${id}.jpg?v=2`}" alt=""><span>${esc(player?.name || id)}</span></li>`;
+              return `<li><img src="${id === "thatha" ? "assets/cards/thatha-elder-god.png" : `assets/champions/${id}.jpg?v=2`}" alt="" width="72" height="72"><span>${esc(player?.name || id)}</span></li>`;
             }).join("")}
           </ul>` : `<p class="wrapped-lead">No locked squad yet. The award waits on the table.</p>`}
       </article>`;
@@ -228,11 +222,11 @@ function slideHtml(kind) {
     return `
       <article class="wrapped-slide" data-slide="5">
         <p class="wrapped-kicker">Yard · Talk · Mind · Lead · Person</p>
-        <h2>Category Kings & Queens</h2>
+        <h2>Category honours</h2>
         <ul class="wrapped-cats">
           ${recap.categories.map((row) => `
             <li style="--c:${teamById(row.player.teamId)?.colour || "#e2b43a"}">
-              <img src="${row.player.id === "thatha" ? "assets/cards/thatha-elder-god.png" : `assets/champions/${row.player.id}.jpg?v=2`}" alt="" width="72" height="72">
+              <img src="${portraitSrc(row.player)}" alt="" width="72" height="72">
               <div>
                 <p>${esc(row.title)}</p>
                 <b>${esc(row.player.name)}</b>
@@ -245,16 +239,10 @@ function slideHtml(kind) {
   if (kind === 6) {
     return `
       <article class="wrapped-slide is-vault" data-slide="6">
-        <p class="wrapped-kicker">Twelve family honours, plus two more</p>
+        <p class="wrapped-kicker">Fourteen honours</p>
         <h2>The Awards Vault</h2>
         <div class="vault-grid">
-          ${recap.cards.map((award) => `
-            <article class="vault-card keepsake-frame" data-award="${esc(award.id)}" style="--c:${award.house.colour}">
-              ${downloadButtonHtml(`Save ${award.title} PNG`)}
-              <div class="vault-art" data-art="${esc(award.id)}"></div>
-              <b>${esc(award.title)}</b>
-              <span>${esc(award.name)}</span>
-            </article>`).join("")}
+          ${recap.cards.map((award) => vaultCardHtml(award, "data-award")).join("")}
         </div>
       </article>`;
   }
@@ -262,14 +250,12 @@ function slideHtml(kind) {
     <article class="wrapped-slide is-collect" data-slide="7">
       <p class="wrapped-kicker">Personal keepsake</p>
       <h2>Collector cards</h2>
-      <p class="wrapped-lead">Tap an award you earned. Tilt the foil. Save the edition.</p>
-      <div class="collect-pick">
+      <div class="collect-pick" role="listbox" aria-label="Awards">
         ${recap.cards.map((award) => `<button type="button" class="collect-chip" data-collect="${esc(award.id)}" style="--c:${award.house.colour}">${esc(award.title)}</button>`).join("")}
       </div>
       <div class="foil-stage">
         <div class="foil-card keepsake-frame" id="foil-card">
-          ${downloadButtonHtml("Save Collectible Card")}
-          <div class="foil-shine" aria-hidden="true"></div>
+          <div class="vault-tools">${downloadButtonHtml("Save Collectible Card")}</div>
           <div id="foil-art"></div>
         </div>
       </div>
@@ -310,24 +296,15 @@ async function afterSlide(kind) {
     }
     live.posterCanvas = poster;
   }
-  if (kind === 6) {
-    for (const award of live.recap.cards) {
-      const slot = live.root.querySelector(`[data-art="${award.id}"]`);
-      paintCardPreview(slot, award);
-    }
-  }
-  if (kind === 7) {
-    showCollectible(live.recap.cards[0]);
-    bindTilt(live.root.querySelector("#foil-card"));
-  }
+  if (kind === 7) showCollectible(live.recap.cards[0]);
 }
 
-async function showCollectible(award) {
+function showCollectible(award) {
   if (!live || !award) return;
   live.collectible = award;
   const slot = live.root.querySelector("#foil-art");
   const meta = live.root.querySelector("#foil-meta");
-  await paintCardPreview(slot, award);
+  if (slot) slot.innerHTML = awardImgHtml(award, "collect-photo");
   if (meta) meta.textContent = `${award.title} · ${award.name} · ${award.serial} · ${AWARD_DATE}`;
   live.root.querySelectorAll("[data-collect]").forEach((chip) => {
     chip.classList.toggle("on", chip.dataset.collect === award.id);
@@ -383,10 +360,19 @@ function bindSlide() {
     });
   });
   live.root.querySelectorAll("[data-award]").forEach((card) => {
+    const open = () => {
+      const award = live.recap.cards.find((item) => item.id === card.dataset.award);
+      if (award) openCollectibleDialog(award);
+    };
     card.addEventListener("click", (event) => {
       if (event.target.closest(".keepsake-dl")) return;
-      const award = live.recap.cards.find((item) => item.id === card.dataset.award);
-      show(7).then(() => showCollectible(award));
+      open();
+    });
+    card.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        open();
+      }
     });
   });
   live.root.querySelectorAll("[data-collect]").forEach((chip) => {
@@ -428,6 +414,16 @@ async function shareWrapped() {
   } catch { /* share cancelled */ }
 }
 
+function onWrappedKey(event) {
+  if (!live) return;
+  if (document.querySelector("#collectible-dialog")?.open) return;
+  if (event.key === "Escape") {
+    event.preventDefault();
+    closeWrapped();
+  } else if (event.key === "ArrowRight") go(1);
+  else if (event.key === "ArrowLeft") go(-1);
+}
+
 export function closeWrapped() {
   if (!live) return;
   cancelAnimationFrame(live.raf);
@@ -438,6 +434,7 @@ export function closeWrapped() {
     film.pause();
     film.removeAttribute("src");
   }
+  window.removeEventListener("keydown", onWrappedKey);
   live.root.hidden = true;
   live.root.replaceChildren();
   document.body.classList.remove("wrapped-open");
@@ -503,6 +500,7 @@ export async function openWrapped({ state, cup, spice, preview = false } = {}) {
   root.querySelector("#wrapped-share").addEventListener("click", shareWrapped);
   root.querySelector(".wrapped-hit-prev").addEventListener("click", () => go(-1));
   root.querySelector(".wrapped-hit-next").addEventListener("click", () => go(1));
+  window.addEventListener("keydown", onWrappedKey);
   let hold = 0;
   root.addEventListener("pointerdown", () => {
     hold = window.setTimeout(() => pause(true), 220);
@@ -528,25 +526,15 @@ export function houseAwardsHtml(state, cup, spice) {
   return `
     <section class="house-vault" aria-labelledby="house-vault-title">
       <h2 id="house-vault-title" class="section-title">House awards</h2>
-      <p class="hint">Museum-grade collector cards from this weekend. One tap saves a high-res PNG.</p>
+      <p class="hint">Fourteen collector pieces from this weekend.</p>
       <div class="vault-grid">
-        ${recap.cards.map((award) => `
-          <article class="vault-card keepsake-frame" data-house-award="${esc(award.id)}" style="--c:${award.house.colour}">
-            ${downloadButtonHtml(`Save ${award.title} PNG`)}
-            <div class="vault-art" data-house-art="${esc(award.id)}"></div>
-            <b>${esc(award.title)}</b>
-            <span>${esc(award.name)}</span>
-          </article>`).join("")}
+        ${recap.cards.map((award) => vaultCardHtml(award, "data-house-award")).join("")}
       </div>
     </section>`;
 }
 
 export async function bindHouseAwards(root, state, cup, spice) {
   const recap = computeAwards(state, cup, spice);
-  for (const award of recap.cards) {
-    const slot = root.querySelector(`[data-house-art="${award.id}"]`);
-    if (slot) paintCardPreview(slot, award);
-  }
   root.querySelectorAll("[data-house-award]").forEach((card) => {
     const award = recap.cards.find((item) => item.id === card.dataset.houseAward);
     card.querySelector(".keepsake-dl")?.addEventListener("click", async (event) => {
@@ -554,43 +542,83 @@ export async function bindHouseAwards(root, state, cup, spice) {
       event.stopPropagation();
       if (award) await saveAward(award);
     });
-    card.addEventListener("click", async (event) => {
+    const open = () => {
+      if (award) openCollectibleDialog(award);
+    };
+    card.addEventListener("click", (event) => {
       if (event.target.closest(".keepsake-dl")) return;
-      if (!award) return;
-      openCollectibleDialog(award);
+      open();
+    });
+    card.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        open();
+      }
     });
   });
 }
 
-async function openCollectibleDialog(award) {
+function unlockViewerScroll() {
+  document.body.classList.remove("award-viewer-open");
+}
+
+function ensureViewer() {
   let dialog = document.querySelector("#collectible-dialog");
   if (!dialog) {
     dialog = document.createElement("dialog");
     dialog.id = "collectible-dialog";
+    dialog.className = "award-viewer";
     dialog.setAttribute("closedby", "any");
+    dialog.setAttribute("aria-labelledby", "award-viewer-title");
     document.body.append(dialog);
   }
+  if (!viewerBound) {
+    viewerBound = true;
+    dialog.addEventListener("close", unlockViewerScroll);
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog) dialog.close();
+    });
+    dialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      dialog.close();
+    });
+  }
+  return dialog;
+}
+
+async function openCollectibleDialog(award) {
+  if (!award) return;
+  viewerAward = award;
+  const dialog = ensureViewer();
   dialog.innerHTML = `
-    <div class="foil-stage">
-      <div class="foil-card keepsake-frame" id="house-foil-card">
-        ${downloadButtonHtml("Save Collectible Card")}
-        <div class="foil-shine" aria-hidden="true"></div>
-        <div id="house-foil-art"></div>
-      </div>
+    <button type="button" class="award-viewer-x" id="award-viewer-close" aria-label="Close award">×</button>
+    <div class="award-viewer-stage">
+      <div class="vault-tools">${downloadButtonHtml(`Save ${award.title} PNG`)}</div>
+      ${awardImgHtml(award, "award-viewer-photo")}
     </div>
-    <p class="hint">${esc(award.title)} · ${esc(award.name)} · ${esc(award.serial)}</p>
-    <form method="dialog" class="actions">
-      <button type="button" class="gold" id="house-save-card">Save Collectible Card</button>
-      <button class="ghost" value="close">Close</button>
-    </form>`;
-  bindTilt(dialog.querySelector("#house-foil-card"));
-  await paintCardPreview(dialog.querySelector("#house-foil-art"), award);
-  dialog.querySelector("#house-foil-card .keepsake-dl")?.addEventListener("click", (event) => {
+    <div class="award-viewer-plaque">
+      <p class="wrapped-kicker">${esc(award.kicker)}</p>
+      <h2 id="award-viewer-title">${esc(award.title)}</h2>
+      <p class="award-viewer-name">${esc(award.name)}</p>
+      <p class="hint">${esc(award.house.name)} · ${esc(award.serial)} · ${esc(AWARD_DATE)}</p>
+    </div>
+    <div class="actions award-viewer-actions">
+      <button type="button" class="gold" id="house-save-card">Save PNG</button>
+      <button type="button" class="ghost" id="award-viewer-dismiss">Close</button>
+    </div>`;
+  dialog.querySelector("#award-viewer-close")?.addEventListener("click", () => dialog.close());
+  dialog.querySelector("#award-viewer-dismiss")?.addEventListener("click", () => dialog.close());
+  dialog.querySelector(".keepsake-dl")?.addEventListener("click", (event) => {
     event.preventDefault();
-    saveAward(award);
+    event.stopPropagation();
+    if (viewerAward) saveAward(viewerAward);
   });
-  dialog.querySelector("#house-save-card")?.addEventListener("click", () => saveAward(award));
+  dialog.querySelector("#house-save-card")?.addEventListener("click", () => {
+    if (viewerAward) saveAward(viewerAward);
+  });
+  document.body.classList.add("award-viewer-open");
   if (!dialog.open) dialog.showModal();
+  dialog.querySelector("#award-viewer-close")?.focus();
 }
 
 export { computeAwards, recapStats };
