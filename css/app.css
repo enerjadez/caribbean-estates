@@ -286,9 +286,41 @@ h3 { font-size: 20px; margin: 0 0 4px; }
   from { opacity: 0; transform: translateY(10px) scale(0.97); }
 }
 
+html.ce-motion .more-sheet:not([hidden]) { animation: none; }
+
+[data-roll] { font-variant-numeric: tabular-nums; }
+
+.game-cup { margin: 8px 0 18px; }
+
+.game-cup h3 {
+  margin: 0 0 10px;
+  font-size: 22px;
+}
+
+html.ce-motion button.gold:active,
+html.ce-motion button.ghost:active,
+html.ce-motion .spin-btn:active,
+html.ce-motion .chip:active,
+html.ce-motion .vote-card:active,
+html.ce-motion .pulse-tile:active,
+html.ce-motion .vault-card:active,
+html.ce-motion .sheet:active,
+html.ce-motion .library li:active,
+html.ce-motion .tile:active {
+  transform: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .more-sheet:not([hidden]) { animation: none; }
   .nav button:active { transform: none; }
+  html.ce-motion dialog,
+  html.ce-motion .more-sheet,
+  html.ce-motion #view {
+    opacity: 1 !important;
+    transform: none !important;
+    translate: none !important;
+    scale: none !important;
+  }
 }
 
 .panel, .card, .tile {

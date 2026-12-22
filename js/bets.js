@@ -1,10 +1,10 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
 import { teams, players, teamById } from "./house.js?v=16";
-import { formatPoints } from "./score.js";
+import { formatPoints } from "./score.js?v=4";
 import {
   BANK, SQUAD, MAX_SQUAD, cardMeta, rarityRank, hasWild, maxSquadFor,
   isLocked, countdown, playerFantasy, squadCost, cleanBettor, orderFan, standings, mvpOf, scoreOf
-} from "./league.js?v=7";
+} from "./league.js?v=10";
 import { mountBetsTable, stopBetsTable, canWebGL, downloadCardKeepsake } from "./cards.js?v=9";
 import { heroOf } from "./show.js?v=5";
 import { waxSealHtml, mountWaxSeal, hydrateWaxSeals, stopWaxSeals, emitWaxStamp, canWaxWebGL } from "./wax.js?v=1";

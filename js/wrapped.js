@@ -2,7 +2,7 @@ import { players, teamById } from "./house.js?v=15";
 import {
   computeAwards, recapStats, renderCollectorCard, renderWinnerPoster,
   downloadCanvas, downloadButtonHtml, loadArt, awardArtSrc, awardFileName, AWARD_DATE
-} from "./awards.js?v=4";
+} from "./awards.js?v=5";
 
 const SLIDE_MS = 9000;
 

@@ -1,5 +1,5 @@
 import { teams, games, players, teamById } from "./house.js?v=18";
-import { rankEntries, resultForSaved } from "./score.js?v=3";
+import { rankEntries, resultForSaved } from "./score.js?v=4";
 
 export const BANK = 10;
 export const SQUAD = 5;
