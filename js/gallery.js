@@ -240,6 +240,10 @@ function injectCameraTweaks() {
   style.id = "ar-camera-tweaks";
   style.textContent = `
     .wall-actions { flex-wrap: wrap; justify-content: flex-end; max-width: min(100%, 34rem); }
+    @media (max-width: 720px) {
+      .wall-top { flex-direction: column; align-items: stretch; }
+      .wall-actions { max-width: none; justify-content: flex-start; }
+    }
     #wall-video {
       position: absolute !important;
       left: 50% !important;
