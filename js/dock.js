@@ -20,6 +20,13 @@ export function syncDock(current) {
   const inside = EXTRA.has(current);
   more.classList.toggle("on", inside);
   more.setAttribute("aria-current", inside ? "page" : "false");
+  if (sheet) {
+    sheet.querySelectorAll("[data-tab]").forEach((button) => {
+      const on = button.dataset.tab === current;
+      button.classList.toggle("on", on);
+      button.setAttribute("aria-current", on ? "page" : "false");
+    });
+  }
 }
 
 export function installDock() {

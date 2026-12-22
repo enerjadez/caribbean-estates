@@ -25,22 +25,27 @@ body.at-home .top {
   body.at-home h1 small { font-size: 12px; }
 }
 
-body.at-home .top .ghost {
+body.at-home .top .ghost,
+body.at-home .top .sound-pill,
+body.at-home .top .si-spark {
   pointer-events: auto;
+  background: rgba(5, 10, 9, 0.55);
+  border: 1px solid rgba(247, 241, 223, 0.16);
+  color: #f7f1df;
 }
 
 body.at-home h1 {
   color: #f7f1df;
-  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.55);
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.48);
 }
 
 body.at-home h1 small {
   text-transform: none;
   letter-spacing: 0.04em;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 500;
-  color: #f3ecdc;
-  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.55);
+  color: rgba(247, 241, 223, 0.82);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.48);
 }
 
 body.at-home .sync {
@@ -178,10 +183,10 @@ body.at-home .sync {
   margin-top: 4px;
   padding: 5px 12px;
   border-radius: 999px;
-  border: 1px solid rgba(247, 241, 223, 0.24);
-  background: rgba(5, 14, 10, 0.42);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(247, 241, 223, 0.18);
+  background: rgba(5, 10, 9, 0.52);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   font-style: normal;
   font-size: 12px;
   font-weight: 500;
@@ -231,10 +236,10 @@ body.at-home .sync {
   padding: 0;
   font-size: 26px;
   line-height: 1;
-  border: 1px solid rgba(247, 241, 223, 0.2);
-  background: rgba(5, 14, 10, 0.56);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(247, 241, 223, 0.16);
+  background: rgba(5, 10, 9, 0.62);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   transition: transform 140ms ease, border-color 180ms ease;
 }
 
@@ -279,11 +284,10 @@ body.at-home .sync {
 }
 
 .curtain-marks button[aria-current="true"]::before {
-  width: 24px;
-  height: 7px;
+  width: 22px;
+  height: 6px;
   border-radius: 999px;
   background: var(--gold, #e2b43a);
-  box-shadow: 0 0 12px rgba(226, 180, 58, 0.5);
 }
 
 .curtain.is-spread .curtain-controls,
@@ -305,8 +309,8 @@ body.at-home .sync {
   text-align: center;
   color: #f7f1df;
   font-family: Fraunces, Georgia, serif;
-  font-size: 18px;
-  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.65);
+  font-size: 17px;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.55);
   pointer-events: none;
 }
 

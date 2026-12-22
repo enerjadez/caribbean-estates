@@ -35,12 +35,14 @@ Defined in `css/app.css` `:root`.
 | Token | Value | Use |
 | --- | --- | --- |
 | `--sea` | `#071510` | Page base, theme colour, CSS fallback behind the sky |
-| `--ink` | `#e9f6ee` | Primary text |
-| `--muted` | `#9db5a8` | Secondary text, idle nav labels |
+| `--ink` | `#eef6f0` | Primary text |
+| `--muted` | `#b7c9be` | Secondary text, idle nav labels |
 | `--gold` | `#e2b43a` | Active state, primary buttons, focus rings |
 | `--spice` | `#f0a3c2` | Spice points only |
-| `--line` | `rgba(233, 246, 238, 0.14)` | Hairlines and panel borders |
-| `--panel` | `rgba(255, 255, 255, 0.045)` | Flat panels and tiles |
+| `--line` | `rgba(233, 246, 238, 0.10)` | Hairlines and panel borders |
+| `--hairline` | `rgba(244, 234, 210, 0.16)` | Button and chrome rims |
+| `--panel` | `#080d0c` | Flat panels and tiles |
+| `--obsidian` | `#080d0c` | Reading cards that must stay opaque over the sky |
 | `--danger` | `#ffb4ae` | Errors |
 
 Supporting values used in place:
@@ -91,15 +93,15 @@ The one surface material for chrome that floats over content: the nav and mobile
 
 Recipe (`css/app.css`):
 
-- **Body:** `rgba(5, 9, 10, 0.70)` obsidian, about 70% opaque. Dialogs use `0.78` because they carry paragraphs.
-- **Sheen:** a top-down white gradient from 6% to 0 by 42% height, plus a faint gold radial glow at the top centre (7%).
-- **Blur:** `backdrop-filter: blur(18px) saturate(150%)`. Without backdrop-filter support the body rises to 94% opacity so text never sits on raw stars.
-- **Rim:** a 1px masked gradient ring (`::before`, `mask-composite: exclude`) that is brightest at the top-left (42% parchment), fades through the sides, and catches a 16% gold kick at the bottom-right. Dialogs skip the pseudo-element, because their content scrolls, and use only the inset rims.
-- **Bevel:** `inset 0 1px 0` parchment at 24% (top specular), `inset 0 -1px 0` black at 55% (bottom shadow), 3.5% side rims.
-- **Lift:** one ambient shadow, `0 18px 40px -14px rgba(0, 0, 0, 0.7)`.
+- **Body:** `rgba(5, 9, 10, 0.82)` obsidian. Dialogs use `0.92` because they carry paragraphs. Inner-page sticky nav uses `0.92` so scrolled content does not read through the pill.
+- **Sheen:** a top-down white gradient from 4% to 0 by 38% height. No gold bloom on the glass.
+- **Blur:** `backdrop-filter: blur(18px) saturate(120%)`. Without backdrop-filter support the body rises to 94% opacity so text never sits on raw stars.
+- **Rim:** a 1px masked gradient ring (`::before`, `mask-composite: exclude`) that is brightest at the top-left (28% parchment), fades through the sides, and catches a 10% gold kick at the bottom-right. Dialogs skip the pseudo-element, because their content scrolls, and use only the inset rims.
+- **Bevel:** `inset 0 1px 0` parchment at 16% (top specular), `inset 0 -1px 0` black at 45% (bottom shadow).
+- **Lift:** one ambient shadow, `0 14px 32px -16px rgba(0, 0, 0, 0.72)`.
 - **Radius:** pill (`999px`) for the desktop nav, 26px for the dock and dialogs, 24px for sheets, 20px for the HUD.
 
-Readability: over the night sky the glass body settles near `#06090a`, which keeps `--ink` text above 15:1 and `--muted` above 8:1. The moon is the only bright pixel. It is kept small and low, away from the top nav and the dock. Never put `.liquid` directly over a photograph without the 70% body.
+Readability: over the night sky the glass body settles near `#06090a`, which keeps `--ink` text above 15:1 and `--muted` above 8:1. Reading cards (game rows, house pulse, bets binder, wall empty state) use `--obsidian` so stars and the moon never sit behind body copy. Never put `.liquid` directly over a photograph without the 82% body.
 
 Do not set `position` on `.liquid`; hosts are already positioned (sticky nav, fixed dock, modal dialog) or set `position: relative` themselves (`.draft-hud`).
 
@@ -115,8 +117,8 @@ Two `drop-shadow` filters give a 1px engraved lower edge and lift it off photogr
 
 ## 7. Navigation
 
-- **Desktop (> 800px):** a sticky glass pill holding all six sections. The active tab is a solid gold pill with a soft gold underglow. On Home it docks to the bottom of the curtain.
-- **Mobile (≤ 800px):** a fixed bottom glass dock, `min(420px, 100% − 24px)` wide, sitting `max(10px, safe-area)` from the bottom. Four 54px targets: **Home, House, Bets, More**. Each has a 22px line icon (1.7 stroke) and an 11px label. The active item gets a gold-tinted glass well; it is never a solid fill.
+- **Desktop (> 800px):** a sticky glass pill holding all six sections. The active tab is a solid gold pill with a 1px inner highlight and no underglow. On Home it docks to the bottom of the curtain.
+- **Mobile (≤ 800px):** a fixed bottom glass dock, `min(420px, 100% − 24px)` wide, sitting `max(10px, safe-area)` from the bottom. Four 54px targets: **Home, House, Bets, More**. Each has a 22px line icon (1.7 stroke) and an 11px label. The active item gets a quiet gold well with a 1px gold hairline; it is never a solid fill.
 - **More** opens a glass sheet just above the dock with **Games, Quests, Wall**. Each row is 60px high with an icon tile, a Fraunces title and a one-line description. It closes on choice, outside tap, Escape, or when the viewport widens to desktop. While one of those sections is open, More shows as active.
 - Content reserves `104px + safe-area` at the bottom on mobile so the dock never covers the last control.
 
@@ -131,8 +133,8 @@ Two `drop-shadow` filters give a 1px engraved lower edge and lift it off photogr
 | Header arrival on Home | 900ms | `cubic-bezier(0.16, 1, 0.3, 1)` |
 | Wordmark shimmer (once) | 1.7s + 0.75s delay | `cubic-bezier(0.45, 0, 0.2, 1)` |
 | House tint shift in the sky | ~2s (τ 0.5s) | exponential |
-| Sky: star twinkle | 0.6–2.8 rad/s per star | sine |
-| Sky: lantern rise | 60–170s per crossing | linear |
+| Sky: star twinkle | 0.35–1.45 rad/s per star | sine |
+| Sky: lantern rise | 90–280s per crossing | linear |
 
 `prefers-reduced-motion: reduce` removes the sky canvas entirely (the CSS gradient shows), the shimmer, the sheet rise, the tap scales and page transitions.
 
@@ -144,7 +146,7 @@ One fixed, full-screen WebGL canvas (`.sky-gl`, `z-index: -1`) behind the app, d
 - two layers of hashed, twinkling stars that fade toward the horizon and around the moon;
 - a low moon with a soft halo and value-noise maria;
 - a perspective sea in the bottom 19–24% of the screen, with a shimmering moon path and glints tinted by the leading house;
-- 9 slowly rising lantern bokeh discs and 14 drifting, flickering fireflies.
+- 5 slowly rising lantern bokeh discs and 6 drifting fireflies, both dimmer and slower than the first sky pass so the background stays cinematic behind type.
 
 ## 10. Mobile performance budgets
 
@@ -154,7 +156,7 @@ One fixed, full-screen WebGL canvas (`.sky-gl`, `z-index: -1`) behind the app, d
 | Sky resolution | 0.5× of the effective DPR | `setPixelRatio(min(dpr, 1.5) × 0.5)` |
 | Sky DPR cap | 1.5 | as above |
 | Sky frame rate | 30 fps max | frame skipping in the rAF loop |
-| Sky shader | ≤ 30 loop iterations per pixel, no textures | 9 lanterns + 14 fireflies + 2 star cells |
+| Sky shader | ≤ 30 loop iterations per pixel, no textures | 5 lanterns + 6 fireflies + 2 star cells |
 | Sky while hidden | 0 draws | paused on `visibilitychange` and while the opaque Home curtain covers it |
 | Sky failure | silent fallback | no WebGL2 context, a lost context or reduced motion removes the canvas and leaves the CSS gradient |
 | Concurrent WebGL contexts | sky + at most one page scene | page scenes stop on every route change |
@@ -162,6 +164,16 @@ One fixed, full-screen WebGL canvas (`.sky-gl`, `z-index: -1`) behind the app, d
 | Tap targets | ≥ 44px (dock 54px) | |
 | Console | 0 errors on every route | checked headless at 390×844 and 1440×900 |
 
-## 11. Cache busting
+## 11. Buttons
+
+Three families, used everywhere:
+
+- **Primary gold.** Solid `--gold`, gold-ink `#1a1404`, 1px inner highlight. One primary action per cluster.
+- **Secondary obsidian hairline.** `.ghost`, Spin, Inspect, Sound, Captain. Solid 1px `--hairline`, ink text, no dashed stroke.
+- **Quiet chip.** Hairline pill on obsidian. The selected chip is gold fill, matching the desktop nav.
+
+Focus rings are 2px gold with 2px offset.
+
+## 12. Cache busting
 
 Stylesheets and `js/app.js` carry `?v=` query strings in `index.html`, and modules import siblings with their own `?v=`. Bump the number on any file you change, and on every importer of a changed module.
